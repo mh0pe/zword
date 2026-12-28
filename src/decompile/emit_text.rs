@@ -443,11 +443,18 @@ pub(crate) fn c_string_literal(text: &str) -> String {
                 out.push(byte as char);
             }
             0x20..=0x7e => out.push(byte as char),
-            _ => out.push_str(&format!("\\{byte:03o}")),
+            _ => {
+                let _ = write!(out, "\\{byte:03o}");
+            }
         }
     }
     out.push('"');
     out
+}
+
+#[test]
+fn c_string_literal_escapes_control_and_multibyte_text() {
+    assert_eq!(c_string_literal("a\n7é?"), r#""a\0127\303\251\?""#);
 }
 
 /// A constant of a signed comparison at `bits`, as the signed number it
@@ -1438,15 +1445,12 @@ impl Printer<'_> {
                 .and_then(|plan| plan.local(var))
                 .or_else(|| self.types.and_then(|types| types.var_type(var)))
                 .or_else(|| narrow_result_type(self.types, self.decls, var));
-            let inferred = self.decls.var(var).map(|decl| self.decls.spelling(decl));
-            let name = typed
-                .map(str::to_owned)
-                .or(inferred.clone())
-                .unwrap_or_else(|| self.type_of(info.bits, info.class));
-            let basis = if typed.is_some() || inferred.is_some() {
-                Basis::Assumed
+            let (name, basis) = if let Some(name) = typed {
+                (name.to_owned(), Basis::Assumed)
+            } else if let Some(decl) = self.decls.var(var) {
+                (self.decls.spelling(decl), Basis::Assumed)
             } else {
-                Basis::Derived
+                (self.type_of(info.bits, info.class), Basis::Derived)
             };
             self.token(line, &name, TokenKind::Type, origin, basis);
             if !name.ends_with('*') {

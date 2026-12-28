@@ -255,6 +255,32 @@ pub enum Reach {
     Dropped(u32),
 }
 
+/// The CFG builds predecessor lists by visiting each source block in
+/// increasing order. Renaming contributes exactly one input per edge, so
+/// the source block itself is a sort key for predecessor order.
+fn order_phi_inputs(inputs: &mut [(BlockId, Reach)]) {
+    inputs.sort_unstable_by_key(|&(from, _)| from);
+}
+
+#[test]
+fn phi_input_order_matches_predecessor_rank_for_wide_joins() {
+    for count in [0, 1, 2, 3, 8, 65, 257] {
+        let preds: Vec<BlockId> = (0..count).map(|i| 5 + 7 * i).collect();
+        let mut inputs: Vec<_> = preds
+            .iter()
+            .rev()
+            .map(|&from| (from, Reach::Value(from + 1)))
+            .collect();
+        if count > 2 {
+            inputs.rotate_left(count as usize / 3);
+        }
+        let mut reference = inputs.clone();
+        reference.sort_by_key(|(from, _)| preds.iter().position(|pred| pred == from).unwrap());
+        order_phi_inputs(&mut inputs);
+        assert_eq!(inputs, reference);
+    }
+}
+
 #[derive(Debug, Clone, Default)]
 pub struct Bindings {
     /// Reads by an instruction's effects, of the state before it.
@@ -6349,6 +6375,17 @@ impl<'a> Builder<'a> {
             .iter()
             .flat_map(|block| block.phis.iter().copied())
             .collect();
+        // A straight-line function has no joins. Keep the zero-cost
+        // cancellation check of the empty fixed point where it applies.
+        if phis.is_empty() {
+            if self.options.win64_xmm0_joins
+                && self.vars.lookup_register("xmm0").is_none()
+                && self.float_sites.left_behind.is_empty()
+            {
+                self.budget.spend(0)?;
+            }
+            return Ok(());
+        }
         // Greatest fixed point: assume every phi merges only unknowns and
         // withdraw the assumption wherever another value flows in.
         let mut merged = vec![false; self.function.values.len()];
@@ -6398,13 +6435,18 @@ impl<'a> Builder<'a> {
             self.budget.spend(round)?;
         }
         // The causes behind each merged phi, through other merged phis.
-        let mut stamp = vec![ValueId::MAX; self.function.values.len()];
+        let mut stamp = if open.is_empty() {
+            Vec::new()
+        } else {
+            vec![ValueId::MAX; self.function.values.len()]
+        };
+        let mut pending = Vec::new();
         for &phi in &open {
             if !merged[phi as usize] {
                 continue;
             }
             let mut causes = BTreeSet::new();
-            let mut pending = vec![phi];
+            pending.push(phi);
             stamp[phi as usize] = phi;
             while let Some(current) = pending.pop() {
                 let inputs = self
@@ -6455,22 +6497,25 @@ impl<'a> Builder<'a> {
         for block in 0..self.function.blocks.len() {
             // Read in place: a limit hit ends the build (`finish` takes the
             // builder), so the list is put back only on success.
-            let preds = std::mem::take(&mut self.function.blocks[block].preds);
-            let listed = std::mem::take(&mut self.function.blocks[block].phis);
-            let mut kept = Vec::with_capacity(listed.len());
-            for phi in listed {
-                self.budget.spend(preds.len() as u64 + 1)?;
+            let num_preds = self.function.blocks[block].preds.len();
+            let mut listed = std::mem::take(&mut self.function.blocks[block].phis);
+            let mut kept = 0;
+            for at in 0..listed.len() {
+                let phi = listed[at];
+                self.budget.spend(num_preds as u64 + 1)?;
                 let mut inputs = self.phi_inputs.remove(&phi).unwrap_or_default();
                 if merged[phi as usize] {
                     continue;
                 }
-                kept.push(phi);
-                inputs.sort_by_key(|(from, _)| {
-                    preds
+                listed[kept] = phi;
+                kept += 1;
+                order_phi_inputs(&mut inputs);
+                debug_assert!(
+                    inputs
                         .iter()
-                        .position(|pred| pred == from)
-                        .unwrap_or(usize::MAX)
-                });
+                        .map(|&(from, _)| from)
+                        .eq(self.function.blocks[block].preds.iter().copied())
+                );
                 let mut resolved = Vec::with_capacity(inputs.len());
                 for (from, reach) in inputs {
                     let id = match reach {
@@ -6496,8 +6541,8 @@ impl<'a> Builder<'a> {
                     *slot = resolved.into_boxed_slice();
                 }
             }
-            self.function.blocks[block].phis = kept;
-            self.function.blocks[block].preds = preds;
+            listed.truncate(kept);
+            self.function.blocks[block].phis = listed;
         }
         Ok(())
     }

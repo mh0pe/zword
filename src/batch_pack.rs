@@ -525,7 +525,7 @@ impl EntryEncoder {
         artifact_id: [u8; 32],
         header: &[u8],
     ) -> Staged {
-        let mut manifest = hex(&artifact_id).into_bytes();
+        let mut manifest = hex_with_tail(&artifact_id, header.len()).into_bytes();
         manifest.extend_from_slice(header);
         Staged {
             address,
@@ -638,8 +638,12 @@ impl Staged {
 }
 
 fn hex(digest: &[u8]) -> String {
+    hex_with_tail(digest, 0)
+}
+
+fn hex_with_tail(digest: &[u8], tail: usize) -> String {
     const DIGITS: &[u8; 16] = b"0123456789abcdef";
-    let mut text = String::with_capacity(digest.len() * 2);
+    let mut text = String::with_capacity(digest.len() * 2 + tail);
     for &byte in digest {
         text.push(DIGITS[usize::from(byte >> 4)] as char);
         text.push(DIGITS[usize::from(byte & 15)] as char);
@@ -794,6 +798,8 @@ pub(crate) struct BatchWriter {
     segments: Vec<(u8, Section, u32)>,
     scratch: Vec<u8>,
     entries: Vec<WrittenEntry>,
+    /// Largest key accepted so far, including entries before an out-of-order append.
+    greatest_key: Option<(u64, Kind)>,
     state: WriterState,
     destination: Option<PathBuf>,
 }
@@ -814,6 +820,7 @@ impl BatchWriter {
             segments: Vec::new(),
             scratch: Vec::new(),
             entries: Vec::new(),
+            greatest_key: None,
             state: WriterState::Open,
             destination: None,
         })
@@ -885,11 +892,16 @@ impl BatchWriter {
             self.state == WriterState::Open,
             "batch container is already sealed"
         );
-        if self.entries.iter().any(|entry| {
-            entry.address == staged.address
-                && entry.kind == staged.kind
-                && entry.artifact_id == staged.artifact_id
-        }) {
+        // Increasing graph/semantic pairs skip the scan of preceding entries.
+        // Other orders still deduplicate by the full artifact ID.
+        let key = (staged.address, staged.kind);
+        if self.greatest_key.is_some_and(|greatest| key <= greatest)
+            && self.entries.iter().rev().any(|entry| {
+                entry.address == staged.address
+                    && entry.kind == staged.kind
+                    && entry.artifact_id == staged.artifact_id
+            })
+        {
             return Ok(());
         }
         ensure!(
@@ -910,6 +922,7 @@ impl BatchWriter {
             self.discard(error.downcast_ref::<io::Error>().map(io::Error::kind));
             return Err(error).context("writing a batch container");
         }
+        self.greatest_key = self.greatest_key.max(Some(key));
         self.entries.push(WrittenEntry {
             address: staged.address,
             kind: staged.kind,
@@ -4153,6 +4166,26 @@ mod tests {
             encoder.write_all(piece).unwrap();
         }
         encoder.finish(address, kind, manifest.to_vec()).unwrap()
+    }
+
+    #[test]
+    fn ordered_pairs_and_late_duplicates_preserve_distinct_pins() -> Result<()> {
+        let scratch = Scratch::new("late-duplicates");
+        let mut writer = BatchWriter::new(&scratch.0, BINARY)?;
+        for address in 0..64 {
+            for kind in [Kind::Graph, Kind::Semantic] {
+                writer.append(stage(address, kind, b"same", b"payload"))?;
+            }
+        }
+        // A new pin at a lower key must not lower the bound. Otherwise a
+        // subsequent duplicate above that key would escape the full check.
+        writer.append(stage(1, Kind::Graph, b"other", b"payload"))?;
+        writer.append(stage(63, Kind::Semantic, b"same", b"payload"))?;
+        writer.append(stage(17, Kind::Graph, b"same", b"payload"))?;
+        writer.append(stage(1, Kind::Graph, b"other", b"payload"))?;
+        assert_eq!(writer.entries.len(), 129);
+        assert_eq!(writer.greatest_key, Some((63, Kind::Semantic)));
+        Ok(())
     }
 
     /// The payloads used below: empty, shorter than a segment, exactly one

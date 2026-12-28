@@ -499,11 +499,11 @@ impl Manifest {
                     })))
     }
 
-    fn summary(&self, artifact_id: &str) -> SavedDecompilation {
+    fn summary(&self, artifact_id: impl Into<String>) -> SavedDecompilation {
         SavedDecompilation {
             binary_id: self.binary_id.clone(),
             address: self.address,
-            artifact_id: artifact_id.to_owned(),
+            artifact_id: artifact_id.into(),
             graph_artifact_id: self.graph_artifact_id.clone(),
             store_version: self.store_version,
             analyzer_version: self.analyzer_version.clone(),
@@ -953,16 +953,15 @@ fn stage_parts_batch<S: Serialize + ?Sized>(
     let mut encoder = batch_pack::EntryEncoder::new();
     let mut encoded = encode_decompilation(&mut encoder, binary_id, graph_artifact_id, parts)?;
     crate::store::trust::attest(&encoded.artifact_id);
-    // The manifest is encoded and not read again: its library types move
-    // to the summary instead of being copied.
+    // The encoded artifact ID and library types can move to the summary.
     let library_types = encoded.manifest.library_types.take();
-    let mut summary = encoded.manifest.summary(&encoded.artifact_id);
+    let mut summary = encoded.manifest.summary(encoded.artifact_id);
     summary.library_types = library_types;
     // An artifact file with this ID is read before any container. Publish
     // nothing that a damaged file would shadow.
     if let Some(directory) = directory
         && let Some((mut storage, existing)) =
-            read_function_dir_manifest(root, &directory, binary_id, entry, &encoded.artifact_id)?
+            read_function_dir_manifest(root, &directory, binary_id, entry, &summary.artifact_id)?
     {
         verify_blobs(&mut storage, &existing)?;
         return Ok((summary, None));
@@ -1149,8 +1148,8 @@ fn encode_decompilation<S: Serialize + ?Sized>(
             write_json_blob(&mut pack, ssa_document)?,
         )
     };
-    let diagnostics = encode_json_blob(&mut pack, &decomp.unknowns, MAX_CHUNK_BYTES as u64, false)?;
-    let mut chunks = Vec::new();
+    let diagnostics = encode_diagnostics(&mut pack, &decomp.unknowns)?;
+    let mut chunks = Vec::with_capacity(decomp.lines.len().div_ceil(MAX_DECOMPILATION_PAGE_LINES));
     if derive && compact_chunks_are_line_limited(&decomp.lines) {
         // No chunk can reach the byte limit, so the sizing pass below would
         // cut only at the line limit: the same chunks, without its JSON.
@@ -1289,13 +1288,15 @@ fn encode_decompilation<S: Serialize + ?Sized>(
         library_types: decomp.library_types.clone(),
         layout: (!ir_recorded).then_some(IR_UNRECORDED_LAYOUT),
     };
-    let mut manifest_bytes = Vec::new();
+    // Reserve the common single-page case once. Unusually large manifests
+    // still grow under the same limit.
+    let mut manifest_bytes = Vec::with_capacity(2048);
     serde_json::to_writer(
         LimitedWriter::new(&mut manifest_bytes, MAX_MANIFEST_BYTES as u64),
         &manifest,
     )?;
     let manifest_digest = Sha256::digest(&manifest_bytes);
-    let artifact_id = format!("{manifest_digest:x}");
+    let artifact_id = crate::analysis::hex(&manifest_digest);
     let payload_bytes = manifest.blobs().map(|blob| blob.bytes).sum();
     Ok(EncodedDecompilation {
         manifest,
@@ -1533,7 +1534,7 @@ fn open_batch_manifest(
         "a decompilation pack is never derived"
     );
     let (bytes, payload) = located.open(MAX_MANIFEST_BYTES as u64, paged)?;
-    let artifact_id = format!("{:x}", Sha256::digest(&bytes));
+    let artifact_id = crate::analysis::hex(&Sha256::digest(&bytes));
     let manifest = PACK_MANIFESTS.get_or_decode(&artifact_id, payload_bytes, bytes, |bytes| {
         let mut manifest = decode_manifest(bytes, &artifact_id, binary_id, address)?;
         manifest.index_pack(payload_bytes)?;
@@ -1952,6 +1953,21 @@ fn visit_verified_lines(
         "decompilation graph does not match the sweep result"
     );
     for chunk in &manifest.chunks {
+        if manifest.line_encoding == Some(line_codec::LINE_ENCODING) {
+            // An export walks each chunk once. Avoid filling the interactive
+            // page cache and allocating a SourceLine and token vector per line.
+            let bytes = storage.read_blob(&chunk.blob)?;
+            verify_chunk(&chunk.blob, &bytes)?;
+            let lines = line_codec::verified_text(&bytes, MAX_DECOMPILATION_PAGE_LINES)?;
+            ensure!(
+                lines.len() == chunk.line_count,
+                "pseudocode chunk has an unexpected line count"
+            );
+            for text in lines {
+                visit(text)?;
+            }
+            continue;
+        }
         let decoded = storage.read_line_chunk(&chunk.blob, manifest.line_encoding)?;
         ensure!(
             decoded.len() == chunk.line_count,
@@ -2037,6 +2053,15 @@ impl BlobStorage {
     }
 }
 
+fn verify_chunk(blob: &SemanticBlob, bytes: &[u8]) -> Result<()> {
+    ensure!(
+        crate::analysis::hex(&FastSha256::digest(bytes)) == blob.sha256,
+        "SHA-256 verification failed for pseudocode chunk {}",
+        blob.sha256
+    );
+    Ok(())
+}
+
 /// Decode the verified bytes of one line chunk, through the shared cache.
 /// The cache key names the encoding as well as the digest: the same bytes
 /// read under another encoding are decoded under that one, never answered
@@ -2054,11 +2079,7 @@ fn decode_line_chunk(
         let lines: Vec<SourceLine> = match encoding {
             None => decode_hashed_json(bytes, &blob.sha256)?,
             Some(_) => {
-                ensure!(
-                    format!("{:x}", Sha256::digest(bytes)) == blob.sha256,
-                    "SHA-256 verification failed for pseudocode chunk {}",
-                    blob.sha256
-                );
+                verify_chunk(blob, bytes)?;
                 line_codec::decode(bytes, MAX_DECOMPILATION_PAGE_LINES)?
             }
         };
@@ -3032,6 +3053,26 @@ fn save_chunk(
 
 fn write_json_blob<T: Serialize>(pack: &mut impl Write, value: &T) -> Result<SemanticBlob> {
     encode_json_blob(pack, value, MAX_BLOB_BYTES, true)
+}
+
+/// A complete analysis often has no diagnostics. Avoid an 8 KiB serializer
+/// buffer and a fresh digest for the same two bytes on every such function.
+fn encode_diagnostics(pack: &mut impl Write, unknowns: &[Unknown]) -> Result<SemanticBlob> {
+    if !unknowns.is_empty() {
+        return encode_json_blob(pack, &unknowns, MAX_CHUNK_BYTES as u64, false);
+    }
+    const EMPTY: &[u8] = b"[]";
+    static DIGEST: OnceLock<String> = OnceLock::new();
+    pack.write_all(EMPTY)?;
+    Ok(SemanticBlob {
+        sha256: DIGEST
+            .get_or_init(|| crate::analysis::hex(&FastSha256::digest(EMPTY)))
+            .clone(),
+        bytes: EMPTY.len() as u64,
+        page_hashes: Vec::new(),
+        derived: false,
+        pack_offset: 0,
+    })
 }
 
 /// Hash derived documents in slot order while keeping each length bounded.
@@ -11411,6 +11452,29 @@ mod tests {
     const BINARY_ID: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
     const GRAPH_ID: &str = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
     const ENTRY: u64 = 0x401000;
+
+    #[test]
+    fn diagnostic_fast_path_preserves_json_and_manifest_fields() -> Result<()> {
+        let diagnostic = Unknown {
+            address: Some(ENTRY),
+            reason: "unresolved effect".to_owned(),
+            code: None,
+        };
+        for unknowns in [Vec::new(), vec![diagnostic]] {
+            let mut expected = Vec::new();
+            let canonical =
+                encode_json_blob(&mut expected, &unknowns, MAX_CHUNK_BYTES as u64, false)?;
+            let mut actual = Vec::new();
+            let encoded = encode_diagnostics(&mut actual, &unknowns)?;
+            assert_eq!(actual, expected);
+            assert_eq!(
+                serde_json::to_vec(&encoded)?,
+                serde_json::to_vec(&canonical)?
+            );
+            assert_eq!(encoded.pack_offset, canonical.pack_offset);
+        }
+        Ok(())
+    }
 
     struct TestStore(PathBuf);
 

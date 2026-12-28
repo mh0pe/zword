@@ -1459,7 +1459,6 @@ impl Positions {
     }
 }
 
-#[derive(Clone)]
 struct Plan {
     kind: Vec<Kind>,
     var_of: Vec<u32>,
@@ -1470,6 +1469,52 @@ struct Plan {
     hidden_pushes: Vec<String>,
     room_pushes: usize,
     entry_names: Vec<VarId>,
+}
+
+impl Plan {
+    /// Layout only appends temporaries and assigns some of them to folded
+    /// values in `flush`. Undo those edits on the rare retry, leaving the
+    /// bindings and the names of the saved registers in place.
+    fn rewind_layout(&mut self, original_vars: usize) {
+        self.vars.truncate(original_vars);
+        for (kind, var) in self.kind.iter_mut().zip(&mut self.var_of) {
+            if *var != NONE && *var as usize >= original_vars {
+                debug_assert_eq!(*kind, Kind::Var);
+                *kind = Kind::Fold;
+                *var = NONE;
+            }
+        }
+    }
+}
+
+#[test]
+fn layout_retry_restores_folded_values_and_discards_copy_temporaries() {
+    let var = VarInfo {
+        bits: 32,
+        class: Class::Int,
+        web: false,
+    };
+    let mut plan = Plan {
+        kind: vec![Kind::Var, Kind::Leaf, Kind::Var, Kind::Fold, Kind::Var],
+        var_of: vec![0, NONE, 1, NONE, 3],
+        // Temporary 2 was allocated to break a copy cycle.
+        vars: vec![var; 4],
+        binds: IdMap::default(),
+        hidden_saves: Vec::new(),
+        hidden_pushes: Vec::new(),
+        room_pushes: 0,
+        entry_names: Vec::new(),
+    };
+    plan.binds.insert(0, vec![1]);
+    let bindings = plan.binds[&0].as_ptr();
+    plan.rewind_layout(1);
+    assert_eq!(plan.vars, [var]);
+    assert_eq!(
+        plan.kind,
+        [Kind::Var, Kind::Leaf, Kind::Fold, Kind::Fold, Kind::Fold]
+    );
+    assert_eq!(plan.var_of, [0, NONE, NONE, NONE, NONE]);
+    assert_eq!(plan.binds[&0].as_ptr(), bindings);
 }
 
 /// The operand of a byte swap of a whole value (`Value::ByteSwap` with one
@@ -2193,6 +2238,11 @@ fn coalesce(
             Kind::Phi | Kind::Var | Kind::Bound | Kind::Fold
         )
     };
+    // Only a printed phi has a web at this point. Avoid the value-sized
+    // numbering table when there are no joins to coalesce.
+    if !vars.iter().any(|var| var.web) {
+        return Ok(());
+    }
     // Candidates: printed joins and their eligible inputs.
     let mut number = vec![NONE; count];
     let mut candidates: Vec<ValueId> = Vec::new();
@@ -2342,7 +2392,10 @@ fn coalesce(
 
     // Union-find over candidates, each class with its member list.
     let mut parent: Vec<u32> = (0..total as u32).collect();
-    let mut members: Vec<Vec<ValueId>> = candidates.iter().map(|&id| vec![id]).collect();
+    let mut members: Vec<smallvec::SmallVec<[ValueId; 4]>> = candidates
+        .iter()
+        .map(|&id| smallvec::smallvec![id])
+        .collect();
     fn find(parent: &mut [u32], mut node: u32) -> u32 {
         while parent[node as usize] != node {
             parent[node as usize] = parent[parent[node as usize] as usize];
@@ -2749,28 +2802,32 @@ impl Builder<'_> {
     }
 
     /// Write a folded value out to a temporary at this point.
-    fn flush(&mut self, pending: Pending, out: &mut Vec<Node>) {
-        let var = self.temp(pending.value);
-        self.plan.var_of[pending.value as usize] = var;
-        self.plan.kind[pending.value as usize] = Kind::Var;
-        out.push(Node::Stmt(Stmt::Assign {
-            var,
-            value: pending.value,
-        }));
+    fn flush(&mut self, value: ValueId, out: &mut Vec<Node>) {
+        let var = self.temp(value);
+        let slot = value as usize;
+        // These are the only edits rewind_layout needs to undo.
+        debug_assert_eq!(self.plan.kind[slot], Kind::Fold);
+        debug_assert_eq!(self.plan.var_of[slot], NONE);
+        self.plan.var_of[slot] = var;
+        self.plan.kind[slot] = Kind::Var;
+        out.push(Node::Stmt(Stmt::Assign { var, value }));
     }
 
     fn flush_where(&mut self, test: impl Fn(&Pending) -> bool, out: &mut Vec<Node>) {
         if !self.pending.iter().any(&test) {
             return;
         }
-        let pending = std::mem::take(&mut self.pending);
-        for entry in pending {
-            if test(&entry) {
-                self.flush(entry, out);
+        // Retain the working allocation and the order of both groups.
+        let mut pending = std::mem::take(&mut self.pending);
+        pending.retain(|entry| {
+            if test(entry) {
+                self.flush(entry.value, out);
+                false
             } else {
-                self.pending.push(entry);
+                true
             }
-        }
+        });
+        self.pending = pending;
     }
 
     /// Before the load `id` where devices are mapped: write out the pending
@@ -2800,9 +2857,11 @@ impl Builder<'_> {
     }
 
     fn flush_all(&mut self, out: &mut Vec<Node>) {
-        for entry in std::mem::take(&mut self.pending) {
-            self.flush(entry, out);
+        let mut pending = std::mem::take(&mut self.pending);
+        for entry in pending.drain(..) {
+            self.flush(entry.value, out);
         }
+        self.pending = pending;
     }
 
     /// Account for one operand of the statement or tree being formed.
@@ -2849,7 +2908,7 @@ impl Builder<'_> {
                     }
                     self.stats.folded += 1;
                 } else {
-                    self.flush(entry, out);
+                    self.flush(entry.value, out);
                     reads.size += 1;
                 }
             }
@@ -2922,7 +2981,7 @@ impl Builder<'_> {
                     });
                     if self.pending.len() > MAX_PENDING {
                         let oldest = self.pending.remove(0);
-                        self.flush(oldest, out);
+                        self.flush(oldest.value, out);
                     }
                 }
                 Kind::Var => {
@@ -5933,7 +5992,7 @@ fn build_inner(
     let mut graph = Graph::new(function, &mut budget, cycles)?;
     let aliasing =
         super::condense_alias::Aliasing::for_profile(function, convention, frame_indexes);
-    let plan = plan(
+    let mut plan = plan(
         function,
         calls,
         convention,
@@ -6075,13 +6134,14 @@ fn build_inner(
     } else {
         0
     };
+    let original_vars = plan.vars.len();
     let (builder, nodes) = loop {
         let mut builder = Builder {
             function,
             calls,
             graph: &graph,
             switches,
-            plan: plan.clone(),
+            plan,
             emitted: vec![false; blocks],
             reserved: vec![0; blocks],
             label_used: vec![false; blocks],
@@ -6120,6 +6180,8 @@ fn build_inner(
         if compound_ok && (builder.compound_overflow || labels_repeat(&nodes, &builder.label_used))
         {
             compound_ok = false;
+            plan = builder.plan;
+            plan.rewind_layout(original_vars);
             budget = builder.budget;
             continue;
         }
