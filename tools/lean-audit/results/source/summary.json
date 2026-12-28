@@ -1,0 +1,292 @@
+{
+  "files": 939,
+  "functions": 19147,
+  "ir_files": [],
+  "loop_sites": {
+    "alloc": {
+      "leaders": [
+        [
+          "src/bindiff/matcher.rs",
+          "run@545",
+          8
+        ],
+        [
+          "src/decompile/structure_merge.rs",
+          "collect@870",
+          6
+        ],
+        [
+          "src/ssa.rs",
+          "populate@276",
+          6
+        ],
+        [
+          "src/elf_rel.rs",
+          "layout@739",
+          5
+        ],
+        [
+          "src/types/present.rs",
+          "named_widths@1008",
+          5
+        ]
+      ],
+      "sites": 294
+    },
+    "codec": {
+      "leaders": [
+        [
+          "src/store/block_json.rs",
+          "append@8",
+          7
+        ],
+        [
+          "src/line_codec.rs",
+          "decode@430",
+          3
+        ],
+        [
+          "src/onecall.rs",
+          "decompile_function@7002",
+          3
+        ],
+        [
+          "src/android_resource_store.rs",
+          "lookup_page@250",
+          2
+        ],
+        [
+          "src/decomp_store.rs",
+          "encode_decompilation@1107",
+          2
+        ]
+      ],
+      "sites": 55
+    },
+    "copy": {
+      "leaders": [
+        [
+          "src/types/pdb.rs",
+          "build_types@2889",
+          25
+        ],
+        [
+          "src/decompile/emit_text.rs",
+          "emit_with@10871",
+          23
+        ],
+        [
+          "src/decompile.rs",
+          "render_instructions@860",
+          23
+        ],
+        [
+          "src/interop.rs",
+          "plan@1523",
+          19
+        ],
+        [
+          "src/bin/zword-mcp.rs",
+          "start_sweep@12295",
+          13
+        ]
+      ],
+      "sites": 1473
+    },
+    "lock": {
+      "leaders": [
+        [
+          "src/isolation/pool.rs",
+          "monitor@2371",
+          4
+        ],
+        [
+          "src/isolation/worker.rs",
+          "serve@68",
+          4
+        ],
+        [
+          "src/sweep/complete.rs",
+          "run_to_completion_scoped@1090",
+          4
+        ],
+        [
+          "src/bin/zword-mcp.rs",
+          "start_sweep@12295",
+          3
+        ],
+        [
+          "src/isolation/pool.rs",
+          "monitor_memory@1648",
+          3
+        ]
+      ],
+      "sites": 43
+    },
+    "ordering": {
+      "leaders": [
+        [
+          "src/bindiff/matcher.rs",
+          "new@247",
+          6
+        ],
+        [
+          "src/libsig/generate.rs",
+          "add_object@174",
+          5
+        ],
+        [
+          "src/decompile/callees.rs",
+          "decide_table_names@2457",
+          2
+        ],
+        [
+          "src/decompile/emit.rs",
+          "compound_shape@4397",
+          2
+        ],
+        [
+          "src/decompile/eval.rs",
+          "run_ir_with_image@3315",
+          2
+        ]
+      ],
+      "sites": 70
+    },
+    "render": {
+      "leaders": [
+        [
+          "src/patch/asm_a64_samples.rs",
+          "sample_texts@22",
+          110
+        ],
+        [
+          "src/decompile.rs",
+          "render_instructions@860",
+          71
+        ],
+        [
+          "src/analysis.rs",
+          "seeded_graph@8663",
+          36
+        ],
+        [
+          "src/cil_pseudocode.rs",
+          "render@149",
+          18
+        ],
+        [
+          "src/decompile/hir.rs",
+          "validate@1760",
+          14
+        ]
+      ],
+      "sites": 1227
+    },
+    "search": {
+      "leaders": [
+        [
+          "src/decompile/inferred_types/frame.rs",
+          "named_memory_with@566",
+          14
+        ],
+        [
+          "src/decompile/library_types/slots.rs",
+          "shapes@1515",
+          11
+        ],
+        [
+          "src/decompile/library_types.rs",
+          "solve@3224",
+          11
+        ],
+        [
+          "src/decompile/library_types/slots.rs",
+          "choose@1601",
+          10
+        ],
+        [
+          "src/decompile/library_types.rs",
+          "run@3072",
+          8
+        ]
+      ],
+      "sites": 994
+    },
+    "state": {
+      "leaders": [
+        [
+          "src/interop/export.rs",
+          "gather@55",
+          9
+        ],
+        [
+          "src/decompile/resource_calls.rs",
+          "collect@583",
+          6
+        ],
+        [
+          "src/onecall/dataflow.rs",
+          "caller_args@3003",
+          6
+        ],
+        [
+          "src/iboot_symbols.rs",
+          "call_site_labels@448",
+          5
+        ],
+        [
+          "src/bindiff/matcher.rs",
+          "run@545",
+          4
+        ]
+      ],
+      "sites": 218
+    },
+    "storage": {
+      "leaders": [
+        [
+          "src/sweep/inventory.rs",
+          "stage@449",
+          4
+        ],
+        [
+          "src/pbzx.rs",
+          "decode@204",
+          3
+        ],
+        [
+          "src/artifact/ps_tim_media.rs",
+          "write_png@98",
+          2
+        ],
+        [
+          "src/debugger/client.rs",
+          "receive@479",
+          2
+        ],
+        [
+          "src/decompile/emit_text.rs",
+          "rename_counters@10823",
+          2
+        ]
+      ],
+      "sites": 96
+    }
+  },
+  "parse_errors": [],
+  "parsed": 698,
+  "parser_compatibility_paths": 49,
+  "review_sites": 20919,
+  "source_sha256": "7a39fe58cf009da847fb0b7c1b3b3bbf69eb036e821edef86f2bc245bbd65107",
+  "source_words": 122,
+  "test_files_skipped": 241,
+  "timings_ns": [],
+  "verdicts": {
+    "shift_left": 1,
+    "shift_right": 3,
+    "unchanged": 118
+  },
+  "word_input": "source",
+  "word_sites": 122
+}

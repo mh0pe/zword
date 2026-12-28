@@ -1,0 +1,23 @@
+test_array_range (test_scan.AuditTests.test_array_range) ... ok
+test_ir_grouping (test_scan.AuditTests.test_ir_grouping) ... ok
+test_measurement_boundaries (test_scan.AuditTests.test_measurement_boundaries) ... ok
+test_only_supported_subset (test_scan.AuditTests.test_only_supported_subset) ... ok
+test_source_scope (test_scan.AuditTests.test_source_scope) ... ok
+
+----------------------------------------------------------------------
+Ran 5 tests in 0.017s
+
+OK
+'ZwordAudit.sharedAnswer' depends on axioms: [propext, Quot.sound]
+'ZwordAudit.compactRoundTrip' depends on axioms: [propext]
+'ZwordAudit.phiSlice' depends on axioms: [propext]
+'ZwordAudit.firstAfterBoundary' depends on axioms: [propext]
+'ZwordAudit.orderedPublish' depends on axioms: [propext]
+'ZwordAudit.persistentReuse' does not depend on any axioms
+'ZwordAudit.incremental' depends on axioms: [propext, Quot.sound]
+'ZwordAudit.distributed' depends on axioms: [propext, Quot.sound]
+'ZwordAudit.positiveRequiresMatch' depends on axioms: [propext, Classical.choice, Quot.sound]
+'ZwordAudit.multiplyByTwo' depends on axioms: [propext, Classical.choice, Quot.sound]
+'ZwordAudit.divideByFour' depends on axioms: [propext, Classical.choice, Quot.sound]
+'ZwordAudit.divideByEight' depends on axioms: [propext, Classical.choice, Quot.sound]
+{"files": 939, "functions": 19147, "ir_files": [], "parse_errors": [], "parsed": 698, "parser_compatibility_paths": 49, "review_sites": 20919, "source_sha256": "7a39fe58cf009da847fb0b7c1b3b3bbf69eb036e821edef86f2bc245bbd65107", "source_words": 122, "test_files_skipped": 241, "timings_ns": [], "verdicts": {"shift_left": 1, "shift_right": 3, "unchanged": 118}, "word_input": "source", "word_sites": 122}

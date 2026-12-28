@@ -1,0 +1,542 @@
+{
+  "files": 939,
+  "functions": 19147,
+  "ir_calls": {
+    "allocate": {
+      "leaders": [
+        [
+          "zword::decompile::emit::build_inner",
+          384
+        ],
+        [
+          "zword::decompile::render_instructions",
+          349
+        ],
+        [
+          "zword::interop::import_parsed",
+          342
+        ],
+        [
+          "zword::discovery::discover_core",
+          340
+        ],
+        [
+          "zword::onecall::debugger::act",
+          319
+        ]
+      ],
+      "sites": 130370
+    },
+    "codec": {
+      "leaders": [
+        [
+          "zword::interop::import_parsed",
+          736
+        ],
+        [
+          "<serde_json::ser::Compound<&mut std::io::buffered::bufwriter::BufWriter<zword::decomp_store::HashingWriter<zword::decomp_store::LimitedWriter<&mut &mut std::io::buffered::bufwriter::BufWriter<std::fs::File>>>>, serde_json::ser::CompactForma",
+          719
+        ],
+        [
+          "<serde_json::ser::Compound<&mut std::io::buffered::bufwriter::BufWriter<zword::decomp_store::HashingWriter<zword::decomp_store::LimitedWriter<&mut &mut zword::batch_pack::EntryEncoder>>>, serde_json::ser::CompactFormatter> as serde_core::se",
+          719
+        ],
+        [
+          "zword::macho_meta_query::answer",
+          610
+        ],
+        [
+          "zword::onecall::debugger::act",
+          588
+        ]
+      ],
+      "sites": 88081
+    },
+    "copy": {
+      "leaders": [
+        [
+          "zword::interop::import_parsed",
+          809
+        ],
+        [
+          "zword::macho_meta_query::answer",
+          522
+        ],
+        [
+          "zword::types::present::apply_lines",
+          494
+        ],
+        [
+          "zword::onecall::debugger::act",
+          403
+        ],
+        [
+          "<zword::emulate::Run>::report",
+          396
+        ]
+      ],
+      "sites": 168575
+    },
+    "file": {
+      "leaders": [
+        [
+          "<serde_json::ser::Compound<&mut std::io::buffered::bufwriter::BufWriter<zword::decomp_store::HashingWriter<zword::decomp_store::LimitedWriter<&mut &mut std::io::buffered::bufwriter::BufWriter<std::fs::File>>>>, serde_json::ser::CompactForma",
+          315
+        ],
+        [
+          "<serde_json::ser::Compound<&mut std::io::buffered::bufwriter::BufWriter<zword::decomp_store::HashingWriter<zword::decomp_store::LimitedWriter<&mut &mut zword::batch_pack::EntryEncoder>>>, serde_json::ser::CompactFormatter> as serde_core::se",
+          315
+        ],
+        [
+          "<&mut serde_json::ser::Serializer<&mut std::io::buffered::bufwriter::BufWriter<zword::decomp_store::HashingWriter<zword::decomp_store::LimitedWriter<&mut &mut std::io::buffered::bufwriter::BufWriter<std::fs::File>>>>> as serde_core::ser::Se",
+          250
+        ],
+        [
+          "<serde_json::ser::Compound<&mut std::io::buffered::bufwriter::BufWriter<zword::decomp_store::LimitedWriter<zword::decomp_store::DigestingDocument>>, serde_json::ser::CompactFormatter> as serde_core::ser::SerializeMap>::serialize_entry::<str",
+          224
+        ],
+        [
+          "<&mut serde_json::ser::Serializer<&mut std::io::buffered::bufwriter::BufWriter<zword::decomp_store::HashingWriter<zword::decomp_store::LimitedWriter<&mut &mut zword::batch_pack::EntryEncoder>>>> as serde_core::ser::Serializer>::collect_seq:",
+          218
+        ]
+      ],
+      "sites": 7066
+    },
+    "fill": {
+      "leaders": [
+        [
+          "<zword::raw_firmware_cli::FirmwareArgs as clap_builder::derive::Args>::augment_args",
+          302
+        ],
+        [
+          "<zword::raw_firmware_cli::FirmwareArgs as clap_builder::derive::Args>::augment_args_for_update",
+          302
+        ],
+        [
+          "<zword::onecall::emulate::EmulateArgs as clap_builder::derive::Args>::augment_args",
+          257
+        ],
+        [
+          "<zword::onecall::emulate::EmulateArgs as clap_builder::derive::Args>::augment_args_for_update",
+          257
+        ],
+        [
+          "<zword::patch::cli::PatchArgs as clap_builder::derive::Args>::augment_args",
+          212
+        ]
+      ],
+      "sites": 12938
+    },
+    "free": {
+      "leaders": [
+        [
+          "core::ptr::drop_glue::<zword::ir::Value>",
+          360
+        ],
+        [
+          "<zword::mips64_ir::Lifter>::scalar_effects",
+          89
+        ],
+        [
+          "core::ptr::drop_glue::<zword::types::model::Ty>",
+          80
+        ],
+        [
+          "<serde::private::de::content::ContentDeserializer<serde_json::error::Error> as serde_core::de::Deserializer>::deserialize_any::<<zword::discovery::CandidateEvidence as serde_core::de::Deserialize>::deserialize::__Visitor>",
+          75
+        ],
+        [
+          "<zword::ir::Value as core::clone::Clone>::clone",
+          63
+        ]
+      ],
+      "sites": 14227
+    },
+    "lock": {
+      "leaders": [
+        [
+          "zword::decompile::callees::source_digest_for_profile",
+          18
+        ],
+        [
+          "zword::isolation::pool::finalize",
+          9
+        ],
+        [
+          "zword::isolation::pool::monitor",
+          6
+        ],
+        [
+          "zword::decompile::float_look::passing::may_pass",
+          4
+        ],
+        [
+          "<zword::kernelcache::Source>::read_at",
+          4
+        ]
+      ],
+      "sites": 681
+    },
+    "render": {
+      "leaders": [
+        [
+          "<wasmparser::readers::core::operators::Operator as core::fmt::Debug>::fmt",
+          628
+        ],
+        [
+          "zword::decompile::render_instructions",
+          114
+        ],
+        [
+          "serde::private::de::content::visit_content_map::<<zword::android_resources::ResourceRecord as serde_core::de::Deserialize>::deserialize::__Visitor, serde_json::error::Error>",
+          113
+        ],
+        [
+          "zword::cil_pseudocode::render",
+          90
+        ],
+        [
+          "zword::wasm_scalar::render",
+          75
+        ]
+      ],
+      "sites": 17395
+    }
+  },
+  "ir_files": [
+    "zword-ed86975933f4ce5b.zword.3adf6c4a318fd407-cgu.00.rcgu.ll",
+    "zword-ed86975933f4ce5b.zword.3adf6c4a318fd407-cgu.01.rcgu.ll",
+    "zword-ed86975933f4ce5b.zword.3adf6c4a318fd407-cgu.02.rcgu.ll",
+    "zword-ed86975933f4ce5b.zword.3adf6c4a318fd407-cgu.03.rcgu.ll",
+    "zword-ed86975933f4ce5b.zword.3adf6c4a318fd407-cgu.04.rcgu.ll",
+    "zword-ed86975933f4ce5b.zword.3adf6c4a318fd407-cgu.05.rcgu.ll",
+    "zword-ed86975933f4ce5b.zword.3adf6c4a318fd407-cgu.06.rcgu.ll",
+    "zword-ed86975933f4ce5b.zword.3adf6c4a318fd407-cgu.07.rcgu.ll",
+    "zword-ed86975933f4ce5b.zword.3adf6c4a318fd407-cgu.08.rcgu.ll",
+    "zword-ed86975933f4ce5b.zword.3adf6c4a318fd407-cgu.09.rcgu.ll",
+    "zword-ed86975933f4ce5b.zword.3adf6c4a318fd407-cgu.10.rcgu.ll",
+    "zword-ed86975933f4ce5b.zword.3adf6c4a318fd407-cgu.11.rcgu.ll",
+    "zword-ed86975933f4ce5b.zword.3adf6c4a318fd407-cgu.12.rcgu.ll",
+    "zword-ed86975933f4ce5b.zword.3adf6c4a318fd407-cgu.13.rcgu.ll",
+    "zword-ed86975933f4ce5b.zword.3adf6c4a318fd407-cgu.14.rcgu.ll",
+    "zword-ed86975933f4ce5b.zword.3adf6c4a318fd407-cgu.15.rcgu.ll"
+  ],
+  "ir_sha256": {
+    "zword-ed86975933f4ce5b.zword.3adf6c4a318fd407-cgu.00.rcgu.ll": "2ef31a9c0a02d6b4d75326ded790bfd18fe84bde77a21a1d402046ef5a2dfaa3",
+    "zword-ed86975933f4ce5b.zword.3adf6c4a318fd407-cgu.01.rcgu.ll": "3f3dd4f37e623f6b2cdc4a911a905f9626407bf06cdf964776928682475e3dca",
+    "zword-ed86975933f4ce5b.zword.3adf6c4a318fd407-cgu.02.rcgu.ll": "45d267a943018bff66c8875ded19a2f4b9881f5879a78dcdadc806022e11f3a7",
+    "zword-ed86975933f4ce5b.zword.3adf6c4a318fd407-cgu.03.rcgu.ll": "c8200de579ea4abaf1bf43d30be324cd1df466851e02dd0ef0474a0289b35556",
+    "zword-ed86975933f4ce5b.zword.3adf6c4a318fd407-cgu.04.rcgu.ll": "3751b29875a19d72d2917577784509ea61ce0d40c0895b3c688a3d492ccd74fd",
+    "zword-ed86975933f4ce5b.zword.3adf6c4a318fd407-cgu.05.rcgu.ll": "819b8062fd0f2f7ed8d71578d7d06139234d5888d38abaac519bb7fc5525940b",
+    "zword-ed86975933f4ce5b.zword.3adf6c4a318fd407-cgu.06.rcgu.ll": "5b10e2903c5320665a218d3292e7ff0e74923489d3523dbebdc647f69231da7e",
+    "zword-ed86975933f4ce5b.zword.3adf6c4a318fd407-cgu.07.rcgu.ll": "b5c667f518e964ecae7be42ecf11867607a6fae71cf037b23f2a55e6205d2746",
+    "zword-ed86975933f4ce5b.zword.3adf6c4a318fd407-cgu.08.rcgu.ll": "d031d2a879c1bd142c2a1cc51249a51e9f0f5df6694a42c373f16a0fb708ef11",
+    "zword-ed86975933f4ce5b.zword.3adf6c4a318fd407-cgu.09.rcgu.ll": "9af48bc22046180e06cdd67e02aeeb87db2ef00726af1a40dd484d4172fc5c17",
+    "zword-ed86975933f4ce5b.zword.3adf6c4a318fd407-cgu.10.rcgu.ll": "0316278480f8f13b5fc2fb7c63da0fdea31bb0611e3e712c5aefea3d9f2671b3",
+    "zword-ed86975933f4ce5b.zword.3adf6c4a318fd407-cgu.11.rcgu.ll": "7915b837e6f583c4c382bde430d62490c6121703a312d78e00c999129014aa25",
+    "zword-ed86975933f4ce5b.zword.3adf6c4a318fd407-cgu.12.rcgu.ll": "2e352b75ee5affc8de4337ee87473a4498402cf882d4f8527338d7b28a9fab9c",
+    "zword-ed86975933f4ce5b.zword.3adf6c4a318fd407-cgu.13.rcgu.ll": "196967ac3d0525b22a5446330dd0a6c47c66cff44c9a032c72d8151eecc0d4f9",
+    "zword-ed86975933f4ce5b.zword.3adf6c4a318fd407-cgu.14.rcgu.ll": "ae4df11577fd22c6232244330abaf65304a0c813f8627af8a2822fc69c5cc918",
+    "zword-ed86975933f4ce5b.zword.3adf6c4a318fd407-cgu.15.rcgu.ll": "f74177e4e3d966a47fb814e0b2ba7c8a1ab8d64584469b42f0e8172fa54c47f2"
+  },
+  "loop_sites": {
+    "alloc": {
+      "leaders": [
+        [
+          "src/bindiff/matcher.rs",
+          "run@545",
+          8
+        ],
+        [
+          "src/decompile/structure_merge.rs",
+          "collect@870",
+          6
+        ],
+        [
+          "src/ssa.rs",
+          "populate@276",
+          6
+        ],
+        [
+          "src/elf_rel.rs",
+          "layout@739",
+          5
+        ],
+        [
+          "src/types/present.rs",
+          "named_widths@1008",
+          5
+        ]
+      ],
+      "sites": 294
+    },
+    "codec": {
+      "leaders": [
+        [
+          "src/store/block_json.rs",
+          "append@8",
+          7
+        ],
+        [
+          "src/line_codec.rs",
+          "decode@430",
+          3
+        ],
+        [
+          "src/onecall.rs",
+          "decompile_function@7002",
+          3
+        ],
+        [
+          "src/android_resource_store.rs",
+          "lookup_page@250",
+          2
+        ],
+        [
+          "src/decomp_store.rs",
+          "encode_decompilation@1107",
+          2
+        ]
+      ],
+      "sites": 55
+    },
+    "copy": {
+      "leaders": [
+        [
+          "src/types/pdb.rs",
+          "build_types@2889",
+          25
+        ],
+        [
+          "src/decompile/emit_text.rs",
+          "emit_with@10871",
+          23
+        ],
+        [
+          "src/decompile.rs",
+          "render_instructions@860",
+          23
+        ],
+        [
+          "src/interop.rs",
+          "plan@1523",
+          19
+        ],
+        [
+          "src/bin/zword-mcp.rs",
+          "start_sweep@12295",
+          13
+        ]
+      ],
+      "sites": 1473
+    },
+    "lock": {
+      "leaders": [
+        [
+          "src/isolation/pool.rs",
+          "monitor@2371",
+          4
+        ],
+        [
+          "src/isolation/worker.rs",
+          "serve@68",
+          4
+        ],
+        [
+          "src/sweep/complete.rs",
+          "run_to_completion_scoped@1090",
+          4
+        ],
+        [
+          "src/bin/zword-mcp.rs",
+          "start_sweep@12295",
+          3
+        ],
+        [
+          "src/isolation/pool.rs",
+          "monitor_memory@1648",
+          3
+        ]
+      ],
+      "sites": 43
+    },
+    "ordering": {
+      "leaders": [
+        [
+          "src/bindiff/matcher.rs",
+          "new@247",
+          6
+        ],
+        [
+          "src/libsig/generate.rs",
+          "add_object@174",
+          5
+        ],
+        [
+          "src/decompile/callees.rs",
+          "decide_table_names@2457",
+          2
+        ],
+        [
+          "src/decompile/emit.rs",
+          "compound_shape@4397",
+          2
+        ],
+        [
+          "src/decompile/eval.rs",
+          "run_ir_with_image@3315",
+          2
+        ]
+      ],
+      "sites": 70
+    },
+    "render": {
+      "leaders": [
+        [
+          "src/patch/asm_a64_samples.rs",
+          "sample_texts@22",
+          110
+        ],
+        [
+          "src/decompile.rs",
+          "render_instructions@860",
+          71
+        ],
+        [
+          "src/analysis.rs",
+          "seeded_graph@8663",
+          36
+        ],
+        [
+          "src/cil_pseudocode.rs",
+          "render@149",
+          18
+        ],
+        [
+          "src/decompile/hir.rs",
+          "validate@1760",
+          14
+        ]
+      ],
+      "sites": 1227
+    },
+    "search": {
+      "leaders": [
+        [
+          "src/decompile/inferred_types/frame.rs",
+          "named_memory_with@566",
+          14
+        ],
+        [
+          "src/decompile/library_types/slots.rs",
+          "shapes@1515",
+          11
+        ],
+        [
+          "src/decompile/library_types.rs",
+          "solve@3224",
+          11
+        ],
+        [
+          "src/decompile/library_types/slots.rs",
+          "choose@1601",
+          10
+        ],
+        [
+          "src/decompile/library_types.rs",
+          "run@3072",
+          8
+        ]
+      ],
+      "sites": 994
+    },
+    "state": {
+      "leaders": [
+        [
+          "src/interop/export.rs",
+          "gather@55",
+          9
+        ],
+        [
+          "src/decompile/resource_calls.rs",
+          "collect@583",
+          6
+        ],
+        [
+          "src/onecall/dataflow.rs",
+          "caller_args@3003",
+          6
+        ],
+        [
+          "src/iboot_symbols.rs",
+          "call_site_labels@448",
+          5
+        ],
+        [
+          "src/bindiff/matcher.rs",
+          "run@545",
+          4
+        ]
+      ],
+      "sites": 218
+    },
+    "storage": {
+      "leaders": [
+        [
+          "src/sweep/inventory.rs",
+          "stage@449",
+          4
+        ],
+        [
+          "src/pbzx.rs",
+          "decode@204",
+          3
+        ],
+        [
+          "src/artifact/ps_tim_media.rs",
+          "write_png@98",
+          2
+        ],
+        [
+          "src/debugger/client.rs",
+          "receive@479",
+          2
+        ],
+        [
+          "src/decompile/emit_text.rs",
+          "rename_counters@10823",
+          2
+        ]
+      ],
+      "sites": 96
+    }
+  },
+  "parse_errors": [],
+  "parsed": 698,
+  "parser_compatibility_paths": 49,
+  "review_sites": 20919,
+  "source_sha256": "7a39fe58cf009da847fb0b7c1b3b3bbf69eb036e821edef86f2bc245bbd65107",
+  "source_words": 122,
+  "test_files_skipped": 241,
+  "timings_ns": [
+    {
+      "after": 4773057514,
+      "before": 5548256630,
+      "label": "tar_fresh",
+      "matched": true,
+      "saved": 775199116
+    },
+    {
+      "after": 966604764,
+      "before": 1112922635,
+      "label": "tar_reopen",
+      "matched": true,
+      "saved": 146317871
+    }
+  ],
+  "verdicts": {
+    "unchanged": 186311
+  },
+  "word_input": "llvm",
+  "word_sites": 186311
+}

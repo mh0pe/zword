@@ -1,0 +1,2 @@
+[turbo-lean] native_build_progress: compiled=3/7, cached=1, tainted=6, elapsed_s=30
+[turbo-lean] BUILT TARGET CONE project (7 modules: 0 reused, 1 cached, 6 compiled in 37787 ms)

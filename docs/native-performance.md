@@ -49,3 +49,10 @@ reopen, individual queries, and exact scheduler replay. Compare ordered addresse
 statuses, text and provenance before interpreting times. A match with stock can
 include partial analyses. Kernel caches, host contention and workload size affect
 these timings. Keep input manifests, stores and exported artifacts private.
+
+## Follow-up analysis
+
+The [optimization audit](../tools/lean-audit/RESULTS.md) links the source and LLVM
+inventories, arithmetic checks, proof dependencies and an independent public
+executable experiment. The [reproduction steps](../tools/lean-audit/README.md)
+explain how to regenerate the complete lists with the same parser.

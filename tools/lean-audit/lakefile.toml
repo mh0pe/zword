@@ -1,0 +1,12 @@
+name = "zwordaudit"
+version = "0.1.0"
+defaultTargets = ["Audit"]
+
+[[lean_lib]]
+name = "LeanSys"
+
+[[lean_lib]]
+name = "LeanNative"
+
+[[lean_lib]]
+name = "Audit"
