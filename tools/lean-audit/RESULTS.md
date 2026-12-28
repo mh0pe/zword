@@ -70,3 +70,27 @@ All [16 input modules](results/ir-final/summary.json) completed before the scan.
 LeanNative evaluated **186,311 eligible scalar instructions** through 2,307 distinct opcode, width and literal combinations. **Zero additional rewrites** were proposed. The [location table](results/ir-final/matches.tsv) therefore has a header and no rows. The [grouped results](results/ir-final/audit.tsv) include multiplicity and the two timing checks. The source shifts above are low-priority candidates. This run did not trace the transformations of each source expression through rustc. It does not cover flagged operations, aliasing, control flow, vectorization, interprocedural optimizations or other pass families.
 
 The [top direct call references](results/ir-final/top-calls.tsv) suggest where to profile next. Allocation-related symbols occur at 384 sites in `decompile::emit::build_inner` and 304 in `decompile::emit_text::emit_with`. Copy-related calls occur at 309 sites in `ssa_build::Builder::collect` and 291 in the `stage_output_in_batch` closure. A separate path, `interop::import_parsed`, contains 809 copy-related and 736 codec-related sites. Its presence in the build does not imply a native sweep invokes it. Symbol matching includes helper functions, generic arguments and compiler-generated branches. The counts are not calls per run. Use per-workload allocation and instruction profiles before redesigning these functions.
+
+## Where to instrument repeated exports
+
+In [write_sweep](../../src/sweep/export.rs), Zword holds the containers for
+the session. It traverses the address-ordered results page by page. Each
+verified row asks [visit_pseudocode_lines](../../src/decomp_store.rs) for a
+manifest and the decoded line chunks, then writes base64 text and serializes
+metadata. Holding a container open saves opens but still leaves this work.
+
+The [segment reader](../../src/batch_pack.rs) increments `SegmentLoad` after
+the active buffer and column-window checks but before reading the stored
+bytes and looking up the paged cache. A count can include repeated reads
+or a later cache hit. It does not count unique segments or inflations.
+Distinguish unique (container, segment) pairs, requested prefix size,
+bytes reread, inflate calls, verification time and encoding time. Attribute
+wall time separately from the sum of thread timings.
+
+If repeated reads dominate, compare a bounded window of verified decoded
+segments against grouping nearby row requests by container. If independent
+chunk decoding dominates, compare a bounded pool that decodes within a page
+and drains by original address order. Keep eligibility checks, artifact pins,
+integrity checks, partial status, output size bounds and atomic publication.
+Compare exact export bytes across worker counts, interrupted runs, edits and
+corrupt-store tests. Retain the existing path when its safer fallback is needed.
