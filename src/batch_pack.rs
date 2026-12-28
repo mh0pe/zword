@@ -53,7 +53,8 @@
 //!
 //! The default `blake3-sections` feature reads and writes `ZWDBAT04`,
 //! which changes only the segment digest from SHA-256 to 32-byte BLAKE3.
-//! Set `ZWORD_BATCH_FORMAT=03` to keep writing `ZWDBAT03`. The name
+//! Existing projects keep their layout until explicitly migrated.
+//! `ZWORD_BATCH_FORMAT=03` selects SHA-256 for new projects. The name
 //! still uses SHA-256 over the index and footer, including the magic.
 //! Both builds read `ZWDBAT03` and the legacy `ZWDBAT02` layout (column,
 //! stored size, CRC-32, raw size). CRC-32 only detects accidental damage,
@@ -1363,6 +1364,10 @@ impl BatchWriter {
         );
         if self.state == WriterState::Open {
             self.seal_container()?;
+        }
+        // A failed marker write leaves a sealed batch. Check again if
+        // the caller retries the same writer.
+        if self.state == WriterState::Sealed {
             migration::pin_writer(&self.root, self.section_digest)?;
         }
         self.publish_sealed(leaf_only)
@@ -6277,10 +6282,11 @@ mod tests {
                 "this host could not create a directory link"
             );
             let (address, kind, manifest, payload) = &samples()[0];
-            let mut writer = BatchWriter::new(&scratch.0, BINARY).unwrap();
-            let refusal = writer
-                .append(stage(*address, *kind, manifest, payload))
-                .and_then(|()| writer.commit().map(|_| ()))
+            let refusal = BatchWriter::new(&scratch.0, BINARY)
+                .and_then(|mut writer| {
+                    writer.append(stage(*address, *kind, manifest, payload))?;
+                    writer.commit().map(|_| ())
+                })
                 .unwrap_err();
             let reason = format!("{refusal:#}");
             assert!(
@@ -6288,7 +6294,6 @@ mod tests {
                     || reason.contains("store directory is not private to this user"),
                 "{planted_at}: {reason}"
             );
-            drop(writer);
             assert_eq!(
                 fs::read_dir(&outside.0).unwrap().count(),
                 0,

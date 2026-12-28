@@ -87,14 +87,19 @@ pub(crate) fn reader_lease(root: &Path) -> Result<()> {
             let dir = File::open(&objects)?;
             dir.try_lock_shared()
                 .context("batch migration in progress or store locking unavailable")?;
+            require_complete(root, &objects)?;
             leases.push((root.to_owned(), dir));
+            return Ok(());
         }
     }
     require_complete(root, &objects)
 }
 
-fn all_packs(root: &Path, objects: &Path) -> Result<Vec<(String, PathBuf, ContainerName)>> {
-    let mut packs = Vec::new();
+fn visit_packs(
+    root: &Path,
+    objects: &Path,
+    mut visit: impl FnMut(&str, &Path, ContainerName) -> Result<bool>,
+) -> Result<()> {
     for shard in fs::read_dir(objects)? {
         let shard = shard?.file_name();
         let Some(shard) = shard.to_str() else {
@@ -117,16 +122,23 @@ fn all_packs(root: &Path, objects: &Path) -> Result<Vec<(String, PathBuf, Contai
                     meta?;
                 }
             }
-            let dir = checked_dir(root, &["objects", shard, id, DIRECTORY])?;
+            let dir = store::store_directory(root, &["objects", shard, id, DIRECTORY], false)?;
+            let mut checked = false;
             for entry in fs::read_dir(&dir)? {
                 let entry = entry?;
                 if let Some(name) = entry.file_name().to_str().and_then(ContainerName::parse) {
-                    packs.push((id.to_owned(), dir.clone(), name));
+                    if !checked {
+                        checked_dir(root, &["objects", shard, id, DIRECTORY])?;
+                        checked = true;
+                    }
+                    if !visit(id, &dir, name)? {
+                        return Ok(());
+                    }
                 }
             }
         }
     }
-    Ok(packs)
+    Ok(())
 }
 
 fn pack_magic(root: &Path, path: &Path) -> Result<[u8; 8]> {
@@ -159,13 +171,11 @@ fn discover(root: &Path, objects: &Path) -> Result<SectionDigest> {
     // No marker on pre-versioned projects. Prefer their compatible writer
     // even when the first batch we see is the older read-only CRC layout.
     let mut found = None;
-    for (_, dir, name) in all_packs(root, objects)? {
-        let magic = pack_magic(root, &dir.join(name.file_name))?;
-        if magic != MAGIC_BLAKE3 {
-            return Ok(SectionDigest::Sha256);
-        }
+    visit_packs(root, objects, |_, dir, name| {
+        let magic = pack_magic(root, &dir.join(&name.file_name))?;
         found = Some(magic);
-    }
+        Ok(magic == MAGIC_BLAKE3)
+    })?;
     found.map_or_else(|| Ok(SectionDigest::writing()), selected)
 }
 
@@ -293,7 +303,9 @@ pub fn migrate(root: &Path, to: &str, dry_run: bool) -> Result<serde_json::Value
         dir
     };
     #[cfg(not(unix))]
-    let _lease = {
+    let _lease = if dry_run {
+        None
+    } else {
         let path = objects.join(".zword-batch.lock");
         if !path.try_exists()? {
             store::create_private_store_file(&path)?;
@@ -301,7 +313,7 @@ pub fn migrate(root: &Path, to: &str, dry_run: bool) -> Result<serde_json::Value
         let file = open_private(root, &path)?;
         file.try_lock()
             .context("project migration already running")?;
-        file
+        Some(file)
     };
     let pending = read_marker(root, &objects.join(PENDING))?;
     ensure!(
@@ -312,17 +324,17 @@ pub fn migrate(root: &Path, to: &str, dry_run: bool) -> Result<serde_json::Value
     let mut plan = Vec::new();
     let mut legacy = 0usize;
     let mut bytes = 0u64;
-    for (id, dir, name) in all_packs(root, &objects)? {
+    visit_packs(root, &objects, |id, dir, name| {
         let path = dir.join(&name.file_name);
         let magic = pack_magic(root, &path)?;
         let index = ContainerIndex::load(&path)?;
         index.verify_sections()?;
         if magic == MAGIC_CRC {
             legacy += 1;
-            continue;
+            return Ok(true);
         }
         if magic == target.magic() {
-            continue;
+            return Ok(true);
         }
         let backup = path.with_extension(if magic == MAGIC_SHA256 {
             "zwb.v3"
@@ -339,8 +351,9 @@ pub fn migrate(root: &Path, to: &str, dry_run: bool) -> Result<serde_json::Value
         bytes = bytes
             .checked_add(fs::metadata(&path)?.len())
             .context("migration size overflow")?;
-        plan.push((id, dir, name, backup));
-    }
+        plan.push((id.to_owned(), dir.to_owned(), name, backup));
+        Ok(true)
+    })?;
     let count = plan.len();
     if !dry_run
         && (count != 0
