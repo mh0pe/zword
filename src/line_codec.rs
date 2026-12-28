@@ -404,8 +404,13 @@ impl<'a> Reader<'a> {
     }
 
     fn varint(&mut self) -> Result<u64> {
-        let mut value = 0_u64;
-        for shift in (0..64).step_by(7) {
+        // Most lengths and deltas occupy a single byte.
+        let first = self.byte()?;
+        if first < 0x80 {
+            return Ok(u64::from(first));
+        }
+        let mut value = u64::from(first & 0x7f);
+        for shift in (7..64).step_by(7) {
             let byte = self.byte()?;
             ensure!(shift < 63 || byte <= 1, "line chunk varint overflows");
             value |= u64::from(byte & 0x7f) << shift;
@@ -495,16 +500,21 @@ fn decode_rows<'a, const MATERIALIZE: bool, T>(
     let mut lines = Vec::with_capacity(line_count as usize);
     let mut origins = Origins::default();
     let (mut previous_entity, mut previous_end) = (0_u64, 0_u64);
-    let mut numbers = Vec::new();
+    // Check the contiguous text column once. Every line must still end on
+    // a UTF-8 boundary, even when the entire column is valid UTF-8.
+    let mut texts = std::str::from_utf8(streams[TEXT].0).context("line text is not UTF-8")?;
+    streams[TEXT].0 = &[];
     let mut has_call_sites = false;
     for _ in 0..line_count {
         let text_len = streams[STRUCTURE].varint()?;
         ensure!(
-            text_len <= streams[TEXT].0.len() as u64,
+            text_len <= texts.len() as u64,
             "line text exceeds its stream"
         );
-        let text = std::str::from_utf8(streams[TEXT].take(text_len as usize)?)
+        let (text, remaining) = texts
+            .split_at_checked(text_len as usize)
             .context("line text is not UTF-8")?;
+        texts = remaining;
         let flags = streams[STRUCTURE].byte()?;
         ensure!(
             flags & !allowed_flags == 0 && (flags & TEXT_BYTES == 0 || flags & HAS_SOURCE != 0),
@@ -630,20 +640,26 @@ fn decode_rows<'a, const MATERIALIZE: bool, T>(
                     .reference(kind, variable)
                     .wrapping_add(unzigzag(streams[ORIGINS].varint()?));
                 origins.record(kind, variable, origin);
-                numbers.clear();
-                numbers.extend_from_slice(&[start, len, kind, origin, basis]);
+                // The wire tuple is five words, optionally followed by flags,
+                // two entity words and an assumption. Keep the same serde
+                // validator in both output modes without heap scratch.
+                let mut numbers = [start, len, kind, origin, basis, token_flags, 0, 0, 0];
+                let mut used = 5;
                 if token_flags != 0 {
-                    numbers.push(token_flags);
+                    used += 1;
                     if let Some((entity_kind, value)) = entity {
-                        numbers.extend_from_slice(&[entity_kind, value]);
+                        numbers[6] = entity_kind;
+                        numbers[7] = value;
+                        used += 2;
                     }
                     if token_flags & TOKEN_ASSUMPTION != 0 {
-                        numbers.push(streams[VALUES].varint()?);
+                        numbers[used] = streams[VALUES].varint()?;
+                        used += 1;
                     }
                 }
                 let deserializer =
                     serde::de::value::SeqDeserializer::<_, serde::de::value::Error>::new(
-                        numbers.iter().copied(),
+                        numbers[..used].iter().copied(),
                     );
                 let token = Token::deserialize(deserializer).context("decoding a token")?;
                 if MATERIALIZE {
@@ -654,7 +670,7 @@ fn decode_rows<'a, const MATERIALIZE: bool, T>(
         lines.push(row(text, source, stack_accesses, call_sites, tokens));
     }
     ensure!(
-        streams.iter().all(|stream| stream.0.is_empty()),
+        texts.is_empty() && streams.iter().all(|stream| stream.0.is_empty()),
         "line chunk has unused bytes"
     );
     ensure!(
@@ -686,6 +702,35 @@ mod tests {
 
     fn joined(parts: &[Vec<u8>]) -> Vec<u8> {
         parts.concat()
+    }
+
+    #[test]
+    fn text_column_requires_valid_individual_boundaries_and_no_tail() {
+        // Two one-byte lines cannot split a single two-byte code point.
+        let mut bytes = [2, 2, 4, 2, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0xc3, 0xa9];
+        assert!(verified_text(&bytes, 2).is_err());
+        assert!(decode(&bytes, 2).is_err());
+        bytes[9] = 2;
+        bytes[11] = 0;
+        assert_eq!(verified_text(&bytes, 2).unwrap(), ["é", ""]);
+        bytes[9] = 0;
+        assert!(verified_text(&bytes, 2).is_err());
+    }
+
+    #[test]
+    fn varint_boundaries_and_malformed_suffixes() {
+        for value in [0, 1, 127, 128, 16383, 16384, 1 << 63, u64::MAX] {
+            let mut bytes = Vec::new();
+            push_varint(&mut bytes, value);
+            let mut reader = Reader(&bytes);
+            assert_eq!(reader.varint().unwrap(), value);
+            assert!(reader.0.is_empty());
+            assert!(Reader(&bytes[..bytes.len() - 1]).varint().is_err());
+        }
+        let mut overflow = [0xff; 10];
+        assert!(Reader(&overflow).varint().is_err());
+        overflow[9] = 2;
+        assert!(Reader(&overflow).varint().is_err());
     }
 
     #[test]

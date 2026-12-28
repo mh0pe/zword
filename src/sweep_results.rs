@@ -1275,6 +1275,17 @@ fn scan_directory(
 }
 
 impl ResultIndex {
+    /// Rows published together usually reference the same pack. A grouping
+    /// hint only: each artifact is still located and verified by its full pin.
+    pub(crate) fn batch_anchor(&self, candidate: usize) -> usize {
+        self.file_by_candidate
+            .get(candidate)
+            .copied()
+            .flatten()
+            .and_then(|file| self.files[file].entries.first())
+            .map_or(candidate, |&(first, _)| first)
+    }
+
     fn export_files(&self, names: &[String]) -> Result<&[ResultFile]> {
         let expected: HashSet<_> = names.iter().map(String::as_str).collect();
         ensure!(

@@ -3368,9 +3368,9 @@ pub(crate) mod limit_use {
 }
 
 /// [`analyze_function_with_profile`], with what its limit checks read.
-/// Only the traversals shared by every instruction set but MIPS, R5900,
-/// SPARC and ARMv7 Mach-O entries report to the tracker; for those the
-/// answer never fits (see [`limit_use::LimitUse::fits`]).
+/// Shared traversals and MIPS32/64 report their limit checks. MIPS-I,
+/// R5900, SPARC and ARMv7 Mach-O entries never fit
+/// (see [`limit_use::LimitUse::fits`]).
 pub(crate) fn analyze_function_tracking_limits(
     image: &Image,
     entry: u64,
@@ -4454,10 +4454,7 @@ fn analyze_function_as(
         );
     if matches!(
         isa,
-        InstructionSet::Mips(_)
-            | InstructionSet::R5900
-            | InstructionSet::Sparc(_)
-            | InstructionSet::MipsI
+        InstructionSet::R5900 | InstructionSet::Sparc(_) | InstructionSet::MipsI
     ) {
         limit_use::untracked();
     }
@@ -5581,6 +5578,117 @@ fn annotate_xbe_kernel_imports(image: &Image, graph: &mut FunctionGraph) {
     }
 }
 
+/// Re-split an in-memory A64 graph after cutting call fallthroughs or
+/// outgoing tail edges. This only removes paths. A surviving path may
+/// enter the same suffix via a different predecessor, so follow all live
+/// edges and derive the leaders again. Move retained records only after all
+/// checks pass. Any path-dependent decode or missing row uses a fresh walk.
+fn incremental_aarch64_cut(
+    graph: &mut FunctionGraph,
+    cuts: &BTreeMap<u64, String>,
+) -> Option<FunctionGraph> {
+    if cuts.is_empty()
+        || graph
+            .warnings
+            .iter()
+            .any(|w| !w.starts_with("unresolved indirect "))
+        || graph.status == AnalysisStatus::Partial && graph.warnings.is_empty()
+    {
+        return None;
+    }
+    let mut keep = vec![0usize; graph.blocks.len()];
+    let mut pending = vec![graph.entry];
+    let mut leaders = BTreeSet::from([graph.entry]);
+    let mut calls = BTreeMap::new();
+    let mut warnings = Vec::new();
+    let mut partial = false;
+    let mut changed = false;
+    while let Some(start) = pending.pop() {
+        let index = graph
+            .blocks
+            .binary_search_by_key(&start, |b| b.start)
+            .ok()?;
+        if keep[index] > 0 {
+            continue;
+        }
+        let block = &graph.blocks[index];
+        let mut cut = false;
+        for row in &block.instructions {
+            keep[index] += 1;
+            match row.flow.as_str() {
+                "next" => {
+                    // The address at which a path starts can change how a
+                    // system call is classified by the Linux exit rule.
+                    if row.bytes.as_slice() == linux_syscalls::SVC_0 {
+                        return None;
+                    }
+                    continue;
+                }
+                "call" => {
+                    calls.insert(
+                        row.address,
+                        direct_record_target(InstructionSet::Aarch64, row)?,
+                    );
+                }
+                "indirect_call" => {
+                    partial = true;
+                    warnings.push(format!("unresolved indirect call at 0x{:x}", row.address));
+                }
+                "branch" => {}
+                "return" | "conditional_branch" => continue,
+                "indirect_branch" if row.successors.is_empty() => {
+                    partial = true;
+                    warnings.push(format!("unresolved indirect branch at 0x{:x}", row.address));
+                    continue;
+                }
+                _ => return None,
+            }
+            if let Some(evidence) = cuts.get(&row.address) {
+                warnings.push(evidence.clone());
+                changed = true;
+                cut = true;
+                break;
+            }
+        }
+        if !cut {
+            let last = block.instructions.last()?;
+            pending.extend(block.successors.iter().copied());
+            if matches!(last.flow.as_str(), "branch" | "conditional_branch") {
+                leaders.extend(block.successors.iter().copied());
+            }
+        }
+    }
+    // Never change warning truncation order or exceed the old traversal's
+    // budget. A clipped graph would need to recover previously hidden rows.
+    if !changed || warnings.len() > MAX_WARNINGS || leaders.len() > graph.limits.max_blocks {
+        return None;
+    }
+    let retained = keep.iter().sum();
+    let rows = std::mem::take(&mut graph.blocks)
+        .into_iter()
+        .zip(keep)
+        .flat_map(|(block, count)| block.instructions.into_iter().take(count))
+        .map(|mut row| {
+            if matches!(row.flow.as_str(), "call" | "indirect_call")
+                && cuts.contains_key(&row.address)
+            {
+                row.successors.clear();
+            }
+            (row.address, row)
+        });
+    limit_use::traversed(graph.limits, retained, leaders.len());
+    Some(finalize(
+        graph.entry,
+        &[],
+        rows,
+        leaders,
+        calls,
+        warnings,
+        partial,
+        graph.limits,
+    ))
+}
+
 /// Apply the evidence sweep profile v46 adds to a function graph: calls
 /// that do not return lose their fallthrough edge, and every guarded
 /// dispatch table in the function is recovered, wherever its guard is.
@@ -5614,6 +5722,22 @@ fn refine(
             defer_text,
             early_stack_failure,
         )
+    };
+    let after_cut = |old: &mut FunctionGraph,
+                     tables: &[crate::jump_table::Dispatch],
+                     noreturn: &BTreeMap<u64, String>| {
+        // The graph belongs to this exact traversal and decoder. Keep the
+        // original read behavior for external sources and overlapping maps.
+        if isa == InstructionSet::Aarch64
+            && image.info.format == "elf"
+            && tables.is_empty()
+            && image.has_owned_snapshot()
+            && image.can_reuse_code_windows()
+            && let Some(pruned) = incremental_aarch64_cut(old, noreturn)
+        {
+            return Ok(pruned);
+        }
+        analyze(tables, noreturn)
     };
     let reentry_image = (matches!(
         analysis_profile,
@@ -5683,7 +5807,7 @@ fn refine(
             }
         }
         if changed {
-            graph = analyze(&tables, &noreturn)?;
+            graph = after_cut(&mut graph, &tables, &noreturn)?;
         }
         // The table readers of an image follow its machine: an x64 range
         // of an ARM64X image recovers no tables.
@@ -5821,7 +5945,7 @@ fn refine(
     let tail = tail_jumps(image, &graph, isa);
     if !tail.is_empty() {
         noreturn.extend(tail);
-        graph = analyze(&tables, &noreturn)?;
+        graph = after_cut(&mut graph, &tables, &noreturn)?;
     }
     // A compiler-split part is followed into the function it belongs to,
     // as any jump is. Where that function's code, entered in its middle,
@@ -5839,7 +5963,7 @@ fn refine(
     };
     if !exits.is_empty() {
         noreturn.extend(exits);
-        graph = analyze(&tables, &noreturn)?;
+        graph = after_cut(&mut graph, &tables, &noreturn)?;
     }
     if reentry_image.is_some()
         && tables
@@ -11634,6 +11758,68 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn incremental_aarch64_cuts_match_a_fresh_traversal() {
+        // cbz x0, +12; bl +16; nop; bl +16; ret. The second BL remains
+        // reachable on the other path when the first no longer returns.
+        let cases: &[(&[u32], u64)] = &[
+            (
+                &[0xb4000060, 0x94000004, 0xd503201f, 0x94000004, 0xd65f03c0],
+                0x1004,
+            ),
+            (&[0x94000004, 0xd63f0000, 0xd65f03c0], 0x1000),
+            (&[0xd63f0000, 0xd65f03c0], 0x1000),
+            (&[0x14000002, 0xd503201f, 0xd65f03c0], 0x1000),
+        ];
+        for &(words, address) in cases {
+            let code = TestCode(words.iter().flat_map(|w| w.to_le_bytes()).collect());
+            let analyze = |cuts: &BTreeMap<u64, String>| {
+                traverse_for_refinement(
+                    &code,
+                    0x1000,
+                    NORETURN_PROOF_LIMITS,
+                    InstructionSet::Aarch64,
+                    &[],
+                    cuts,
+                    None,
+                    AnalysisProfile::Current,
+                    false,
+                    None,
+                )
+                .unwrap()
+            };
+            let mut initial = analyze(&BTreeMap::new());
+            let cuts = BTreeMap::from([(address, "noreturn: test".to_string())]);
+            let pruned = incremental_aarch64_cut(&mut initial, &cuts).unwrap();
+            assert_eq!(
+                serde_json::to_value(pruned).unwrap(),
+                serde_json::to_value(analyze(&cuts)).unwrap()
+            );
+        }
+    }
+
+    #[test]
+    fn incremental_aarch64_refuses_untracked_paths_without_mutating_the_graph() {
+        let code = TestCode(0x94000004u32.to_le_bytes().to_vec());
+        let mut graph = traverse_for_refinement(
+            &code,
+            0x1000,
+            NORETURN_PROOF_LIMITS,
+            InstructionSet::Aarch64,
+            &[],
+            &BTreeMap::new(),
+            None,
+            AnalysisProfile::Current,
+            false,
+            None,
+        )
+        .unwrap();
+        let original = serde_json::to_value(&graph).unwrap();
+        let cuts = BTreeMap::from([(0x1000, "noreturn: test".to_string())]);
+        assert!(incremental_aarch64_cut(&mut graph, &cuts).is_none());
+        assert_eq!(serde_json::to_value(graph).unwrap(), original);
     }
 
     #[test]

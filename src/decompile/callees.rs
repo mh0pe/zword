@@ -8069,6 +8069,9 @@ impl SweepCalleeNames {
                 if image.info.architecture == "arm" {
                     return super::return_uses::CallOrder::for_arm32_image(image, entries);
                 }
+                if crate::mips64::Variant::for_architecture(&image.info.architecture).is_some() {
+                    return super::return_uses::CallOrder::for_mips_image(image, entries);
+                }
                 match reads.caller_index() {
                     Some(index) => Some(index.call_order(entries)),
                     None => super::return_uses::CallOrder::for_x86_image(image, entries),

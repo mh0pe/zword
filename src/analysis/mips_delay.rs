@@ -9,7 +9,7 @@ use iced_x86::FlowControl;
 
 use super::{
     CodeSource, CodeWindow, FunctionGraph, HARD_MAX_BLOCKS, HARD_MAX_INSTRUCTIONS,
-    InstructionRecord, Limits, MAX_CACHED_WINDOWS, code_window, finalize, push_warning,
+    InstructionRecord, Limits, MAX_CACHED_WINDOWS, Successors, code_window, finalize, push_warning,
 };
 use crate::mips;
 
@@ -178,6 +178,14 @@ fn analyze_profile(
         profile,
     };
     walk.run()?;
+    if matches!(profile, Profile::Mips(_)) {
+        // Both sets grow monotonically. A two-word delay pair reserves two
+        // slots but records at least the transfer even on failure. The
+        // strict instruction bound in LimitUse::fits therefore leaves room
+        // for every pair. finish_graph tracks the final split separately.
+        super::limit_use::traversed(limits, walk.records.len(), walk.leaders.len());
+    }
+    super::recycle_code_windows(walk.windows);
     Ok(finalize(
         entry,
         &[],
@@ -188,6 +196,12 @@ fn analyze_profile(
         walk.partial,
         limits,
     ))
+}
+
+fn one_successor(next: u64) -> Successors {
+    let mut edges = Successors::new();
+    edges.push(next);
+    edges
 }
 
 impl<S: CodeSource> Traversal<'_, S> {
@@ -233,8 +247,8 @@ impl<S: CodeSource> Traversal<'_, S> {
         address: u64,
         raw: [u8; 4],
         decoded: Option<mips::Decoded>,
-        flow: &str,
-        successors: Vec<u64>,
+        flow: &'static str,
+        successors: Successors,
     ) {
         self.records.insert(
             address,
@@ -246,8 +260,8 @@ impl<S: CodeSource> Traversal<'_, S> {
                     || format!(".word 0x{:08x}", self.profile.word(raw)),
                     |i| i.text,
                 ),
-                flow: crate::analysis::Flow::from(flow.to_owned()),
-                successors: successors.into(),
+                flow: crate::analysis::Flow::from_static(flow),
+                successors,
                 thumb_it: None,
                 jump_table: None,
                 go_call: None,
@@ -285,7 +299,7 @@ impl<S: CodeSource> Traversal<'_, S> {
                     self.warn(format!(
                         "unsupported {architecture} instruction at 0x{pc:x}"
                     ));
-                    self.record(pc, raw, None, "opaque", Vec::new());
+                    self.record(pc, raw, None, "opaque", Successors::new());
                     break;
                 };
                 if decoded.control.is_some() {
@@ -312,7 +326,13 @@ impl<S: CodeSource> Traversal<'_, S> {
                             "R5900 setup syscall {code} at 0x{pc:x} may resume; BIOS effects are unresolved"
                         ));
                         let next = self.profile.advance(pc);
-                        self.record(pc, raw, Some(decoded), "r5900_syscall_resume", vec![next]);
+                        self.record(
+                            pc,
+                            raw,
+                            Some(decoded),
+                            "r5900_syscall_resume",
+                            one_successor(next),
+                        );
                         previous = None;
                         pc = next;
                         continue;
@@ -323,11 +343,11 @@ impl<S: CodeSource> Traversal<'_, S> {
                     if !matches!(self.profile, Profile::Mips(_)) {
                         self.warn(format!("unresolved {architecture} exception at 0x{pc:x}"));
                     }
-                    self.record(pc, raw, Some(decoded), "trap", Vec::new());
+                    self.record(pc, raw, Some(decoded), "trap", Successors::new());
                     break;
                 }
                 let next = self.profile.advance(pc);
-                self.record(pc, raw, Some(decoded), "next", vec![next]);
+                self.record(pc, raw, Some(decoded), "next", one_successor(next));
                 previous = (next > pc).then_some(u32::from_le_bytes(raw));
                 pc = next;
             }
@@ -342,24 +362,24 @@ impl<S: CodeSource> Traversal<'_, S> {
         // block reached its maximum packed instruction count.
         self.leaders.insert(pc);
         if !self.room(2) {
-            self.record(pc, raw, Some(decoded), "opaque", Vec::new());
+            self.record(pc, raw, Some(decoded), "opaque", Successors::new());
             return Ok(());
         }
         if slot < pc || self.leaders.contains(&slot) || self.records.contains_key(&slot) {
             self.warn(format!(
                 "unrepresentable {architecture} delay-slot context at 0x{slot:x}"
             ));
-            self.record(pc, raw, Some(decoded), "opaque", Vec::new());
+            self.record(pc, raw, Some(decoded), "opaque", Successors::new());
             return Ok(());
         }
         let Some(slot_raw) = self.word(slot)? else {
             self.warn(format!("missing {architecture} delay slot at 0x{slot:x}"));
-            self.record(pc, raw, Some(decoded), "opaque", Vec::new());
+            self.record(pc, raw, Some(decoded), "opaque", Successors::new());
             return Ok(());
         };
         self.slots.insert(slot);
         let slot_instruction = self.profile.decode(slot, &slot_raw);
-        let mut successors = Vec::with_capacity(2);
+        let mut successors = Successors::new();
         let mut transfer_flow = BEFORE_SLOT;
         if slot_instruction
             .as_ref()
@@ -423,7 +443,7 @@ impl<S: CodeSource> Traversal<'_, S> {
                 "unmodeled instruction in {architecture} delay slot at 0x{slot:x}"
             ));
         }
-        self.record(pc, raw, Some(decoded), transfer_flow, vec![slot]);
+        self.record(pc, raw, Some(decoded), transfer_flow, one_successor(slot));
         self.record(slot, slot_raw, slot_instruction, SLOT_END, successors);
         Ok(())
     }
@@ -434,10 +454,10 @@ impl<S: CodeSource> Traversal<'_, S> {
         let slot = self.profile.advance(pc);
         let fallthrough = self.profile.advance(slot);
         if !self.room(2) {
-            self.record(pc, raw, Some(decoded), "opaque", Vec::new());
+            self.record(pc, raw, Some(decoded), "opaque", Successors::new());
             return Ok(());
         }
-        let mut branch_edges = Vec::with_capacity(2);
+        let mut branch_edges = Successors::new();
         if slot < pc || self.leaders.contains(&slot) || self.records.contains_key(&slot) {
             self.warn(format!(
                 "unrepresentable R5900 likely slot context at 0x{slot:x}"
@@ -447,7 +467,7 @@ impl<S: CodeSource> Traversal<'_, S> {
             self.leaders.insert(slot);
             branch_edges.push(slot);
             let slot_instruction = self.profile.decode(slot, &slot_raw);
-            let mut slot_edges = Vec::with_capacity(1);
+            let mut slot_edges = Successors::new();
             if slot_instruction
                 .as_ref()
                 .is_some_and(|i| i.flow == FlowControl::Next && i.control.is_none())
@@ -661,6 +681,47 @@ mod tests {
             max_blocks: 16,
         };
         analyze_mips(&Based(base, bytes), base, limits, variant).unwrap()
+    }
+
+    #[test]
+    fn mips_signature_limits_count_delay_pairs_and_split_blocks() {
+        use crate::mips64::{Abi, Variant};
+        let variant = Variant::new(Abi::O32, false);
+        let words = [0u32, JR_RA, 0];
+        let code = Fixture(words.into_iter().flat_map(u32::to_le_bytes).collect());
+        let limits = Limits {
+            max_instructions: 16,
+            max_blocks: 8,
+        };
+        let run = |limits| analyze_mips(&code, ENTRY, limits, variant).unwrap();
+        let (mut wide, used) = crate::analysis::limit_use::track(limits, || run(limits));
+        assert_eq!(wide.status, AnalysisStatus::Complete);
+        assert!(!used.fits(Limits {
+            max_instructions: 2,
+            ..limits
+        }));
+        assert!(!used.fits(Limits {
+            max_blocks: 1,
+            ..limits
+        }));
+        let narrow = Limits {
+            max_instructions: 4,
+            max_blocks: 2,
+        };
+        assert!(used.fits(narrow));
+        wide.limits = narrow;
+        assert_eq!(
+            serde_json::to_value(wide).unwrap(),
+            serde_json::to_value(run(narrow)).unwrap()
+        );
+        let clipped = Limits {
+            max_instructions: 2,
+            ..limits
+        };
+        let (short, used) = crate::analysis::limit_use::track(clipped, || run(clipped));
+        assert_eq!(short.status, AnalysisStatus::Partial);
+        assert!(used.stopped());
+        assert!(!used.same_under(limits));
     }
 
     #[test]

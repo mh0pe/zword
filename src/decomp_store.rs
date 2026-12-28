@@ -1537,7 +1537,18 @@ fn open_batch_manifest(
     // For a non-derived entry this is the digest of the very bytes open
     // returned, computed when the container checked the manifest prefix.
     let artifact_id = located.artifact_id()?;
-    let manifest = PACK_MANIFESTS.get_or_decode(&artifact_id, payload_bytes, bytes, |bytes| {
+    let manifest = decode_batch_manifest(binary_id, address, &artifact_id, payload_bytes, bytes)?;
+    Ok((BlobStorage::Batch(Box::new(payload)), manifest, artifact_id))
+}
+
+fn decode_batch_manifest(
+    binary_id: &str,
+    address: u64,
+    artifact_id: &str,
+    payload_bytes: u64,
+    bytes: Vec<u8>,
+) -> Result<Arc<Manifest>> {
+    let manifest = PACK_MANIFESTS.get_or_decode(artifact_id, payload_bytes, bytes, |bytes| {
         let decoded = serde_json::from_slice(bytes)
             .with_context(|| format!("decoding semantic JSON {artifact_id}"))?;
         let mut manifest = validate_manifest(decoded, binary_id, address)?;
@@ -1545,7 +1556,7 @@ fn open_batch_manifest(
         Ok(manifest)
     })?;
     validate_manifest_identity(&manifest, binary_id, address)?;
-    Ok((BlobStorage::Batch(Box::new(payload)), manifest, artifact_id))
+    Ok(manifest)
 }
 
 fn cache_path(directory: &Path, graph_artifact_id: &str, profile: &SemanticProfile) -> PathBuf {
@@ -2137,28 +2148,20 @@ fn read_manifest(
         return Ok(found);
     }
     let packs = batch_pack::directory(root, binary_id)?;
-    let located = batch_pack::find(
-        &packs,
-        address,
-        batch_pack::Kind::Semantic,
-        Some(artifact_id),
-    )?
-    .into_iter()
-    .next()
-    // The error an absent artifact has always had: its file was not found.
-    .ok_or_else(|| io::Error::from(io::ErrorKind::NotFound))
-    .with_context(|| {
-        format!(
-            "opening {}",
-            content_path(&directory, "decompilation", artifact_id).display()
-        )
-    })?;
-    let (storage, manifest, found) = open_batch_manifest(&located, binary_id, address, true)?;
-    ensure!(
-        found == artifact_id,
-        "batch container manifest failed SHA-256 verification"
-    );
-    Ok((storage, manifest))
+    let located =
+        batch_pack::find_pinned(&packs, address, batch_pack::Kind::Semantic, artifact_id)?
+            // The error an absent artifact has always had: its file was not found.
+            .ok_or_else(|| io::Error::from(io::ErrorKind::NotFound))
+            .with_context(|| {
+                format!(
+                    "opening {}",
+                    content_path(&directory, "decompilation", artifact_id).display()
+                )
+            })?;
+    let payload_bytes = located.payload_bytes();
+    let (bytes, payload) = located.into_semantic(artifact_id, MAX_MANIFEST_BYTES as u64)?;
+    let manifest = decode_batch_manifest(binary_id, address, artifact_id, payload_bytes, bytes)?;
+    Ok((BlobStorage::Batch(Box::new(payload)), manifest))
 }
 
 /// Open the pack file or the loose manifest of one artifact, if either exists.

@@ -362,12 +362,57 @@ fn pending_staged_bytes() -> usize {
     MAX_PENDING_STAGED_BYTES
 }
 
-fn group_staged_bytes() -> usize {
+// Full pipelined sweeps can amortize one durable pack and one directory
+// barrier over more result batches. Scale the flush target relative to the
+// inbox threshold. This is not a hard cap on already claimed or queued work.
+// Timed, cancellable and serial sweeps keep the smaller flush target.
+fn publication_target(pipelined: bool, workers: usize, budget: usize) -> usize {
+    if !pipelined {
+        return MAX_GROUP_STAGED_BYTES;
+    }
+    MAX_GROUP_STAGED_BYTES
+        .saturating_mul(workers.clamp(1, 4))
+        .min(budget / (MAX_QUEUED_PUBLICATIONS + 2))
+        .max(MAX_GROUP_STAGED_BYTES)
+}
+
+#[test]
+fn pipelined_publication_groups_respect_memory_and_serial_limits() {
+    let base = MAX_GROUP_STAGED_BYTES;
+    assert_eq!(publication_target(false, 16, 16 * base), base);
+    assert_eq!(publication_target(true, 2, 16 * base), 2 * base);
+    assert_eq!(publication_target(true, 64, 16 * base), 4 * base);
+    assert_eq!(publication_target(true, 64, 8 * base), 2 * base);
+}
+
+#[test]
+fn timed_and_cancellable_sweeps_keep_short_publication_groups() {
+    let mut opts = SweepRunOptions {
+        workers: Some(4),
+        candidate_deadline: Some(Duration::from_secs(120)),
+        ..SweepRunOptions::default()
+    };
+    assert_eq!(
+        group_staged_bytes(true, &opts, 4),
+        4 * MAX_GROUP_STAGED_BYTES
+    );
+    opts.time_budget = Some(Duration::from_secs(3));
+    assert_eq!(group_staged_bytes(true, &opts, 4), MAX_GROUP_STAGED_BYTES);
+    opts.time_budget = None;
+    opts.cancel = Some(Arc::new(AtomicBool::new(false)));
+    assert_eq!(group_staged_bytes(true, &opts, 4), MAX_GROUP_STAGED_BYTES);
+}
+
+fn group_staged_bytes(pipelined: bool, options: &SweepRunOptions, workers: usize) -> usize {
     #[cfg(test)]
     if let Some(bound) = GROUP_STAGED_BYTES.with(std::cell::Cell::get) {
         return bound;
     }
-    MAX_GROUP_STAGED_BYTES
+    publication_target(
+        pipelined && options.time_budget.is_none() && options.cancel.is_none(),
+        workers,
+        pending_staged_bytes(),
+    )
 }
 
 fn private_pack_pair(row: &SweepResult, packs: &StagedPacks) -> bool {
@@ -1163,6 +1208,7 @@ impl SweepRunner {
         // Bytes of the packs staged in `ready`.
         let mut ready_bytes = 0_usize;
         let use_pipeline = scope.is_some();
+        let group_target = group_staged_bytes(use_pipeline, options, workers);
         // Retained publication requires a complete roster. Keep ordinary
         // publication for every prefix.
         let bulk_group_rows = MAX_PACK_GROUP_BATCHES * MAX_SWEEP_SLICE_CANDIDATES;
@@ -1378,8 +1424,7 @@ impl SweepRunner {
                     && options.cancel.is_none()
                     && options.max_candidates.is_none()
                     && (ready.len() >= bulk_group_rows
-                        || ready.len() >= MAX_SWEEP_SLICE_CANDIDATES
-                            && ready_bytes >= group_staged_bytes())
+                        || ready.len() >= MAX_SWEEP_SLICE_CANDIDATES && ready_bytes >= group_target)
                 {
                     feed = feed.max(PUBLICATION_FEED);
                 }
@@ -1561,7 +1606,7 @@ impl SweepRunner {
                             || last_flush.elapsed() >= options.progress_interval)
                 {
                     container_rows.min(ready.len())
-                } else if ready_bytes >= group_staged_bytes()
+                } else if ready_bytes >= group_target
                     && ready.len() >= MAX_SWEEP_SLICE_CANDIDATES
                     && pool.inbox_staged.load(Ordering::Relaxed) == 0
                 {

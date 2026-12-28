@@ -1,9 +1,10 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, VecDeque};
 use std::fs;
 #[cfg(not(target_os = "macos"))]
 use std::fs::OpenOptions;
 use std::io::{BufWriter, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, mpsc};
 
 use anyhow::{Context, Result, ensure};
 use base64::{engine::general_purpose::STANDARD, write::EncoderWriter};
@@ -388,7 +389,7 @@ impl ExportFile {
         Ok(Self {
             output,
             temporary: Some(temporary),
-            writer: Some(BufWriter::new(file)),
+            writer: Some(BufWriter::with_capacity(128 << 10, file)),
             sealed: false,
             #[cfg(target_os = "macos")]
             parent: parent_guard,
@@ -1130,7 +1131,7 @@ impl FreshText {
     }
 }
 
-// At most one in-flight chunk per decoder. A large row is streamed by
+// One active chunk per reader and at most two queued ahead. A large row is streamed by
 // the coordinator with the original verifier, without a new row-size limit.
 const CHUNK_BYTES: usize = 1 << 20;
 const MAX_READERS: usize = 8;
@@ -1139,8 +1140,9 @@ const MAX_READERS: usize = 8;
 struct Chunk {
     rows: Vec<SweepResult>,
     bytes: Vec<u8>,
-    full: bool,
-    encoded: usize,
+    // (first member of the publication batch, position in output order)
+    order: Vec<(usize, usize)>,
+    encoded: Vec<Option<std::ops::Range<usize>>>,
 }
 
 struct Limited<'a> {
@@ -1163,35 +1165,154 @@ impl Write for Limited<'_> {
 }
 
 impl Chunk {
+    fn push(&mut self, anchor: usize, row: SweepResult) {
+        self.order.push((anchor, self.rows.len()));
+        self.rows.push(row);
+    }
+
     fn decode(mut self, root: &Path, binary_id: &str) -> Result<Self> {
-        self.encoded = 0;
-        self.full = false;
         self.bytes.clear();
-        for row in &self.rows {
+        self.encoded.clear();
+        self.encoded.resize(self.rows.len(), None);
+        self.order.sort_unstable();
+        for &(_, slot) in &self.order {
+            let row = &self.rows[slot];
             let start = self.bytes.len();
+            let mut full = false;
             let mut target = Limited {
                 bytes: &mut self.bytes,
-                full: &mut self.full,
+                full: &mut full,
             };
             let answer = write_row(&mut target, root, binary_id, row);
-            if self.full {
+            if full {
                 self.bytes.truncate(start);
+                // Stream this and all remaining unencoded rows. Never
+                // repeatedly fill and discard a whole chunk of prefixes.
                 break;
             }
             answer.with_context(|| format!("exporting candidate {:#x}", row.address))?;
-            self.encoded += 1;
+            self.encoded[slot] = Some(start..self.bytes.len());
         }
         Ok(self)
     }
+
     fn emit(&mut self, writer: &mut impl Write, root: &Path, binary_id: &str) -> Result<()> {
-        writer.write_all(&self.bytes)?;
-        for row in &self.rows[self.encoded..] {
-            write_row(writer, root, binary_id, row)
-                .with_context(|| format!("exporting candidate {:#x}", row.address))?;
+        // Most batches were already contiguous. Write each consecutive run
+        // directly instead of copying it one row at a time through BufWriter.
+        let mut run = 0..0;
+        for (row, span) in self.rows.iter().zip(&self.encoded) {
+            if let Some(span) = span
+                && span.start == run.end
+            {
+                run.end = span.end;
+                continue;
+            }
+            writer.write_all(&self.bytes[run])?;
+            if let Some(span) = span {
+                run = span.clone();
+            } else {
+                run = 0..0;
+                write_row(writer, root, binary_id, row)
+                    .with_context(|| format!("exporting candidate {:#x}", row.address))?;
+            }
         }
+        writer.write_all(&self.bytes[run])?;
         self.rows.clear();
+        self.order.clear();
         Ok(())
     }
+}
+
+// A receiver per chunk also turns a panicking decoder into a disconnected
+// result, rather than waiting forever for a missing slot on a shared channel.
+type Job = (Chunk, mpsc::SyncSender<Result<Chunk>>);
+
+fn guarded_decode(decode: impl FnOnce() -> Result<Chunk>) -> Result<Chunk> {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(decode))
+        .map_err(|_| anyhow::anyhow!("export reader panicked"))?
+}
+
+#[test]
+fn reader_panic_is_an_export_error() {
+    assert!(guarded_decode(|| panic!("injected decoder panic")).is_err());
+}
+
+fn receive_chunk(
+    pending: &mut VecDeque<mpsc::Receiver<Result<Chunk>>>,
+    writer: &mut impl Write,
+    root: &Path,
+    binary_id: &str,
+    written: &mut usize,
+    count: usize,
+    on_progress: &mut dyn FnMut(ExportProgress),
+) -> Result<Chunk> {
+    let mut chunk = pending
+        .pop_front()
+        .context("missing export chunk")?
+        .recv()
+        .context("receiving a decoded export chunk")??;
+    let rows = chunk.rows.len();
+    chunk.emit(writer, root, binary_id)?;
+    *written += rows;
+    if *written == count || (*written).is_multiple_of(MAX_SWEEP_PAGE_ENTRIES) {
+        on_progress(ExportProgress {
+            written: *written,
+            candidate_count: count,
+        });
+    }
+    Ok(chunk)
+}
+
+#[test]
+fn pack_order_keeps_addresses_and_streaming_holes_in_output_order() -> Result<()> {
+    let root = Path::new(".");
+    let mut chunk = Chunk::default();
+    let mut expected = Vec::new();
+    for (slot, anchor) in [0, 1, 0, 1].into_iter().enumerate() {
+        let row = SweepResult {
+            address: slot as u64,
+            status: SweepResultStatus::Unsupported,
+            graph_status: None,
+            graph_artifact_id: None,
+            decompilation_status: None,
+            decompilation_artifact_id: None,
+            error: None,
+            assumptions: None,
+        };
+        write_row(&mut expected, root, "", &row)?;
+        chunk.push(anchor, row);
+    }
+    let mut chunk = chunk.decode(root, "")?;
+    assert_eq!(chunk.order, [(0, 0), (0, 2), (1, 1), (1, 3)]);
+    chunk.encoded[1] = None;
+    let mut output = Vec::new();
+    chunk.emit(&mut output, root, "")?;
+    assert_eq!(output, expected);
+    assert!(chunk.rows.is_empty() && chunk.order.is_empty());
+    Ok(())
+}
+
+#[test]
+fn missing_decoder_stops_before_progress_or_output() {
+    let (tx, rx) = mpsc::sync_channel(1);
+    drop(tx);
+    let mut pending = VecDeque::from([rx]);
+    let mut output = Vec::new();
+    let mut written = 0;
+    assert!(
+        receive_chunk(
+            &mut pending,
+            &mut output,
+            Path::new("."),
+            "",
+            &mut written,
+            1,
+            &mut |_| panic!("progress on a failed chunk"),
+        )
+        .is_err()
+    );
+    assert_eq!(written, 0);
+    assert!(output.is_empty());
 }
 
 #[test]
@@ -1238,18 +1359,29 @@ fn write_sweep(
     } else {
         workers.clamp(1, MAX_READERS)
     };
-    // Scoped workers own the transient verified segment windows. The input
-    // page is checked before dispatch. A worker never waits on another worker.
+    // Keep the workers busy across page boundaries. A shared work queue
+    // prevents a slow reader from also holding up its next assigned chunk.
+    // The coordinator validates every page in order, then consumes results
+    // in dispatch order with bounded lookahead. Only it writes the output.
     std::thread::scope(|scope| -> Result<()> {
-        let mut lanes = Vec::new();
+        let (send, jobs) = mpsc::sync_channel::<Job>(readers + 2);
+        let jobs = Arc::new(Mutex::new(jobs));
+        let mut started = 0;
         if readers > 1 {
             for _ in 0..readers {
-                let (tx, work) = std::sync::mpsc::sync_channel::<Chunk>(1);
-                let (done, rx) = std::sync::mpsc::sync_channel(1);
+                let jobs = Arc::clone(&jobs);
                 let worker = std::thread::Builder::new().spawn_scoped(scope, move || {
                     crate::batch_pack::start_export_window();
-                    for chunk in work {
-                        if done.send(chunk.decode(root, binary_id)).is_err() {
+                    loop {
+                        // Release the receiver lock before decoding.
+                        let next = jobs.lock().expect("export queue poisoned").recv();
+                        let Ok((chunk, done)) = next else {
+                            break;
+                        };
+                        if done
+                            .send(guarded_decode(|| chunk.decode(root, binary_id)))
+                            .is_err()
+                        {
                             break;
                         }
                     }
@@ -1257,9 +1389,19 @@ fn write_sweep(
                 if worker.is_err() {
                     break;
                 }
-                lanes.push((tx, rx, Chunk::default()));
+                started += 1;
             }
         }
+        drop(jobs);
+        let depth = started + 2;
+        let width = if count < readers * MAX_SWEEP_PAGE_ENTRIES {
+            sweep_results::MAX_BATCH_ROWS
+        } else {
+            2 * sweep_results::MAX_BATCH_ROWS
+        };
+        let mut pending = VecDeque::with_capacity(depth);
+        let mut written = 0;
+        let mut chunk = Chunk::default();
         let mut previous = None;
         for offset in (0..count).step_by(MAX_SWEEP_PAGE_ENTRIES) {
             let end = (offset + MAX_SWEEP_PAGE_ENTRIES).min(count);
@@ -1271,8 +1413,8 @@ fn write_sweep(
                 offset..end,
                 index.as_ref(),
             )?;
-            let width = entries.len().div_ceil(lanes.len().max(1)).max(1);
-            let used = entries.len().div_ceil(width).min(lanes.len());
+            ensure!(entries.len() == end - offset, "incomplete sweep page");
+            let page_len = entries.len();
             for (slot, entry) in entries.into_iter().enumerate() {
                 let address = entry.candidate.address;
                 ensure!(
@@ -1283,26 +1425,55 @@ fn write_sweep(
                 let result = entry
                     .result
                     .with_context(|| format!("sweep result at {address:#x} is still pending"))?;
-                if lanes.is_empty() {
+                if started == 0 {
                     write_row(writer, root, binary_id, &result)
                         .with_context(|| format!("exporting candidate {address:#x}"))?;
-                } else {
-                    lanes[slot / width].2.rows.push(result);
+                    continue;
+                }
+                if pending.len() == depth {
+                    chunk = receive_chunk(
+                        &mut pending,
+                        writer,
+                        root,
+                        binary_id,
+                        &mut written,
+                        count,
+                        on_progress,
+                    )?;
+                }
+                let candidate = offset + slot;
+                let anchor = index
+                    .as_ref()
+                    .map_or(candidate, |idx| idx.batch_anchor(candidate));
+                chunk.push(anchor, result);
+                if chunk.rows.len() == width || slot + 1 == page_len {
+                    let (done, rx) = mpsc::sync_channel(1);
+                    send.send((std::mem::take(&mut chunk), done))
+                        .map_err(|_| anyhow::anyhow!("export reader exited"))?;
+                    pending.push_back(rx);
                 }
             }
-            for (tx, _, chunk) in &mut lanes[..used] {
-                tx.send(std::mem::take(chunk))
-                    .map_err(|_| anyhow::anyhow!("export reader exited"))?;
+            if started == 0 {
+                written = end;
+                on_progress(ExportProgress {
+                    written,
+                    candidate_count: count,
+                });
             }
-            for (_, rx, chunk) in &mut lanes[..used] {
-                *chunk = rx.recv().context("receiving a decoded export chunk")??;
-                chunk.emit(writer, root, binary_id)?;
-            }
-            on_progress(ExportProgress {
-                written: end,
-                candidate_count: count,
-            });
         }
+        drop(send);
+        while !pending.is_empty() {
+            receive_chunk(
+                &mut pending,
+                writer,
+                root,
+                binary_id,
+                &mut written,
+                count,
+                on_progress,
+            )?;
+        }
+        ensure!(written == count, "incomplete pseudocode export");
         Ok(())
     })?;
     crate::io_stats::flush("sweep_export", count);

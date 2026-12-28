@@ -11,7 +11,7 @@ own implementation.
 | Work | When it runs | Correctness boundary |
 | --- | --- | --- |
 | Persistent tables | Supported on-demand queries reuse decoded whole-image tables in a local store. See [image_tables.rs](../src/decompile/image_tables.rs). | Lookup checks image, build, table version, fingerprint, framing and applicable trust policy. Misses and malformed tables fall back to recomputation. Coverage depends on architecture and table type. |
-| Bottom-up summaries | A [sweep](../src/sweep.rs) uses direct-call order where available. Compatible ARM32 and x86 callees can publish signatures for later callers through the existing shared cache. | Control-flow hints guide work order. Reuse still requires the selected profile, mode and budget. Recursive and unresolved calls can require fresh analysis. |
+| Bottom-up summaries | A [sweep](../src/sweep.rs) uses direct-call order where available. Compatible ARM32, AArch64, MIPS32/64 and x86 callees can publish signatures for later callers through the existing shared cache. | Control-flow hints guide work order. Reuse still requires the selected profile, mode and budget. Recursive and unresolved calls can require fresh analysis. |
 | Compact intermediate representation | [SSA construction](../src/decompile/ssa_build.rs) packs phi definitions in one contiguous vector with 32-bit end offsets. Graph renumbering moves target lists and builds a single adjacency table. | Existing limits bound offsets. Sorted placement preserves block and variable order. Other IR structures keep their existing ownership. |
 | Concurrent serialization | For eligible grouped plans with over 512 candidates and multiple workers, [sweep-run --all and sweep-export](../src/sweep/complete.rs) can prepare packs concurrently. Three or more workers allow two preparers. | A single publisher preserves ordering and durability. Group size is capped at eight batches, with existing byte limits and fallback paths. |
 | Incremental revisions | The [POSIX runner](../tools/zword_fleet/README.md) keys exact results on native bytes, dependency closure, build and settings. It can reuse a library after a container repack. | For changed files, selected function reuse with `--delta` needs a supplied byte and dependency map and stays provisional. Exact mode refreshes it. |
@@ -59,17 +59,23 @@ explain how to regenerate the complete lists with the same parser.
 
 ## Native sweep and replay changes
 
-1. The CLI passes the sweep worker count to the exporter. At 128 or more
-   candidates, up to eight readers decode contiguous ranges of each page.
-   One coordinator checks ascending addresses and writes the chunks in order.
-   A reader buffers up to 1 MiB of encoded data at a time. When a row crosses
-   that limit, the coordinator streams that row and the remaining rows of
-   that chunk. This limit does not cap the process's memory. The existing
-   single-reader library functions keep their original signatures.
-2. Each scoped reader holds up to 32 verified segments with a combined
-   payload capacity of 2 MiB. Reuse requires a fresh read and a match on
-   section metadata and stored bytes. A cache hit saves decoding work but
-   still incurs I/O. Each window ends with its reader.
+1. The CLI passes the worker count to the exporter. At 128 or more
+   candidates, up to eight readers pull work from a bounded queue across
+   page boundaries. Within each 32 or 64 row chunk, a publication batch
+   hint puts related lookups together. The hint never supplies an identity.
+   One coordinator checks addresses in order and writes consecutive byte
+   ranges in the requested order. The queue holds at most two extra chunks
+   beyond the active reader count. Each chunk buffers up to 1 MiB of encoded
+   rows. The coordinator streams unencoded rows using the same verifier.
+   These bounds exclude the input rows, indexes and ordinary file buffers.
+2. Each scoped reader holds up to 32 verified sections with a combined
+   payload capacity of 2 MiB. A weak reference table lets concurrent readers
+   share a live inflation. The first worker can decompress the full section.
+   A partial request can still fall back to decoding the required prefix.
+   Reuse across readers requires an exact match on the freshly read stored
+   bytes and section metadata. A hit saves decompression and still incurs
+   I/O. Each window ends with its reader. Interactive reads retain the
+   shorter prefix path.
 3. Stack-frame queries scan short offset lists. Starting at 16 offsets, they
    use a binary partition with the original strict or inclusive boundary.
 4. SSA assembly borrows immutable inputs, emission reuses known successors,
@@ -82,6 +88,32 @@ explain how to regenerate the complete lists with the same parser.
    buffers. On non-macOS targets, a sync group uses at most four lanes.
    Publication still waits for successful synchronization. The existing
    macOS group commit path is unchanged.
+
+7. For eligible MIPS32 and MIPS64 images, direct calls and jumps inform
+   scheduling. The analyzer records delay-pair and split-block limits so
+   that the existing signature cache can check whether a result fits the
+   caller's budget. The other delay-slot architectures remain conservative.
+8. For an owned, reusable AArch64 ELF snapshot without dispatch tables,
+   a refinement that only removes paths can reuse the decoded rows.
+   It recomputes reachability, leaders, calls and diagnostics. Uncertain
+   cases, including path-dependent decoding, fall back to a fresh traversal.
+9. The batch index stays available to other readers during file admission.
+   A pinned semantic lookup moves the checked manifest into its decoder.
+   Local artifacts still take precedence. Callers must supply a full pin,
+   and a reader lacking 04 support still reports unsupported containers.
+10. The line decoder validates the text column once and checks every split
+    for UTF-8 boundaries. It uses a fixed-size token tuple, a fast path for
+    short varints and a retained scratch buffer for each export reader.
+11. Large pipelined runs without a time budget or cancellation flag can
+    stage up to four times the previous 1 MiB group threshold. The pending
+    threshold, publication order, maximum batch count, progress timer and
+    durable file and directory barriers stay in effect. Staged sizes are
+    flush triggers. Rows already claimed or queued can exceed them.
+
+For the separate compression experiment, see the
+[section benchmark](../benchmarks/native-fork/codecs/README.md).
+Both [existing writable formats](batch-formats.md) retain their codec.
+Only the explicit migration command changes a project's section hash.
 
 Use `--workers 1` to isolate serial replay. Requested workers and the sweep
 report's worker count can both exceed the number of export readers. Set

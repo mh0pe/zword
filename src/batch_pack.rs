@@ -724,19 +724,12 @@ fn lowercase_hex_digit(digit: u8) -> Option<u8> {
 }
 
 fn parse_digest(text: &str) -> Option<[u8; 32]> {
-    if text.len() != 64 || !text.is_ascii() {
+    if text.len() != 64 {
         return None;
     }
     let mut digest = [0; 32];
-    for (index, byte) in digest.iter_mut().enumerate() {
-        let pair = &text[index * 2..index * 2 + 2];
-        if !pair
-            .bytes()
-            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
-        {
-            return None;
-        }
-        *byte = u8::from_str_radix(pair, 16).ok()?;
+    for (byte, pair) in digest.iter_mut().zip(text.as_bytes().chunks_exact(2)) {
+        *byte = lowercase_hex_digit(pair[0])? << 4 | lowercase_hex_digit(pair[1])?;
     }
     Some(digest)
 }
@@ -1725,6 +1718,10 @@ struct IndexEntry {
 /// The verified index of one container.
 pub(crate) struct ContainerIndex {
     path: PathBuf,
+    /// Immutable facts about the verified name and path spelling. File
+    /// admission and permissions are still checked at each lookup.
+    digest: [u8; 32],
+    local_layout: bool,
     memory: Option<Arc<Vec<u8>>>,
     segments: Vec<SegmentInfo>,
     /// The segments of each column, in stream order.
@@ -1947,16 +1944,13 @@ fn release_container(path: &Path) {
     }
 }
 
-/// The file of the container `name` at `path`, checked to be one this
+/// The file of the container with `digest` at `path`, checked to be one this
 /// installation may read: the handle a [`HeldContainers`] keeps, with the
 /// check of its access list, or else opened by name and admitted.
-fn admitted(path: &Path, name: &ContainerName) -> Result<Arc<OpenContainer>> {
+fn admitted(path: &Path, digest: &[u8; 32], local_layout: bool) -> Result<Arc<OpenContainer>> {
     let holding = path.parent().and_then(Holding::of);
-    if let Some(file) = holding
-        .as_ref()
-        .and_then(|holding| holding.file(&name.digest))
-    {
-        if local_root_for_container(path).is_some() {
+    if let Some(file) = holding.as_ref().and_then(|holding| holding.file(digest)) {
+        if local_layout {
             crate::store::trust::admit_held_local_cached_file(&file.file)?;
         }
         return Ok(file);
@@ -1972,7 +1966,7 @@ fn admitted(path: &Path, name: &ContainerName) -> Result<Arc<OpenContainer>> {
         && local_root_for_container(path).is_none_or(crate::store::trust::checks_are_settled)
         && has_digest_sections(&file)?
     {
-        holding.keep(name.digest, &file);
+        holding.keep(*digest, &file);
     }
     Ok(file)
 }
@@ -2006,7 +2000,11 @@ impl ContainerIndex {
             metadata.is_file() && !crate::store::is_redirect(&metadata),
             "batch container is not a regular file"
         );
-        let mut file = HandleSource::new(admitted(path, &name)?);
+        let mut file = HandleSource::new(admitted(
+            path,
+            &name.digest,
+            local_root_for_container(path).is_some(),
+        )?);
         let length = file.file.file.metadata()?.len();
         Self::load_reader(path, name, &mut file, length).inspect_err(|_| release_container(path))
     }
@@ -2207,6 +2205,8 @@ impl ContainerIndex {
         );
         Ok(Self {
             path: path.to_owned(),
+            digest: name.digest,
+            local_layout: local_root_for_container(path).is_some(),
             memory: None,
             segments,
             columns,
@@ -2257,14 +2257,9 @@ impl ContainerIndex {
         }
     }
 
-    fn name(&self) -> Option<ContainerName> {
-        ContainerName::parse(self.path.file_name()?.to_str()?)
-    }
-
     /// The container's file ([`admitted`]).
     fn admitted(&self) -> Result<Arc<OpenContainer>> {
-        let name = self.name().context("invalid batch container name")?;
-        admitted(&self.path, &name)
+        admitted(&self.path, &self.digest, self.local_layout)
     }
 
     /// Use the canonical container codec for bytes pinned in a capsule.
@@ -2838,20 +2833,18 @@ fn index(path: PathBuf) -> Result<Arc<ContainerIndex>> {
 /// once [`HeldAddresses`] has its packs: that answers the next lookups. A
 /// sweep over the containers of an older release finds nothing in most.
 fn index_for(path: PathBuf, sought: Option<Sought>) -> Result<Arc<ContainerIndex>> {
-    let hit = INDEXES.lock().ok().and_then(|mut indexes| {
-        let position = indexes.iter().position(|index| index.path == path)?;
-        indexes.remove(position)
-    });
+    // Keep hits visible to other readers during admission. Search the hot
+    // end first and compare exact spellings without reparsing components.
+    let hit = INDEXES
+        .lock()
+        .ok()
+        .and_then(|mut indexes| touch_index(&mut indexes, &path));
     if let Some(hit) = hit {
-        hit.admitted()?;
-        if let Ok(mut indexes) = INDEXES.lock() {
-            cache_index(
-                &mut indexes,
-                &hit,
-                MAX_CACHED_INDEXES,
-                MAX_CACHED_INDEX_BYTES,
-            );
-        }
+        hit.admitted().inspect_err(|_| {
+            if let Ok(mut indexes) = INDEXES.lock() {
+                indexes.retain(|entry| !Arc::ptr_eq(entry, &hit));
+            }
+        })?;
         return Ok(hit);
     }
     let loaded = Arc::new(ContainerIndex::load(&path)?);
@@ -2891,6 +2884,20 @@ fn admit_cached_container(path: &Path, opened: &File) -> Result<()> {
     Ok(())
 }
 
+fn touch_index(
+    indexes: &mut VecDeque<Arc<ContainerIndex>>,
+    path: &Path,
+) -> Option<Arc<ContainerIndex>> {
+    let position = indexes
+        .iter()
+        .rposition(|index| index.path.as_os_str() == path.as_os_str())?;
+    if position + 1 != indexes.len() {
+        let entry = indexes.remove(position)?;
+        indexes.push_back(entry);
+    }
+    indexes.back().cloned()
+}
+
 /// Add an index to the cache, evicting the least recently used ones until
 /// the cache holds at most `max_count` indexes and `max_bytes` encoded index
 /// bytes. An index that alone exceeds `max_bytes` is not cached.
@@ -2901,6 +2908,10 @@ fn cache_index(
     max_bytes: u64,
 ) {
     if loaded.index_bytes > max_bytes || max_count == 0 {
+        return;
+    }
+    // Two readers can finish loading the same verified index concurrently.
+    if touch_index(indexes, &loaded.path).is_some() {
         return;
     }
     let mut held: u64 = indexes.iter().map(|index| index.index_bytes).sum();
@@ -2923,7 +2934,14 @@ struct CachedSegment {
     raw: Arc<Vec<u8>>,
 }
 
-static SEGMENTS: Mutex<VecDeque<CachedSegment>> = Mutex::new(VecDeque::new());
+static SEGMENTS: Mutex<VecDeque<Arc<CachedSegment>>> = Mutex::new(VecDeque::new());
+
+// A worker can borrow a verified inflation still in another worker's
+// window. Each slot serializes a cold inflation, never a read or admission.
+// A collision is just a miss. Weak references retain no payload bytes.
+const EXPORT_SLOTS: usize = 1024;
+static EXPORT_SHARED: [Mutex<std::sync::Weak<CachedSegment>>; EXPORT_SLOTS] =
+    [const { Mutex::new(std::sync::Weak::new()) }; EXPORT_SLOTS];
 
 // A dedicated export reader lives only for one sweep. Its recent
 // segment bytes and decoded prefixes are freed when the worker exits.
@@ -2931,8 +2949,10 @@ static SEGMENTS: Mutex<VecDeque<CachedSegment>> = Mutex::new(VecDeque::new());
 const EXPORT_WINDOW_BYTES: usize = 2 << 20;
 #[derive(Default)]
 struct ExportWindow {
-    entries: VecDeque<CachedSegment>,
+    entries: VecDeque<Arc<CachedSegment>>,
     bytes: usize,
+    // At most one extra stored-segment buffer per scoped worker.
+    scratch: Vec<u8>,
 }
 
 impl CachedSegment {
@@ -2950,16 +2970,14 @@ impl CachedSegment {
 }
 
 impl ExportWindow {
-    fn remember(&mut self, row: CachedSegment) {
+    fn remember(&mut self, row: Arc<CachedSegment>) {
         let weight = row.weight();
         if weight > EXPORT_WINDOW_BYTES {
             return;
         }
-        if let Some(i) = self
-            .entries
-            .iter()
-            .position(|e| e.segment == row.segment && e.container == row.container)
-            && let Some(prior) = self.entries.remove(i)
+        if let Some(i) = self.entries.iter().position(|e| {
+            e.segment == row.segment && e.container.as_os_str() == row.container.as_os_str()
+        }) && let Some(prior) = self.entries.remove(i)
         {
             self.bytes -= prior.weight();
         }
@@ -3009,19 +3027,19 @@ fn worker_window_bounds_memory_and_checks_source_bytes() {
     ));
     assert!(!row.matches(section, 3, &[2, 3], 2));
     for id in 0..MAX_CACHED_SEGMENTS + 2 {
-        window.remember(segment(id));
+        window.remember(Arc::new(segment(id)));
     }
     assert_eq!(window.entries.len(), MAX_CACHED_SEGMENTS);
-    window.remember(segment(3));
+    window.remember(Arc::new(segment(3)));
     assert_eq!(window.entries.len(), MAX_CACHED_SEGMENTS);
     let mut big = segment(1);
     big.raw = Arc::new(vec![0; EXPORT_WINDOW_BYTES - 2]);
-    window.remember(big);
+    window.remember(Arc::new(big));
     assert_eq!(window.entries.len(), 1);
     assert_eq!(window.bytes, EXPORT_WINDOW_BYTES);
 }
 
-type ColumnWindows = [Option<(usize, Arc<Vec<u8>>)>; COLUMNS];
+type ColumnWindows = [Option<(usize, usize, Arc<Vec<u8>>)>; COLUMNS];
 
 /// Reads an open file at a position of its own, so that several readers
 /// share one handle.
@@ -3085,7 +3103,9 @@ impl Seek for ContainerInput {
 struct SegmentReader {
     file: ContainerInput,
     index: Arc<ContainerIndex>,
-    loaded: Option<usize>,
+    // Keep the requested page boundary even when a worker has speculatively
+    // inflated the rest. A later extension must still read the file again.
+    loaded: Option<(usize, usize)>,
     raw: Arc<Vec<u8>>,
     stored: Vec<u8>,
     inflater: Option<Decompress>,
@@ -3098,6 +3118,15 @@ impl Drop for SegmentReader {
         if let Some(inflater) = self.inflater.take() {
             return_inflater(inflater);
         }
+        if (1..=SEGMENT_BYTES).contains(&self.stored.capacity()) {
+            EXPORT_WINDOW.with_borrow_mut(|slot| {
+                if let Some(window) = slot
+                    && window.scratch.capacity() < self.stored.capacity()
+                {
+                    window.scratch = std::mem::take(&mut self.stored);
+                }
+            });
+        }
     }
 }
 
@@ -3109,7 +3138,11 @@ impl SegmentReader {
             index: Arc::clone(index),
             loaded: None,
             raw: Arc::new(Vec::new()),
-            stored: Vec::new(),
+            stored: EXPORT_WINDOW.with_borrow_mut(|slot| {
+                slot.as_mut()
+                    .map(|window| std::mem::take(&mut window.scratch))
+                    .unwrap_or_default()
+            }),
             inflater: Some(take_inflater()),
             paged,
             column_windows: None,
@@ -3117,27 +3150,29 @@ impl SegmentReader {
     }
 
     /// Make at least the first `needed` raw bytes of `segment` available.
-    /// A deflate stream is inflated only as far as a read needs, rounded up
-    /// to [`PARTIAL_STEP`]: a page of one function does not pay for the rest
-    /// of the segment. The stored bytes are always read whole and checked
+    /// A single page inflates the requested prefix rounded to [`PARTIAL_STEP`].
+    /// Bulk export workers can inflate the entire section for shared reuse. The stored bytes are always read whole and checked
     /// against the digest in the index before any of them is inflated; a
     /// segment inflated to its end is also checked to end exactly there.
     fn load(&mut self, segment: usize, needed: usize) -> Result<()> {
-        if self.loaded == Some(segment) && self.raw.len() >= needed {
+        if self
+            .loaded
+            .is_some_and(|(id, end)| id == segment && end >= needed)
+        {
             return Ok(());
         }
         let info = &self.index.segments[segment];
         let (section, raw_len) = (info.section, info.raw as usize);
         let column = usize::from(info.column);
-        if let Some((cached, raw)) = self
+        if let Some((cached, end, raw)) = self
             .column_windows
             .as_ref()
             .and_then(|windows| windows[column].as_ref())
             && *cached == segment
-            && raw.len() >= needed.min(raw_len)
+            && *end >= needed.min(raw_len)
         {
             self.raw = Arc::clone(raw);
-            self.loaded = Some(segment);
+            self.loaded = Some((segment, *end));
             return Ok(());
         }
         let target = if needed >= raw_len {
@@ -3158,17 +3193,18 @@ impl SegmentReader {
         // A cached segment is reused only for the same stored bytes, read
         // from the file again by this call, inflated at least as far.
         let same = |cached: &CachedSegment| {
-            cached.segment == segment && cached.container == self.index.path
+            cached.segment == segment && cached.container.as_os_str() == self.index.path.as_os_str()
         };
-        // Compare the actual stored bytes on every hit. Never reuse a
-        // segment on the strength of an index or path alone.
-        let lookup = |cache: &VecDeque<CachedSegment>| {
+        // Every caller re-reads the stored bytes. Even a perfectly matching
+        // name and digest cannot stand in for this comparison.
+        let matches = |cached: &CachedSegment| {
+            same(cached) && cached.matches(section, raw_len, &self.stored, target)
+        };
+        let lookup = |cache: &VecDeque<Arc<CachedSegment>>| {
             cache
                 .iter()
                 .rev()
-                .find(|cached| {
-                    same(cached) && cached.matches(section, raw_len, &self.stored, target)
-                })
+                .find(|cached| matches(cached))
                 .map(|cached| Arc::clone(&cached.raw))
         };
         let local = if self.paged {
@@ -3177,12 +3213,32 @@ impl SegmentReader {
             None
         };
         let worker = local.is_some();
-        let hit = local.unwrap_or_else(|| {
-            self.paged
-                .then(|| SEGMENTS.lock().ok())
-                .flatten()
-                .and_then(|cache| lookup(&cache))
-        });
+        let mut shared = None;
+        let hit = match local {
+            Some(Some(raw)) => Some(raw),
+            Some(None) => {
+                let digest = &self.index.digest;
+                let tag = usize::from(u16::from_le_bytes([digest[0], digest[1]]));
+                let slot = EXPORT_SHARED[(tag ^ segment) % EXPORT_SLOTS]
+                    .lock()
+                    .unwrap_or_else(|error| error.into_inner());
+                if let Some(row) = slot.upgrade().filter(|cached| matches(cached)) {
+                    drop(slot);
+                    let raw = Arc::clone(&row.raw);
+                    EXPORT_WINDOW.with_borrow_mut(|slot| {
+                        if let Some(window) = slot {
+                            window.remember(row);
+                        }
+                    });
+                    Some(raw)
+                } else {
+                    shared = Some(slot);
+                    None
+                }
+            }
+            None if self.paged => SEGMENTS.lock().ok().and_then(|cache| lookup(&cache)),
+            None => None,
+        };
         if let Some(raw) = hit {
             io_stats::count(io_stats::Event::SegmentHit);
             self.raw = raw;
@@ -3196,25 +3252,37 @@ impl SegmentReader {
                 Some(raw) => std::mem::take(raw),
                 None => Vec::new(),
             };
-            raw.resize(target, 0);
+            // An export walks all rows. Decode a whole section once instead
+            // of restarting DEFLATE at every successive prefix. A malformed
+            // tail must not change the result of a valid shorter page.
+            let full = worker || target == raw_len;
+            raw.resize(if full { raw_len } else { target }, 0);
             let inflater = self.inflater.as_mut().expect("reader owns an inflater");
-            let loaded = if target == raw_len {
-                load_bytes(inflater, section, &self.stored, &mut raw)
+            let loaded = if full {
+                match load_bytes(inflater, section, &self.stored, &mut raw) {
+                    Err(_) if target < raw_len => {
+                        raw.truncate(target);
+                        load_prefix(inflater, section, &self.stored, &mut raw)
+                    }
+                    result => result,
+                }
             } else {
                 load_prefix(inflater, section, &self.stored, &mut raw)
             };
             loaded.inspect_err(|_| release_container(&self.index.path))?;
             self.raw = Arc::new(raw);
             if self.paged {
-                let entry = CachedSegment {
+                let entry = Arc::new(CachedSegment {
                     container: self.index.path.clone(),
                     segment,
                     section,
                     raw_len,
                     stored: std::mem::take(&mut self.stored),
                     raw: Arc::clone(&self.raw),
-                };
-                if worker {
+                });
+                if let Some(mut slot) = shared {
+                    *slot = Arc::downgrade(&entry);
+                    drop(slot);
                     EXPORT_WINDOW.with_borrow_mut(|slot| {
                         if let Some(window) = slot {
                             window.remember(entry);
@@ -3229,10 +3297,11 @@ impl SegmentReader {
                 }
             }
         }
+        let end = if worker { target } else { self.raw.len() };
         if let Some(windows) = &mut self.column_windows {
-            windows[column] = Some((segment, Arc::clone(&self.raw)));
+            windows[column] = Some((segment, end, Arc::clone(&self.raw)));
         }
-        self.loaded = Some(segment);
+        self.loaded = Some((segment, end));
         Ok(())
     }
 
@@ -3431,6 +3500,36 @@ impl Located {
         Ok(true)
     }
 
+    /// Consume a verified semantic lookup. Move its checked buffer straight to
+    /// the decoder, keeping the exact same reader for subsequent payload reads.
+    pub(crate) fn into_semantic(self, pin: &str, limit: u64) -> Result<(Vec<u8>, PayloadReader)> {
+        ensure!(
+            self.entry().kind == Kind::Semantic && !self.is_derived(),
+            "a decompilation pack is never derived"
+        );
+        let reader = self.take_reader(true)?;
+        let stored = self
+            .manifest
+            .into_inner()
+            .context("missing verified semantic manifest")?;
+        ensure!(
+            stored.bytes.len() as u64 <= limit,
+            "batch container manifest exceeds {limit} bytes"
+        );
+        ensure!(
+            parse_digest(pin) == Some(stored.id),
+            "batch container manifest failed SHA-256 verification"
+        );
+        Ok((
+            stored.bytes,
+            PayloadReader {
+                reader,
+                entry: self.entry,
+                position: 0,
+            },
+        ))
+    }
+
     /// Read the manifest and open the payload. The manifest is verified
     /// against the ID prefix here and against the full ID by a pinned
     /// lookup; the caller verifies the payload bytes it reads against the
@@ -3596,6 +3695,35 @@ pub(crate) fn find(
     kind: Kind,
     artifact_id: Option<&str>,
 ) -> Result<Vec<Located>> {
+    find_matches(directory, address, kind, artifact_id, false)
+}
+
+/// Skip duplicate packs after finding a fully verified pin. Builds lacking
+/// 04 support must still report unsupported containers later in the listing.
+pub(crate) fn find_pinned(
+    directory: &Path,
+    address: u64,
+    kind: Kind,
+    id: &str,
+) -> Result<Option<Located>> {
+    Ok(find_matches(
+        directory,
+        address,
+        kind,
+        Some(id),
+        cfg!(feature = "blake3-sections"),
+    )?
+    .into_iter()
+    .next())
+}
+
+fn find_matches(
+    directory: &Path,
+    address: u64,
+    kind: Kind,
+    artifact_id: Option<&str>,
+    first: bool,
+) -> Result<Vec<Located>> {
     let wanted = match artifact_id {
         Some(id) => Some(parse_digest(id).context("invalid artifact identifier")?),
         None => None,
@@ -3652,7 +3780,12 @@ pub(crate) fn find(
                 // shared with the next page of the same artifact.
                 let located = Located::new(&index, entry);
                 match located.stored_manifest(MAX_MANIFEST_READ, true) {
-                    Ok(manifest) if manifest.id == id => found.push(located),
+                    Ok(manifest) if manifest.id == id => {
+                        found.push(located);
+                        if first {
+                            return Ok(found);
+                        }
+                    }
                     Ok(_) => {}
                     Err(error) => {
                         damaged.get_or_insert(error);
@@ -4356,6 +4489,25 @@ mod tests {
     }
 
     #[test]
+    fn pinned_semantic_reader_moves_the_checked_manifest_without_loosening_limits() -> Result<()> {
+        let scratch = Scratch::new("semantic-checked");
+        let mut writer = BatchWriter::new(&scratch.0, BINARY)?;
+        writer.append(stage(1, Kind::Semantic, b"manifest", b"payload"))?;
+        writer.commit()?;
+        let dir = directory(&scratch.0, BINARY)?;
+        let id = sha256_hex(b"manifest");
+        let get = || find_pinned(&dir, 1, Kind::Semantic, &id).map(|v| v.unwrap());
+        assert!(get()?.into_semantic(&id, 7).is_err());
+        assert!(get()?.into_semantic(&sha256_hex(b"wrong"), 8).is_err());
+        let (manifest, mut payload) = get()?.into_semantic(&id, 8)?;
+        assert_eq!(manifest, b"manifest");
+        let mut data = Vec::new();
+        payload.read_to_end(&mut data)?;
+        assert_eq!(data, b"payload");
+        Ok(())
+    }
+
+    #[test]
     fn cached_manifest_ids_check_the_full_pin_and_preserve_derived_recipes() -> Result<()> {
         let scratch = Scratch::new("full-pin");
         let mut writer = BatchWriter::new(&scratch.0, BINARY)?;
@@ -4554,6 +4706,65 @@ mod tests {
         let mut damaged = stored.clone();
         damaged[stored.len() / 2] ^= 4;
         assert!(load_prefix(&mut inflater, section, &damaged, &mut [0; 10]).is_err());
+    }
+
+    #[test]
+    fn workers_share_inflations_and_recheck_bytes_before_extending() -> Result<()> {
+        if !in_own_process("workers_share_inflations_and_recheck_bytes_before_extending") {
+            return Ok(());
+        }
+        let scratch = Scratch::new("shared-segment");
+        let payload = text(SEGMENT_BYTES);
+        let path = publish(
+            &scratch.0,
+            &[(1, Kind::Graph, b"{}".to_vec(), payload.clone())],
+        );
+        let index = Arc::new(ContainerIndex::load(&path)?);
+        let id = index.segment_at(COLUMN_GENERAL, 0)?;
+        let info = &index.segments[id];
+        assert_eq!(info.section.code & RAW_FLAG, 0);
+        let mut page = SegmentReader::open(&index, true)?;
+        page.load(id, 1)?;
+        assert_eq!(page.raw.len(), PARTIAL_STEP);
+        drop(page);
+        start_export_window();
+        let mut first = SegmentReader::open(&index, true)?;
+        first.column_windows = Some(Box::default());
+        first.load(id, 1)?;
+        assert_eq!(first.raw.as_slice(), payload);
+        std::thread::scope(|scope| {
+            scope
+                .spawn(|| {
+                    start_export_window();
+                    let mut later = SegmentReader::open(&index, true).unwrap();
+                    later.load(id, SEGMENT_BYTES).unwrap();
+                    assert!(Arc::ptr_eq(&first.raw, &later.raw));
+                    let scratch_ptr = later.stored.as_ptr();
+                    assert!(!later.stored.is_empty());
+                    drop(later);
+                    let reused = SegmentReader::open(&index, true).unwrap();
+                    assert_eq!(reused.stored.as_ptr(), scratch_ptr);
+                })
+                .join()
+                .unwrap();
+        });
+        let mut bytes = fs::read(&path)?;
+        bytes[info.file_offset as usize] ^= 1;
+        fs::write(&path, bytes)?;
+        // Both the same reader extending the first page and an independent
+        // worker looking up the shared section must reject the new bytes.
+        assert!(first.load(id, PARTIAL_STEP + 1).is_err());
+        std::thread::scope(|scope| {
+            scope
+                .spawn(|| {
+                    start_export_window();
+                    let mut later = SegmentReader::open(&index, true).unwrap();
+                    assert!(later.load(id, 1).is_err());
+                })
+                .join()
+                .unwrap();
+        });
+        Ok(())
     }
 
     #[test]
@@ -4939,6 +5150,8 @@ mod tests {
         let index = |name: &str, index_bytes: u64| {
             Arc::new(ContainerIndex {
                 path: PathBuf::from(name),
+                digest: [0; 32],
+                local_layout: false,
                 memory: None,
                 segments: Vec::new(),
                 columns: Default::default(),
@@ -4955,6 +5168,18 @@ mod tests {
                 .collect()
         };
         let mut cache = VecDeque::new();
+        // Simultaneous loads of a single name occupy one slot, and a hit
+        // moves it to the hot end without temporarily hiding the entry.
+        let a = index("one", 40);
+        cache_index(&mut cache, &a, 2, 100);
+        cache_index(&mut cache, &index("two", 40), 2, 100);
+        cache_index(&mut cache, &index("one", 40), 2, 100);
+        assert_eq!(names(&cache), ["two", "one"]);
+        assert!(Arc::ptr_eq(&touch_index(&mut cache, &a.path).unwrap(), &a));
+        assert!(touch_index(&mut cache, Path::new("missing")).is_none());
+        cache_index(&mut cache, &index("three", 40), 2, 100);
+        assert_eq!(names(&cache), ["one", "three"]);
+        cache.clear();
         // At most three indexes and 100 index bytes.
         cache_index(&mut cache, &index("a", 40), 3, 100);
         cache_index(&mut cache, &index("b", 40), 3, 100);
