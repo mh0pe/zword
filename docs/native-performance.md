@@ -118,6 +118,12 @@ adds two optional changes for Linux batch jobs. Compare peak resident memory
 as well as elapsed and CPU times before adopting it. Keep the default build
 for a comparison of source changes alone.
 
+## Project format selection
+
+See [batch formats and explicit migration](batch-formats.md). New projects
+use BLAKE3 section checks. A project's existing section format takes
+precedence over the environment. The index and content IDs use SHA-256.
+
 ## SHA-256 v1 and hardware acceleration
 
 `zword hash-info` reports the content digest algorithm and version, digest
@@ -134,7 +140,7 @@ backend report live outside the hashed bytes. Old stores therefore need no
 rewriting. Existing versioned checksum formats retain their original readers.
 
 The default bulk path uses RustCrypto. The optional `native-sha256`
-feature uses ring on the little-endian targets below for section checks,
+feature uses ring on the little-endian targets below for SHA-256 section checks,
 result batches, spools and page hashing. It also covers streaming and
 whole-buffer calls in these paths. Other targets keep RustCrypto. APIs
 with typed digest outputs can still use their original implementation.
@@ -170,6 +176,6 @@ Derived recipes keep their recorded ID and still require validation when
 materialized. A cached segment retains the verified bytes for comparison
 against later reads. The cache does not waive file reads or damage checks.
 
-A future change of algorithm would need an explicit wire-format discriminator,
-a reader for v1, new cache keys and cross-version tests. Never reinterpret
-old pins or substitute a shorter checksum for a content identity.
+The footer identifies each section algorithm. A future change to the
+content identity scheme would separately need a wire-format identifier,
+a v1 reader, new cache keys and cross-version tests.

@@ -198,8 +198,20 @@ python3 -B benchmarks/native-fork/cross_store.py "$portable" "$native" private.j
 The cross-store check writes with each executable and reads with the other.
 It requires an unchanged sweep ID, zero recomputation and identical export
 fingerprints, including the full TSV digest. It creates temporary private
-stores and saves only a receipt. A reference executable from stock 0.2.6
-can also be supplied as the first argument.
+stores and saves only a receipt. When stock 0.2.6 is one of the readers,
+set `ZWORD_BATCH_FORMAT=03` for the entire cross-store comparison.
+
+To test the breaking section format and its downgrade, pass a stock
+executable and a candidate built with the default features. The second
+test needs two different controller images first in the private manifest.
+
+```sh
+python3 -B benchmarks/native-fork/test_explicit_migration.py "$stock" "$native" private.json migration.json --all
+python3 -B benchmarks/native-fork/test_migration_edges.py "$stock" "$native" private.json recovery.json
+```
+
+Both checks create disposable native projects. See the
+[project format guide](../../docs/batch-formats.md) before migrating a real store.
 
 For a tuned CLI, add `--native-sha256` to the throughput build command.
 It selects the same features for both compilation passes. To isolate the
