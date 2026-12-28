@@ -81,3 +81,28 @@ python3 -B "$BENCH/compare_fleet.py" "$STOCK" "$CANDIDATE" "$UNITS" fleet-result
   dropping the graph and decompilation artifact IDs. Inspect any non-pin changes
   before accepting the result. This checks export parity only. It does not
   establish decompiler correctness or compare the optional search output.
+
+## Aggregate and inspect
+
+```sh
+python3 -B "$BENCH/rollup.py" "$RESULTS" "$AGGREGATE" --project "$LEAN_PROJECT"
+python3 -B "$BENCH/trace_native.py" "$STOCK" "$CANDIDATE" "$ELF" "$TRACE"
+```
+
+Use a complete two-build matrix and a new destination for each command.
+Omit `--project` for the Python summary alone. The optional project is the
+prepared [Lean audit](../../tools/lean-audit/README.md) directory. This
+invocation writes `timings.tsv` with a leading `timing` field for the Lean
+entry point. Each receipt ends with the nonnegative credited saving in ns.
+The receipt gives zero credit for differences in any metadata, failed or
+unsupported functions, or regressions. Inspect the signed changes as well.
+Suite times are the median of per-round sums. Peak RSS uses the maximum
+for each round. A suite row includes the unit rows, so never sum them together.
+
+The optional Linux trace collects operation counts from a separate, two-worker
+`sweep-run --all`, then reopens it with `sweep-export` and queries stored
+graphs. Use native executables that support `search-const`. Add `--reverse`
+to start with the candidate. Search equality compares the raw JSON response
+to one query, including the default pagination. Check that the status has
+finished. Events absent from the CLI are null. Summed timer values can overlap.
+A single trace is diagnostic and is excluded from the matched trial medians.
