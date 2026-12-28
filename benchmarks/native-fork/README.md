@@ -29,11 +29,31 @@ jobs outside that CPU set.
 ```sh
 python3 -B -m unittest discover -s "$BENCH" -p test_compare_native.py
 python3 -B "$BENCH/compare_native.py" --inputs "$MANIFEST" \
-  --stock "$STOCK" --output "$PILOT" --rounds 1 --workers 4 --cpus 0,1,2,3 \
-  --graph-search
+  --stock "$STOCK" --output "$PILOT" --rounds 1 --workers 4 --cpus 0,1,2,3
 python3 -B "$BENCH/compare_native.py" --inputs "$MANIFEST" \
   --stock "$STOCK" --candidate "$CANDIDATE" --output "$RESULTS" \
-  --rounds 3 --workers 4 --cpus 0,1,2,3 --graph-search
+  --rounds 3 --workers 4 --cpus 0,1,2,3
+```
+
+Only add `--graph-search` for native executables supported by the search
+command. Raw firmware views can be swept even when graph search rejects them.
+
+## Query latency and scheduler replay
+
+Run these optional experiments in a private working directory. The query
+probe requires GNU readelf and at least two exported ELF functions of 13
+through 1299 bytes. It selects up to five addresses, spreading them over the
+sorted symbol list. It times a new process for each target, including repeated
+calls for pagination, with one store per build and round. It compares the
+ordered statuses and artifact identifiers and reports first and later query
+latencies separately. The fleet probe requires the [unit manifest](../../tools/zword_fleet/README.md)
+for whole images. It runs two shards in separate processes on one host
+and verifies collection and exact replay. This measures the scheduler,
+including subprocess overhead. It excludes inter-host transport costs.
+
+```sh
+python3 -B "$BENCH/compare_queries.py" "$STOCK" "$CANDIDATE" "$ELF" queries.json
+python3 -B "$BENCH/compare_fleet.py" "$STOCK" "$CANDIDATE" "$UNITS" fleet-results
 ```
 
 ## Read the results
