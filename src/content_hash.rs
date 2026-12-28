@@ -6,30 +6,61 @@
 //! reader for old artifacts. The CPU and backend are diagnostic metadata only.
 use std::io;
 
-use sha2_fast::{Digest, Sha256 as Portable};
-
-/// Keep small manifest fields on the allocation-free RustCrypto path.
-const BULK_BYTES: usize = 2048;
-
-#[cfg(all(
-    feature = "openssl-sha256",
-    target_os = "linux",
-    target_arch = "x86_64"
-))]
-fn use_evp() -> bool {
-    !std::is_x86_feature_detected!("sha")
-        && std::is_x86_feature_detected!("avx2")
-        && std::is_x86_feature_detected!("bmi1")
-        && std::is_x86_feature_detected!("bmi2")
+#[cfg(all(feature = "native-sha256", target_os = "linux", target_arch = "x86_64"))]
+mod backend {
+    use ring::digest::{Context, SHA256};
+    pub(super) const NAME: &str = "ring";
+    pub(super) type State = Context;
+    #[inline]
+    pub(super) fn new() -> State {
+        Context::new(&SHA256)
+    }
+    #[inline]
+    pub(super) fn update(state: &mut State, input: &[u8]) {
+        state.update(input)
+    }
+    #[inline]
+    pub(super) fn finish(state: State) -> [u8; 32] {
+        state
+            .finish()
+            .as_ref()
+            .try_into()
+            .expect("SHA-256 has a 32-byte output")
+    }
 }
 
-#[cfg(not(all(
-    feature = "openssl-sha256",
-    target_os = "linux",
-    target_arch = "x86_64"
-)))]
-fn use_evp() -> bool {
-    false
+#[cfg(not(all(feature = "native-sha256", target_os = "linux", target_arch = "x86_64")))]
+mod backend {
+    use sha2_fast::Digest;
+    pub(super) const NAME: &str = "rustcrypto";
+    pub(super) type State = sha2_fast::Sha256;
+    #[inline]
+    pub(super) fn new() -> State {
+        State::new()
+    }
+    #[inline]
+    pub(super) fn update(state: &mut State, input: &[u8]) {
+        state.update(input)
+    }
+    #[inline]
+    pub(super) fn finish(state: State) -> [u8; 32] {
+        state.finalize().into()
+    }
+}
+
+fn sha_instructions() -> Option<bool> {
+    #[cfg(any(target_arch = "x86_64", target_arch = "x86"))]
+    {
+        Some(std::is_x86_feature_detected!("sha"))
+    }
+    #[cfg(target_arch = "aarch64")]
+    {
+        Some(std::arch::is_aarch64_feature_detected!("sha2"))
+    }
+    #[cfg(not(any(target_arch = "x86_64", target_arch = "x86", target_arch = "aarch64")))]
+    {
+        None
+    }
 }
 
 /// Stable content identifier scheme. This version is independent of the
@@ -43,15 +74,14 @@ pub fn info() -> serde_json::Value {
         "scheme_version": SCHEME_VERSION,
         "digest_bytes": 32,
         "untagged_scheme": "sha256-v1",
-        "sweep_backend": if use_evp() { "openssl-evp" } else { "rustcrypto" },
-        "evp_min_bytes": use_evp().then_some(BULK_BYTES),
-        "streaming_backend": "rustcrypto",
+        "sweep_backend": backend::NAME,
+        "cpu_sha256_instructions": sha_instructions(),
         "architecture": std::env::consts::ARCH,
     })
 }
 
 #[derive(Clone)]
-pub(crate) struct Sha256(Portable);
+pub(crate) struct Sha256(backend::State);
 
 impl Default for Sha256 {
     fn default() -> Self {
@@ -62,37 +92,24 @@ impl Default for Sha256 {
 impl Sha256 {
     #[inline]
     pub(crate) fn new() -> Self {
-        Self(Portable::new())
+        Self(backend::new())
     }
 
     #[inline]
     pub(crate) fn update(&mut self, input: impl AsRef<[u8]>) {
-        self.0.update(input);
+        backend::update(&mut self.0, input.as_ref());
     }
 
     #[inline]
     pub(crate) fn finalize(self) -> [u8; 32] {
-        self.0.finalize().into()
+        backend::finish(self.0)
     }
 
     #[inline]
     pub(crate) fn digest(bytes: impl AsRef<[u8]>) -> [u8; 32] {
-        let bytes = bytes.as_ref();
-        // A provider error can be retried with RustCrypto for a whole
-        // immutable slice. Streaming callers never buffer or replay input.
-        #[cfg(all(
-            feature = "openssl-sha256",
-            target_os = "linux",
-            target_arch = "x86_64"
-        ))]
-        if bytes.len() >= BULK_BYTES
-            && use_evp()
-            && let Ok(digest) = openssl::hash::hash(openssl::hash::MessageDigest::sha256(), bytes)
-            && let Ok(value) = digest.as_ref().try_into()
-        {
-            return value;
-        }
-        Portable::digest(bytes).into()
+        let mut state = Self::new();
+        state.update(bytes);
+        state.finalize()
     }
 }
 

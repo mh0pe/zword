@@ -66,5 +66,18 @@ allow = [
 ]
 confidence-threshold = 0.93
 
+# Optional native-sha256 only. The notice generator includes the packaged
+# LICENSE, LICENSE-other-bits and LICENSE-BoringSSL texts and LICENSE.txt.
+# Limit ISC to the exact versions selected for this backend.
+[[licenses.exceptions]]
+name = "ring"
+version = "=0.17.14"
+allow = ["ISC"]
+
+[[licenses.exceptions]]
+name = "untrusted"
+version = "=0.9.0"
+allow = ["ISC"]
+
 [licenses.private]
 ignore = false

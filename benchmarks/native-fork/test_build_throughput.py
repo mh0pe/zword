@@ -20,6 +20,13 @@ class ThroughputTests(unittest.TestCase):
                 self.assertEqual(spawn.call_args.kwargs["env"]["RUSTFLAGS"], "-Cprofile-" + option)
                 self.assertTrue(spawn.call_args.kwargs["check"])
 
+    def test_optional_platform_hashing_is_consistent_between_passes(self):
+        with patch.object(throughput.subprocess, "run") as spawn:
+            for stage in ("instrumented", "optimized"):
+                throughput.build(Path("/tmp/build"), 3, stage, native_sha256=True)
+                args = spawn.call_args.args[0]
+                self.assertEqual(args[args.index("--features") + 1], "mimalloc,native-sha256")
+
     def test_reject_empty_training_and_restore_environment(self):
         with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ, LLVM_PROFILE_FILE="caller"):
             before = dict(os.environ)
