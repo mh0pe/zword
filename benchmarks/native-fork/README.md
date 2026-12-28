@@ -176,3 +176,36 @@ separately to capture allocator and compiler effects. Run the pair
 harness with a new output directory and swap CPU lanes over an even
 number of rounds. Include peak RSS when choosing the build for a
 memory-constrained worker.
+
+## Compare SHA-256 implementations
+
+For an x86-64 Linux host with a C compiler, the optional native backend
+can be built independently of the allocator and profile-guided optimization.
+Use one checkout and leave the two target directories separate.
+
+```sh
+cargo build --release --locked --bin zword --target-dir target/portable
+cargo build --release --locked --bin zword --features native-sha256 --target-dir target/native
+portable=target/portable/release/zword
+native=target/native/release/zword
+"$portable" hash-info
+"$native" hash-info
+python3 -B benchmarks/native-fork/paired_replay.py "$portable" "$native" private.json hash-pair --rounds 2
+python3 -B benchmarks/native-fork/cross_store.py "$portable" "$native" private.json cross.jsonl
+```
+
+The cross-store check writes with each executable and reads with the other.
+It requires an unchanged sweep ID, zero recomputation and identical export
+fingerprints, including the full TSV digest. It creates temporary private
+stores and saves only a receipt. A reference executable from stock 0.2.6
+can also be supplied as the first argument.
+
+For a tuned CLI, add `--native-sha256` to the throughput build command.
+It selects the same features for both compilation passes. To isolate the
+backend effect, use the same training profile and allocator in both builds.
+Report first and repeat times separately.
+
+Distribution notices for feature builds should use the same features as the
+build. For native SHA-256, the repository notice generator includes ring's
+LICENSE, LICENSE-BoringSSL, LICENSE-other-bits and untrusted's LICENSE.txt.
+The ISC allowances in deny.toml apply only to those pinned packages.

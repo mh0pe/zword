@@ -117,3 +117,36 @@ The [throughput build](../benchmarks/native-fork/README.md#throughput-build)
 adds two optional changes for Linux batch jobs. Compare peak resident memory
 as well as elapsed and CPU times before adopting it. Keep the default build
 for a comparison of source changes alone.
+
+## SHA-256 v1 and hardware acceleration
+
+`zword hash-info` reports the content digest algorithm and version, digest
+length, bulk sweep backend, host architecture and whether the host advertises
+dedicated SHA-256 instructions. It opens no store. The flag for instructions
+is a CPU capability. A processor without those instructions can still use
+optimized vector code.
+
+All existing untagged SHA-256 identities in these paths are implicitly
+`sha256-v1`. The same inputs, ordering, digest length, binary pins and
+lowercase hexadecimal spelling apply across both backends. The analyzer
+version, pack framing version and hash scheme are separate. The scheme and
+backend report live outside the hashed bytes. Old stores therefore need no
+rewriting. Existing versioned checksum formats retain their original readers.
+
+The default bulk path uses RustCrypto, which detects supported SHA instructions
+on x86 and AArch64. The opt-in `native-sha256` feature uses ring for selected
+large-volume paths on x86-64 Linux, including section checks, result batches,
+spools and page hashing. ring dispatches its own SHA-256 implementation at
+runtime. The build needs a native compiler. Other targets keep RustCrypto.
+Existing APIs with typed digest outputs can still use their original crates.
+
+When a batch manifest is first read, the reader retains the full 32-byte
+digest alongside its immutable bytes. Subsequent full-pin comparisons
+reuse that exact digest. A matching index prefix alone is insufficient.
+Derived recipes keep their recorded ID and still require validation when
+materialized. A cached segment retains the verified bytes for comparison
+against later reads. The cache does not waive file reads or damage checks.
+
+A future change of algorithm would need an explicit wire-format discriminator,
+a reader for v1, new cache keys and cross-version tests. Never reinterpret
+old pins or substitute a shorter checksum for a content identity.
