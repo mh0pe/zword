@@ -311,6 +311,96 @@ enum User {
 /// found and each once.
 type Readers = super::by_value::ByValue<User>;
 
+// Most operations have exactly the same readers in the HIR and the text.
+// Index their operands once. Memory state is implicit in loads and stores,
+// and result projections are not printed. Only the remaining special cases
+// need the printer's second walk (which can add operands, e.g. a call).
+fn index_operands(
+    op: &Op,
+    id: ValueId,
+    users: &mut Readers,
+    printed: &mut Readers,
+    scratch: &mut Vec<ValueId>,
+    print: impl FnOnce(&mut Vec<ValueId>),
+) {
+    let user = User::Value(id);
+    match op {
+        Op::Call(_) | Op::Intrinsic { .. } | Op::FloatCmp { .. } => {
+            op.for_each_operand(|operand| users.push(operand, user));
+            print(scratch);
+            for &operand in scratch.iter() {
+                users.push(operand, user);
+                printed.push(operand, user);
+            }
+        }
+        Op::Load { addr, .. } => {
+            op.for_each_operand(|operand| users.push(operand, user));
+            printed.push(*addr, user);
+        }
+        Op::Store { addr, v, .. } => {
+            op.for_each_operand(|operand| users.push(operand, user));
+            printed.push(*addr, user);
+            printed.push(*v, user);
+        }
+        Op::CallResult { .. } | Op::Result { .. } => {
+            op.for_each_operand(|operand| users.push(operand, user));
+        }
+        // Phi inputs are readers in both indexes, regardless of whether
+        // the corresponding edge copy is folded away.
+        _ => op.for_each_operand(|operand| {
+            users.push(operand, user);
+            printed.push(operand, user);
+        }),
+    }
+}
+
+#[test]
+fn readers_keep_their_order_and_exclude_unprinted_memory_state() {
+    let mut all = Readers::default();
+    let mut visible = Readers::default();
+    let mut scratch = Vec::new();
+    for (id, op) in [
+        (4, Op::Load { mem: 0, addr: 1 }),
+        (
+            5,
+            Op::Store {
+                mem_in: 0,
+                addr: 1,
+                v: 1,
+            },
+        ),
+        (6, Op::Not(1)),
+        (
+            7,
+            Op::FloatCmp {
+                compare: 6,
+                pred: super::hir::FloatPred::Oeq,
+            },
+        ),
+        (
+            8,
+            Op::Phi {
+                var: 0,
+                inputs: Box::new([(0, 1), (1, 1)]),
+            },
+        ),
+    ] {
+        index_operands(&op, id, &mut all, &mut visible, &mut scratch, |out| {
+            assert_eq!(id, 7);
+            out.extend([1, 1, 2]);
+        });
+    }
+    all.settle_unique();
+    visible.settle_unique();
+    assert_eq!(all.of(0), [User::Value(4), User::Value(5)]);
+    assert!(visible.of(0).is_empty());
+    assert_eq!(all.of(1), [4, 5, 6, 7, 8].map(User::Value));
+    assert_eq!(visible.of(1), all.of(1));
+    assert_eq!(visible.of(2), [User::Value(7)]);
+    assert_eq!(all.of(6), [User::Value(7)]);
+    assert!(visible.of(6).is_empty());
+}
+
 struct Pass<'a> {
     function: &'a Function,
     tree: &'a Tree,
@@ -387,7 +477,9 @@ pub fn infer(
         symbols: uses && casts,
     };
     pass.index(calls);
-    let mut members: Vec<Vec<ValueId>> = vec![Vec::new(); tree.vars.len()];
+    // Ordinary assignments have one member. Allocate a list only for
+    // larger joins or candidates retained by the pointer passes below.
+    let mut members = vec![smallvec::SmallVec::<[ValueId; 2]>::new(); tree.vars.len()];
     for (id, _) in function.values.iter().enumerate() {
         if let Some(var) = tree.var(id as ValueId)
             && let Some(slot) = members.get_mut(var as usize)
@@ -528,7 +620,7 @@ pub fn infer(
         let info = tree.vars[var];
         if arguments.is_some() && info.class == Class::Int && info.bits == 32 {
             if !typed(var as VarIx) {
-                word_variables.push((var as VarIx, values));
+                word_variables.push((var as VarIx, values.into_vec()));
             }
             continue;
         }
@@ -538,7 +630,7 @@ pub fn infer(
             && !values.is_empty()
             && !typed(var as VarIx)
         {
-            nodes.push((Owner::Var(var as VarIx), values));
+            nodes.push((Owner::Var(var as VarIx), values.into_vec()));
         }
     }
     for (register, values) in entry {
@@ -717,22 +809,14 @@ impl Pass<'_> {
         let mut operands = Vec::new();
         for (index, block) in function.blocks.iter().enumerate() {
             for &id in block.phis.iter().chain(&block.body) {
-                let value = function.value(id);
-                value
-                    .op
-                    .for_each_operand(|operand| push(&mut self.users, operand, User::Value(id)));
-                if let Op::Phi { inputs, .. } = &value.op {
-                    for &(_, input) in inputs.iter() {
-                        push(&mut self.users, input, User::Value(id));
-                        push(&mut self.printed, input, User::Value(id));
-                    }
-                } else {
-                    emit::printed_operands(function, calls, id, &mut operands);
-                    for &operand in &operands {
-                        push(&mut self.users, operand, User::Value(id));
-                        push(&mut self.printed, operand, User::Value(id));
-                    }
-                }
+                index_operands(
+                    &function.value(id).op,
+                    id,
+                    &mut self.users,
+                    &mut self.printed,
+                    &mut operands,
+                    |out| emit::printed_operands(function, calls, id, out),
+                );
             }
             // A tail call's arguments are arguments; anything else a
             // terminator reads it reads whole.

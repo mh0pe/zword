@@ -1778,6 +1778,9 @@ mod frame_declaration_tests;
 /// tail call may enter: the starts left out of `ir` and the destinations of
 /// the graph's tail jumps.
 fn go_tail_targets(ir: &FunctionIr, side: &GraphSideInfo, callees: &dyn CalleeSource) -> Vec<u64> {
+    if side.tail_jumps.is_empty() && side.tail_targets.is_empty() {
+        return Vec::new();
+    }
     let jumped = ir
         .blocks
         .iter()
@@ -2139,12 +2142,13 @@ fn native_forked(
     // The pair-results layer: the returns at which the builder observes
     // the second integer return register, and what the evidence says of
     // it (`pair_results`).
-    let pair_plan_of = |ir: &FunctionIr, side: Option<&GraphSideInfo>| {
+    type Convention = std::cell::OnceCell<Option<CallConvention>>;
+    let pair_plan_of = |ir: &FunctionIr, side: Option<&GraphSideInfo>, known: &Convention| {
         if !(calls_pass && profile.has_pair_results()) {
             return None;
         }
         let side = side?;
-        let convention = calls::function_convention(ir, Some(side), profile);
+        let convention = *known.get_or_init(|| calls::function_convention(ir, Some(side), profile));
         if profile.has_outputs_025_later() && super::results_i386::applies(side) {
             return super::results_i386::plan(side);
         }
@@ -2178,7 +2182,10 @@ fn native_forked(
         }
         read_results(&mut ir, side);
     }
-    let mut pair_plan = pair_plan_of(&ir, side.as_ref());
+    // The ABI probe can scan the full IR. After the i386 updates the
+    // function stays fixed until a successful tail-start retry replaces it.
+    let mut known_convention = Convention::new();
+    let mut pair_plan = pair_plan_of(&ir, side.as_ref(), &known_convention);
     let mut sites = float_sites_from(&ir, &float_hidden);
     // The returns whose result the code leaves in the floating-point
     // return register alone: that register is observed there, the integer
@@ -2234,10 +2241,12 @@ fn native_forked(
     // XMM0 to XMM7 (`calls::x64::callee_sites`).
     let sysv_callees = |ir: &FunctionIr,
                         side: Option<&GraphSideInfo>,
+                        known: &Convention,
                         direct: &[(u64, u64)],
                         sites: &mut super::xmm_results::Sites| {
         let sysv = Some(crate::ir::CallConvention::SysvAmd64);
-        (declares_floats == sysv && calls::function_convention(ir, side, profile) == sysv)
+        (declares_floats == sysv
+            && *known.get_or_init(|| calls::function_convention(ir, side, profile)) == sysv)
             .then(|| calls::x64::callee_sites(ir, direct, callees, sites))
             .flatten()
     };
@@ -2250,7 +2259,9 @@ fn native_forked(
             let abi =
                 calls::arm::platform(&side.format, &side.architecture, side.arm32_vfp_arguments)?;
             // Go's own functions, a wrapper that only jumps to one included.
-            let convention = match calls::function_convention(&ir, Some(side), profile)? {
+            let convention = match (*known_convention
+                .get_or_init(|| calls::function_convention(&ir, Some(side), profile)))?
+            {
                 crate::ir::CallConvention::Aapcs64 if !side.go_tail_targets.is_empty() => {
                     crate::ir::CallConvention::GoInternalArm64
                 }
@@ -2264,7 +2275,7 @@ fn native_forked(
         .flatten();
     let mut arm_floats = arm_abi
         .and_then(|abi| calls::arm::sites(&ir, abi, callees, &mut sites))
-        .or_else(|| sysv_callees(&ir, side.as_ref(), &direct, &mut sites));
+        .or_else(|| sysv_callees(&ir, side.as_ref(), &known_convention, &direct, &mut sites));
     // The hard-float AAPCS32 returns a floating-point result in D0.
     sites
         .returns
@@ -2485,7 +2496,8 @@ fn native_forked(
                     super::results_i386::note_left_out(&mut trimmed_side, &untrimmed, &starts);
                     read_results(&mut again, &mut trimmed_side);
                 }
-                let mut retry_plan = pair_plan_of(&again, Some(&trimmed_side));
+                let retry_convention = Convention::new();
+                let mut retry_plan = pair_plan_of(&again, Some(&trimmed_side), &retry_convention);
                 let mut retry_sites = float_sites_from(&again, &retry_hidden);
                 float_alone(&again, &retry_hidden, &mut retry_sites, &mut retry_plan);
                 let decided = read_by_callers(&again, beside, &retry_sites.float_alone);
@@ -2503,7 +2515,13 @@ fn native_forked(
                 let retry_arm = arm_abi
                     .and_then(|abi| calls::arm::sites(&again, abi, callees, &mut retry_sites))
                     .or_else(|| {
-                        sysv_callees(&again, Some(&trimmed_side), &direct, &mut retry_sites)
+                        sysv_callees(
+                            &again,
+                            Some(&trimmed_side),
+                            &retry_convention,
+                            &direct,
+                            &mut retry_sites,
+                        )
                     });
                 retry_sites
                     .returns
@@ -2574,6 +2592,7 @@ fn native_forked(
                 discarded_work = earlier.saturating_add(asked);
                 *side = trimmed_side;
                 ir = again;
+                known_convention = retry_convention;
                 float_hidden = retry_hidden;
                 arm_floats = retry_arm;
                 pair_plan = retry_plan;
@@ -2742,11 +2761,9 @@ fn native_forked(
                 {
                     discharge_terminal_noreturn_abi(&mut function, side);
                 }
-                // It takes a walk over the effects of the function.
-                let convention = std::cell::OnceCell::new();
                 let convention = || {
-                    let find = || calls::function_convention(&ir, side.as_ref(), profile);
-                    *convention.get_or_init(find)
+                    *known_convention
+                        .get_or_init(|| calls::function_convention(&ir, side.as_ref(), profile))
                 };
                 // The return-targets layer: a register return whose target
                 // provably is not the caller's link is an indirect jump.

@@ -330,6 +330,7 @@ pub(in super::super::super) fn handed_on<'a>(
         known,
         lifted,
         functions: RefCell::default(),
+        last_step: Cell::new(None),
         most: MAX_FUNCTIONS,
         full: Cell::new(false),
         branches,
@@ -365,6 +366,9 @@ struct Graphs<'a> {
     lifted: &'a LiftedCallees,
     /// The functions read so far, by their start.
     functions: RefCell<HashMap<u64, Arc<Body>>>,
+    // For straight-line code, home() usually just located the instruction
+    // requested by step(). Keep both addresses because bodies may overlap.
+    last_step: Cell<Option<(Place, Step, u64)>>,
     /// How many are read, and whether one was not because of that.
     most: usize,
     full: Cell<bool>,
@@ -627,18 +631,34 @@ impl Graphs<'_> {
 
     /// Whether the function at `start` has an instruction at `address`.
     fn holds(&self, start: u64, address: u64) -> bool {
-        self.function(start).row(address).is_some()
+        let body = self.function(start);
+        let Some((_, step, ways)) = body.row(address) else {
+            return false;
+        };
+        if let Ways::One(next) = ways {
+            self.last_step.set(Some(((start, address), *step, *next)));
+        }
+        true
     }
 }
 
 impl Steps for Graphs<'_> {
     fn home(&self, own: u64, from: u64, address: u64) -> u64 {
-        let mut near = [own, from].into_iter();
-        let holds = near.find(|&start| self.holds(start, address));
-        holds.unwrap_or(address)
+        if self.holds(own, address) {
+            own
+        } else if own != from && self.holds(from, address) {
+            from
+        } else {
+            address
+        }
     }
 
     fn step(&self, (home, address): Place) -> Option<(Step, Ways)> {
+        if let Some((place, step, next)) = self.last_step.get()
+            && place == (home, address)
+        {
+            return Some((step, Ways::One(next)));
+        }
         let read = self.function(home);
         let (_, step, ways) = read.row(address)?;
         Some((*step, ways.clone()))
@@ -1684,6 +1704,7 @@ mod tests {
                 known,
                 lifted: &LiftedCallees::default(),
                 functions: RefCell::default(),
+                last_step: Cell::new(None),
                 most,
                 full: Cell::new(false),
                 branches: &|| None,
@@ -1729,6 +1750,7 @@ mod tests {
             known: &known,
             lifted: &LiftedCallees::default(),
             functions: RefCell::default(),
+            last_step: Cell::new(None),
             most: MAX_FUNCTIONS,
             full: Cell::new(false),
             branches: &|| None,

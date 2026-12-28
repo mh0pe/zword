@@ -134,8 +134,10 @@ impl DirectCalls {
     ) -> Option<SecondResult> {
         let sites = |place: u64| {
             let rows = self.calls.targeting(place);
-            let next: Vec<u64> = rows.iter().take(MAX_CALL_SITES).map(|row| row.1).collect();
-            next
+            rows.iter()
+                .take(MAX_CALL_SITES)
+                .map(|row| row.1)
+                .collect::<smallvec::SmallVec<[u64; 4]>>()
         };
         let sites = if self.cpu == Cpu::Arm32 {
             // A branch to the same address in the other instruction set is
@@ -227,29 +229,62 @@ impl DirectCalls {
             Cpu::Arm32 => (next, Some(ArmMode::Arm)),
             _ => (next, None),
         };
-        let graph =
-            crate::analysis::analyze_function_with_profile(image, address, LIMITS, analysis, mode);
-        let Ok(graph) = graph else {
+        // These MIPS probes only inspect lifted effects. The callee walk
+        // keeps delay slots, limits and warnings but skips assembly text.
+        let code = match self.cpu {
+            Cpu::Mips32(_) => {
+                crate::analysis::analyze_callee_code(image, address, LIMITS, analysis)
+            }
+            _ => crate::analysis::analyze_function_with_profile(
+                image, address, LIMITS, analysis, mode,
+            )
+            .map(crate::analysis::CalleeCode::from),
+        };
+        let Ok(code) = code else {
             return false;
         };
+        let graph = code.to_lift();
         let profile = super::super::profile::current();
-        let profile = super::super::profile::for_graph(profile, &graph);
-        let ir = crate::ir::lift_function_for_profile(&graph, profile);
-        let at = |start: u64| ir.blocks.iter().position(|block| block.start == start);
+        let profile = super::super::profile::for_graph(profile, graph);
+        let ir = crate::ir::lift_function_for_profile(graph, profile);
+        Self::clean_read_path(&ir.blocks, ir.entry, |block| {
+            self.first_access(block, ir.schema_version)
+        })
+    }
+
+    fn clean_read_path(
+        blocks: &[IrBlock],
+        entry: u64,
+        access_for: impl Fn(&IrBlock) -> Access,
+    ) -> bool {
+        let at = |start: u64| blocks.iter().position(|block| block.start == start);
         // Whether a path comes to a block with the register as the call left
         // it, and whether one does after a write.
-        let mut comes = vec![(false, false); ir.blocks.len()];
-        let mut waiting = Vec::new();
-        let first = at(ir.entry);
-        if let Some(first) = first {
-            comes[first].0 = true;
-            waiting.push(first);
+        let Some(first) = at(entry) else {
+            return false;
+        };
+        // No back edge contributes to the entry. A read there is final,
+        // and a write leaves no unmodified path for any later read.
+        match access_for(&blocks[first]) {
+            Access::Read => return true,
+            Access::Ends => return false,
+            Access::None if blocks[first].successors.is_empty() => return false,
+            Access::None => {}
         }
-        let mut reads = Vec::new();
+        let mut comes = smallvec::SmallVec::<[(bool, bool); 16]>::new();
+        comes.resize(blocks.len(), (false, false));
+        comes[first].0 = true;
+        let mut waiting = smallvec::SmallVec::<[usize; 8]>::new();
+        waiting.push(first);
+        let mut reads = smallvec::SmallVec::<[usize; 4]>::new();
         while let Some(index) = waiting.pop() {
-            let block = &ir.blocks[index];
+            let block = &blocks[index];
             let (kept, written) = comes[index];
-            let access = self.first_access(block, ir.schema_version);
+            let access = if index == first {
+                Access::None
+            } else {
+                access_for(block)
+            };
             if access == Access::Read {
                 reads.push(index);
             }
@@ -257,7 +292,7 @@ impl DirectCalls {
             let leaves = (kept && none, written || !none);
             for to in block.successors.iter().filter_map(|&to| at(to)) {
                 // Behind the call again, the register is new.
-                if Some(to) == first {
+                if to == first {
                     continue;
                 }
                 let before = comes[to];
@@ -462,4 +497,39 @@ fn edx_may_be_read(image: &Image, start: u64) -> bool {
         }
     }
     false
+}
+
+#[test]
+fn result_access_at_entry_and_at_joins() {
+    let block = |start, successors| IrBlock {
+        start,
+        successors,
+        instructions: Vec::new(),
+    };
+    let blocks = [
+        block(0, vec![1, 2]),
+        block(1, vec![3]),
+        block(2, vec![3]),
+        block(3, vec![0]),
+    ];
+    for (first, reads) in [(Access::Read, true), (Access::Ends, false)] {
+        assert_eq!(
+            DirectCalls::clean_read_path(&blocks, 0, |row| {
+                assert_eq!(row.start, 0);
+                first
+            }),
+            reads
+        );
+    }
+    // A later read counts only if no path to it has already written.
+    for (arm, reads) in [(Access::Ends, false), (Access::None, true)] {
+        assert_eq!(
+            DirectCalls::clean_read_path(&blocks, 0, |row| match row.start {
+                1 => arm,
+                3 => Access::Read,
+                _ => Access::None,
+            }),
+            reads
+        );
+    }
 }

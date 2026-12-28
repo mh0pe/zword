@@ -4027,13 +4027,7 @@ impl StoredReads {
         let mut ir = Cow::Borrowed(&read.ir);
         leave_at_own_stubs(image, &mut ir);
         void_callees::leave_at(&mut ir, leaves);
-        let left = void_callees::own_left(&ir, read.whole(), convention, kept);
-        LeftBody {
-            makes: void_callees::makes_result(&ir, convention),
-            makes_second: matches!(left, OwnLeft::Unwritten { .. })
-                && void_callees::makes_second(&ir, convention),
-            left,
-        }
+        LeftBody::analyze(&ir, read.whole(), convention, kept)
     }
 
     /// What one body does with X8: whether it reads what it receives there,

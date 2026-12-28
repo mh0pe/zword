@@ -556,6 +556,19 @@ pub(crate) enum DecodedInstruction {
     M68k(crate::m68k::Compact),
 }
 
+// The standard A64 decoder renders offsets, not resolved addresses. The
+// same word can occur at many PCs and in several graphs. Bound the cache
+// per thread and compare the complete word, including on index collisions.
+const A64_SPELLING_BITS: u32 = 12;
+fn a64_spelling_slot(word: u32) -> usize {
+    (word.wrapping_mul(0x9e37_79b1) >> (32 - A64_SPELLING_BITS)) as usize
+}
+
+thread_local! {
+    static A64_SPELLINGS: std::cell::RefCell<Vec<(u32, String)>> =
+        std::cell::RefCell::new(vec![(0, String::new()); 1 << A64_SPELLING_BITS]);
+}
+
 impl DecodedInstruction {
     #[inline]
     pub(crate) fn len(&self) -> usize {
@@ -748,6 +761,37 @@ impl DecodedInstruction {
             _ => return self.text(formatter),
         }
         scratch.as_str().to_owned()
+    }
+
+    /// Cache only complete, successfully decoded standard A64 words.
+    /// An X1 decoder can correct the operands of a standard instruction.
+    /// Its output and the extension-only forms must bypass this table.
+    fn traversal_text(
+        &self,
+        bytes: &[u8],
+        x1: Option<aarch64::X1Decoder>,
+        formatter: &mut Option<MasmFormatter>,
+        scratch: &mut String,
+    ) -> String {
+        if x1.is_none()
+            && matches!(self, Self::Aarch64(Ok(_), aarch64::INSTRUCTION_BYTES))
+            && let Ok(raw) = <[u8; 4]>::try_from(bytes)
+        {
+            let word = u32::from_le_bytes(raw);
+            return A64_SPELLINGS.with_borrow_mut(|slots| {
+                let (key, text) = &mut slots[a64_spelling_slot(word)];
+                if *key == word && !text.is_empty() {
+                    return text.clone();
+                }
+                // Install only a finished spelling. Reuse the evicted
+                // string as scratch and keep the graph's copy independent.
+                let rendered = self.text_with(formatter, scratch);
+                std::mem::swap(text, scratch);
+                *key = word;
+                rendered
+            });
+        }
+        self.text_with(formatter, scratch)
     }
 
     pub(crate) fn text(&self, formatter: &mut Option<MasmFormatter>) -> String {
@@ -2402,7 +2446,9 @@ impl CodeSource for Image {
     fn can_reuse_code_windows(&self) -> bool {
         // A read starting at an overlapping segment can select a different
         // file offset, even when the address is in a cached window.
-        let mut ranges: Vec<_> = self
+        // Most images have only one executable range. Keep checking all
+        // ranges, including unsorted sets that spill beyond inline storage.
+        let mut ranges: smallvec::SmallVec<[(u64, u64); 4]> = self
             .info
             .segments
             .iter()
@@ -8634,19 +8680,24 @@ impl Slots {
     ) -> Option<usize> {
         match self {
             Self::Sorted(sorted) => {
-                // Decoding mostly goes on behind the last one.
+                // A linear run appends without a search or a tail move.
+                if sorted.len() < SORTED_SLOTS_LIMIT
+                    && sorted.last().is_none_or(|&(key, _)| key < address)
+                {
+                    *near = sorted.len();
+                    sorted.push((address, slot));
+                    return None;
+                }
                 let behind = *near + 1;
-                let at = match sorted.last() {
-                    Some(&(last, _)) if last < address => sorted.len(),
-                    _ if sorted.get(*near).is_some_and(|&(key, _)| key < address)
-                        && sorted.get(behind).is_some_and(|&(key, _)| address < key) =>
-                    {
-                        behind
-                    }
-                    _ => match sorted.binary_search_by_key(&address, |&(key, _)| key) {
+                let at = if sorted.get(*near).is_some_and(|&(key, _)| key < address)
+                    && sorted.get(behind).is_some_and(|&(key, _)| address < key)
+                {
+                    behind
+                } else {
+                    match sorted.binary_search_by_key(&address, |&(key, _)| key) {
                         Ok(index) => return Some(sorted[index].1),
                         Err(index) => index,
-                    },
+                    }
                 };
                 *near = at;
                 *shifted += sorted.len() - at;
@@ -8794,7 +8845,10 @@ impl DecodedInstructions {
     /// buffers to the pool.
     fn into_blocks(self, leaders: &BTreeSet<u64>) -> Vec<Block> {
         let Self {
-            slots, mut records, ..
+            slots,
+            mut records,
+            shifted,
+            ..
         } = self;
         let lengths = block_lengths(
             slots.iter().map(|(address, slot)| {
@@ -8805,17 +8859,29 @@ impl DecodedInstructions {
             }),
             leaders,
         );
-        let blocks = {
-            let mut order = slots.values();
-            assemble_blocks(
-                &lengths,
-                std::iter::from_fn(|| {
-                    order
-                        .next()
-                        .map(|slot| records[slot].take().expect("live instruction slot"))
-                }),
-            )
-        };
+        // Until promotion every out-of-order insertion increments
+        // shifted. Equal lengths also exclude holes left by Thumb repair.
+        // Drain an already ordered arena directly, without a second index
+        // traversal or overwriting every moved record with None.
+        let blocks =
+            if shifted == 0 && matches!(&slots, Slots::Sorted(_)) && slots.len() == records.len() {
+                assemble_blocks(
+                    &lengths,
+                    records
+                        .drain(..)
+                        .map(|record| record.expect("live instruction slot")),
+                )
+            } else {
+                let mut order = slots.values();
+                assemble_blocks(
+                    &lengths,
+                    std::iter::from_fn(|| {
+                        order
+                            .next()
+                            .map(|slot| records[slot].take().expect("live instruction slot"))
+                    }),
+                )
+            };
         records.clear();
         records.shrink_to(POOLED_RECORDS);
         let mut sorted = match slots {
@@ -9760,7 +9826,12 @@ fn seeded_graph<const RENDER_TEXT: bool, const DEFER_TEXT: bool, const GBA: bool
                     size: length as u32,
                     bytes: RecordBytes::new(source_bytes),
                     text: if RENDER_TEXT && (!DEFER_TEXT || original_flow.is_none()) {
-                        instruction.text_with(&mut formatter, &mut text_scratch)
+                        instruction.traversal_text(
+                            source_bytes,
+                            arm64e_x1,
+                            &mut formatter,
+                            &mut text_scratch,
+                        )
                     } else {
                         String::new()
                     },
@@ -12519,6 +12590,97 @@ mod tests {
             AnalysisProfile::Direct,
         )
         .unwrap()
+    }
+
+    #[test]
+    fn aarch64_spelling_collisions_and_decoder_profiles_match_uncached_text() {
+        let first = 0x9100_0002u32;
+        let second = 0x9100_0a1a;
+        assert_eq!(a64_spelling_slot(first), a64_spelling_slot(second));
+        let mut formatter = None;
+        let mut scratch = String::new();
+        for word in [
+            first,
+            first,
+            second,
+            second,
+            first,
+            0xd51b_4233, // MSR Rt differs in the fileset decoder
+            0xdac1_97fe, // SP or XZR
+            0x5520_11df, // corrected PAuth_LR offset in X1
+            0x9aca_612a, // X1-only SMAX
+            0x9400_0004,
+            0x17ff_ffff,
+            0x04bf_5020,
+            0,
+        ] {
+            let bytes = word.to_le_bytes();
+            for x1 in [
+                None,
+                Some(aarch64::X1Decoder::Original),
+                Some(aarch64::X1Decoder::Fileset),
+                None,
+            ] {
+                for pc in [0x1000, 0x5000, u64::MAX - 3] {
+                    let decoded = InstructionDecoder::new(InstructionSet::Aarch64, &bytes, pc)
+                        .with_x1_decoder(x1)
+                        .decode();
+                    let expected = decoded.text_with(&mut formatter, &mut scratch);
+                    let mut got = decoded.traversal_text(&bytes, x1, &mut formatter, &mut scratch);
+                    assert_eq!(got, expected, "word {word:#x} at {pc:#x}");
+                    got.clear();
+                    assert_eq!(
+                        decoded.traversal_text(&bytes, x1, &mut formatter, &mut scratch),
+                        expected
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn aarch64_repeated_calls_keep_address_specific_targets() {
+        let run = || analyze_aarch64(&[0x9400_0004, 0x9400_0004, 0xd65f_03c0]);
+        let graph = run();
+        assert_eq!(graph.call_targets, [0x1010, 0x1014]);
+        assert_eq!(graph.instruction_count, 3);
+        assert_eq!(
+            serde_json::to_value(graph).unwrap(),
+            serde_json::to_value(run()).unwrap()
+        );
+    }
+
+    #[test]
+    fn ordered_arena_drain_matches_reordered_and_pruned_blocks() {
+        let graph = analyze_aarch64(&[0xd503_201f, 0xd503_201f, 0xd503_201f, 0xd65f_03c0]);
+        let records = &graph.blocks[0].instructions;
+        let build = |order: &[usize], prune: bool| {
+            let mut rows = DecodedInstructions::default();
+            for &index in order {
+                rows.insert(records[index].clone());
+            }
+            // Replacing a row must not disturb the arena's order.
+            let mut replacement = records[2].clone();
+            replacement.text = "replacement".to_owned();
+            rows.insert(replacement);
+            if prune {
+                // Thumb repair can leave holes in an otherwise ordered arena.
+                let arena = &mut rows.records;
+                rows.slots.retain(|address, slot| {
+                    if *address == 0x1004 {
+                        arena[*slot] = None;
+                        false
+                    } else {
+                        true
+                    }
+                });
+            }
+            let blocks = rows.into_blocks(&BTreeSet::from([0x1000, 0x1008]));
+            assert_eq!(blocks[1].instructions[0].text, "replacement");
+            serde_json::to_value(blocks).unwrap()
+        };
+        assert_eq!(build(&[0, 1, 2, 3], false), build(&[2, 0, 3, 1], false));
+        assert_eq!(build(&[0, 1, 2, 3], true), build(&[0, 2, 3], false));
     }
 
     #[test]

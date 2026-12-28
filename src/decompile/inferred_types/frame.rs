@@ -24,6 +24,64 @@ fn frame_boundary(offsets: &[i64], target: i64, strict: bool) -> Option<i64> {
     }
 }
 
+// Keep accesses in arena order. Do not discard different-width stores or
+// loads here: a single mismatch must still reject the entire spill.
+fn spill_accesses<'a>(
+    inferred: &Inferred,
+    ops: impl Iterator<Item = &'a Op>,
+) -> Vec<smallvec::SmallVec<[ValueId; 2]>> {
+    let mut slots = vec![smallvec::SmallVec::<[ValueId; 2]>::new(); inferred.named.len()];
+    for (id, op) in ops.enumerate() {
+        if let Op::Load { addr, .. } | Op::Store { addr, .. } = op
+            && let Some(&slot) = inferred.named_at.get(addr)
+            && let Some(accesses) = slots.get_mut(slot)
+        {
+            accesses.push(id as ValueId);
+        }
+    }
+    slots
+}
+
+#[test]
+fn spill_accesses_preserve_order_across_address_aliases() {
+    let mut inferred = Inferred::default();
+    let named = Named {
+        place: Place::Frame(-8),
+        bits: 64,
+        taken: false,
+        split: false,
+        rbp_relative: false,
+        byte_cursor: false,
+    };
+    inferred.named = vec![
+        named,
+        Named {
+            place: Place::Frame(-24),
+            ..named
+        },
+    ];
+    inferred.named_at.extend([(4, 0), (7, 1), (8, 0)]);
+    let ops = [
+        Op::Store {
+            mem_in: 0,
+            addr: 4,
+            v: 1,
+        },
+        Op::Load { mem: 0, addr: 7 },
+        Op::Load { mem: 0, addr: 8 },
+        Op::Not(4),
+        Op::Load { mem: 0, addr: 9 },
+        Op::Store {
+            mem_in: 0,
+            addr: 8,
+            v: 2,
+        },
+    ];
+    let slots = spill_accesses(&inferred, ops.iter());
+    assert_eq!(slots[0].as_slice(), &[0, 2, 5]);
+    assert_eq!(slots[1].as_slice(), &[1]);
+}
+
 /// A frame slot or a fixed-address global the text names.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Named {
@@ -1529,7 +1587,13 @@ impl Pass<'_> {
     /// Only an entry value that prints as a plain integer of the slot's
     /// width is used, so the readers see the type they saw.
     fn forward_spills(&self, frame: &FrameInputs<'_>, narrowed: &[Place], inferred: &mut Inferred) {
+        if inferred.named_at.is_empty() {
+            return;
+        }
         let function = self.function;
+        // Only build this when at least one slot survives the filters.
+        // Forwarding changes declarations but never the address map.
+        let mut accesses = None;
         for index in 0..inferred.named.len() {
             let named = inferred.named[index];
             if !matches!(named.place, Place::Frame(_))
@@ -1544,19 +1608,19 @@ impl Pass<'_> {
                 continue;
             }
             let mut store: Option<(ValueId, ValueId)> = None;
-            let mut loads: Vec<ValueId> = Vec::new();
+            let mut loads = smallvec::SmallVec::<[ValueId; 2]>::new();
             let mut refused = false;
             let mut advancing = false;
-            for (id, value) in function.values.iter().enumerate() {
-                let id = id as ValueId;
-                let (address, bits) = match value.op {
-                    Op::Load { addr, .. } => (addr, value.bits),
-                    Op::Store { addr, v, .. } => (addr, function.value(v).bits),
-                    _ => continue,
+            let slots = accesses.get_or_insert_with(|| {
+                spill_accesses(inferred, function.values.iter().map(|value| &value.op))
+            });
+            for &id in &slots[index] {
+                let value = function.value(id);
+                let bits = match value.op {
+                    Op::Load { .. } => value.bits,
+                    Op::Store { v, .. } => function.value(v).bits,
+                    _ => unreachable!("indexed frame access"),
                 };
-                if inferred.named_at.get(&address) != Some(&index) {
-                    continue;
-                }
                 if bits != named.bits {
                     refused = true;
                     break;

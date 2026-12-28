@@ -338,6 +338,7 @@ pub(crate) fn leave_at(ir: &mut Cow<'_, FunctionIr>, exits: impl Fn(u64) -> bool
 /// What the lifted body `ir` leaves in the integer result register of
 /// `convention`. `whole` says that its graph is complete, and the functions
 /// `kept` names leave in the register what was there.
+#[cfg(test)]
 pub(crate) fn own_left(
     ir: &FunctionIr,
     whole: bool,
@@ -347,7 +348,17 @@ pub(crate) fn own_left(
     let Some(register) = super::ssa_build::integer_return_register(convention) else {
         return OwnLeft::Unknown;
     };
-    let body = Body::new(ir);
+    own_left_from(&Body::new(ir), whole, convention, register, kept)
+}
+
+fn own_left_from(
+    body: &Body<'_>,
+    whole: bool,
+    convention: CallConvention,
+    register: &'static str,
+    kept: &BTreeSet<Place>,
+) -> OwnLeft {
+    let ir = body.ir;
     if body.open || !whole && body.unclear {
         return OwnLeft::Unknown;
     }
@@ -407,6 +418,7 @@ pub(crate) fn own_left(
 
 /// Whether the body `ir` writes the integer result register of `convention`
 /// and reads it nowhere before a return: a compiler does that for a result.
+#[cfg(test)]
 pub(crate) fn makes_result(ir: &FunctionIr, convention: CallConvention) -> bool {
     super::ssa_build::integer_return_register(convention)
         .is_none_or(|register| Body::new(ir).makes(register))
@@ -436,6 +448,31 @@ pub(crate) struct LeftBody {
     pub makes: bool,
     /// [`makes_second`], asked where the body does not write the first register.
     pub makes_second: bool,
+}
+
+impl LeftBody {
+    /// Both walks use the same predecessor lists and terminal blocks.
+    pub(super) fn analyze(
+        ir: &FunctionIr,
+        whole: bool,
+        convention: CallConvention,
+        kept: &BTreeSet<Place>,
+    ) -> Self {
+        let Some(register) = super::ssa_build::integer_return_register(convention) else {
+            return Self {
+                left: OwnLeft::Unknown,
+                makes: true,
+                makes_second: false,
+            };
+        };
+        let body = Body::new(ir);
+        let left = own_left_from(&body, whole, convention, register, kept);
+        Self {
+            makes: body.makes(register),
+            makes_second: matches!(left, OwnLeft::Unwritten { .. }) && makes_second(ir, convention),
+            left,
+        }
+    }
 }
 
 /// The blocks of a lifted body, to be walked from its returns backwards.
@@ -1785,6 +1822,32 @@ mod tests {
             }
         }
         found
+    }
+
+    #[test]
+    fn shared_result_walk_matches_separate_queries() {
+        let convention = CallConvention::Aapcs64;
+        let ret = "c0035fd6";
+        let set = "200080d2";
+        for ir in [
+            lifted(&[(&[CALL, ret], &[])]),
+            lifted(&[(&[set, ret], &[])]),
+            lifted(&[(&[CALL], &[1, 2]), (&[ret], &[]), (&[set, ret], &[])]),
+            lifted(&[(&[CALL], &[OUTSIDE])]),
+        ] {
+            for whole in [false, true] {
+                for kept in [BTreeSet::new(), BTreeSet::from([Place::Address(start(0))])] {
+                    let answer = LeftBody::analyze(&ir, whole, convention, &kept);
+                    let left = own_left(&ir, whole, convention, &kept);
+                    assert_eq!(answer.left, left);
+                    assert_eq!(answer.makes, makes_result(&ir, convention));
+                    assert_eq!(
+                        answer.makes_second,
+                        matches!(left, OwnLeft::Unwritten { .. }) && makes_second(&ir, convention)
+                    );
+                }
+            }
+        }
     }
 
     /// What an instruction does that is not modeled is not known: it may be a

@@ -339,6 +339,13 @@ impl ShortText {
         }
     }
 
+    fn fixed(spelling: &str) -> Self {
+        let mut text = Self::new();
+        text.bytes[..spelling.len()].copy_from_slice(spelling.as_bytes());
+        text.len = spelling.len() as u8;
+        text
+    }
+
     /// Local names are the most frequent generated spelling. Write the
     /// digits directly, with no temporary allocation or format machinery.
     fn local(mut number: u32) -> Self {
@@ -407,7 +414,12 @@ impl PartialEq<&str> for ShortText {
 
 fn type_name(bits: u16) -> ShortText {
     match bits {
-        1 => ShortText::formatted(format_args!("bool")),
+        1 => ShortText::fixed("bool"),
+        8 => ShortText::fixed("uint8_t"),
+        16 => ShortText::fixed("uint16_t"),
+        32 => ShortText::fixed("uint32_t"),
+        64 => ShortText::fixed("uint64_t"),
+        128 => ShortText::fixed("uint128_t"),
         bits => ShortText::formatted(format_args!("uint{bits}_t")),
     }
 }
@@ -431,15 +443,55 @@ fn mask(bits: u16) -> u128 {
 
 fn literal(constant: u128) -> ShortText {
     if constant < 10 {
-        ShortText::formatted(format_args!("{constant}"))
+        let mut text = ShortText::new();
+        text.bytes[0] = b'0' + constant as u8;
+        text.len = 1;
+        text
     } else if constant <= u128::from(u64::MAX) {
-        ShortText::formatted(format_args!("0x{constant:x}"))
+        // Use the exact digit count, including half-byte boundaries.
+        let mut value = constant as u64;
+        let end = 2 + (64 - value.leading_zeros()).div_ceil(4) as usize;
+        let mut text = ShortText::fixed("0x");
+        for digit in text.bytes[2..end].iter_mut().rev() {
+            *digit = b"0123456789abcdef"[(value & 15) as usize];
+            value >>= 4;
+        }
+        text.len = end as u8;
+        text
     } else {
         ShortText::formatted(format_args!(
             "__u128(0x{:x}, 0x{:x})",
             (constant >> 64) as u64,
             constant as u64
         ))
+    }
+}
+
+#[test]
+fn scalar_names_and_literals_preserve_width_and_radix_boundaries() {
+    for bits in [0, 1, 2, 8, 16, 24, 32, 64, 80, 128, u16::MAX] {
+        let expected = if bits == 1 {
+            "bool".to_owned()
+        } else {
+            format!("uint{bits}_t")
+        };
+        assert_eq!(type_name(bits).as_str(), expected);
+    }
+    for value in (0..=16u128)
+        .chain((1..=64).flat_map(|shift| {
+            let power = 1u128 << shift;
+            [power - 1, power, power + 1]
+        }))
+        .chain([u128::MAX])
+    {
+        let expected = if value < 10 {
+            value.to_string()
+        } else if value <= u128::from(u64::MAX) {
+            format!("0x{value:x}")
+        } else {
+            format!("__u128(0x{:x}, 0x{:x})", value >> 64, value as u64)
+        };
+        assert_eq!(literal(value).as_str(), expected);
     }
 }
 
@@ -1235,12 +1287,16 @@ impl Printer<'_> {
             self.runs.push(pieces);
         }
         let source = lowest.and_then(|(_, instruction)| self.span(instruction));
+        // Move tokens and their provenance to the output in one copy.
+        // Keep the scratch allocation available for the next line.
+        let mut tokens = Vec::with_capacity(line.tokens.len());
+        tokens.append(&mut line.tokens);
         self.lines.push(SourceLine {
             text: line.text.as_str().to_owned(),
             source,
             call_sites: std::mem::take(&mut line.call_sites),
             stack_accesses: Vec::new(),
-            tokens: line.tokens.as_slice().to_vec(),
+            tokens,
         });
         self.recycle(line);
     }
@@ -1488,14 +1544,18 @@ impl Printer<'_> {
                 .and_then(|plan| plan.local(var))
                 .or_else(|| self.types.and_then(|types| types.var_type(var)))
                 .or_else(|| narrow_result_type(self.types, self.decls, var));
+            let inferred;
+            let derived;
             let (name, basis) = if let Some(name) = typed {
-                (name.to_owned(), Basis::Assumed)
+                (name, Basis::Assumed)
             } else if let Some(decl) = self.decls.var(var) {
-                (self.decls.spelling(decl), Basis::Assumed)
+                inferred = self.decls.spelling(decl);
+                (inferred.as_str(), Basis::Assumed)
             } else {
-                (self.type_of(info.bits, info.class), Basis::Derived)
+                derived = self.type_of(info.bits, info.class);
+                (derived.as_str(), Basis::Derived)
             };
-            self.token(line, &name, TokenKind::Type, origin, basis);
+            self.token(line, name, TokenKind::Type, origin, basis);
             if !name.ends_with('*') {
                 line.text.push(' ');
             }
@@ -1513,10 +1573,10 @@ impl Printer<'_> {
         );
     }
 
-    fn type_of(&self, bits: u16, class: Class) -> String {
+    fn type_of(&self, bits: u16, class: Class) -> ShortText {
         match class {
-            Class::Flags => "flags_t".to_owned(),
-            _ => type_name(bits).as_str().to_owned(),
+            Class::Flags => ShortText::fixed("flags_t"),
+            _ => type_name(bits),
         }
     }
 
@@ -8683,6 +8743,11 @@ impl Printer<'_> {
     /// orders the others (`memory_order`): it stands alone. Returns the end
     /// of the run.
     fn store_chain(&self, nodes: &[Node], start: usize) -> Option<usize> {
+        // A chain needs two consecutive stores. Reject isolated effects
+        // before inspecting pointer types, memory order or the base address.
+        if !matches!(nodes.get(start + 1), Some(Node::Stmt(Stmt::Effect { .. }))) {
+            return None;
+        }
         let store = |node: &Node| match node {
             Node::Stmt(Stmt::Effect { value, .. })
                 if !self.condensed.is_quiet(*value)
@@ -8749,7 +8814,7 @@ impl Printer<'_> {
         if !fixed {
             return None;
         }
-        let mut taken = vec![offset];
+        let mut taken: smallvec::SmallVec<[i128; MAX_CHAINED_STORES]> = smallvec::smallvec![offset];
         let mut end = start + 1;
         while taken.len() < MAX_CHAINED_STORES
             && let Some((next, v, width)) = nodes.get(end).and_then(store)

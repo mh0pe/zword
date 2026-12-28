@@ -5436,11 +5436,16 @@ fn arguments(
     let pairs = stack.read_since.is_some() && passes_pairs(convention);
     let closed = stack.closed;
     let seen = Seen::new(site, convention, callees, closed);
+    let cached =
+        closed.and_then(|reads| reads.argument_ids(convention, |root| register(function, root)));
     let state: Vec<Option<(&Arg, Held)>> = registers
         .iter()
         .enumerate()
         .map(|(index, root)| {
-            let var = register(function, root)?;
+            let var = match cached {
+                Some(ids) => ids[index]?,
+                None => register(function, root)?,
+            };
             let arg = site
                 .args
                 .iter()
@@ -6082,6 +6087,9 @@ fn push_stack_arguments(
 /// answer follows the code of the callee again.
 #[derive(Default)]
 struct ClosedReads {
+    /// Immutable throughout one recovery. Retain misses too. Calls with
+    /// another ABI keep the direct lookup, including Go runtime helpers.
+    argument_ids: std::cell::OnceCell<(CallConvention, smallvec::SmallVec<[Option<VarId>; 16]>)>,
     known: std::cell::RefCell<super::id_hash::InputMap<u64, (CallConvention, Option<u32>)>>,
     /// What `CalleeSource::used_reads` says of them.
     used: std::cell::RefCell<super::id_hash::InputMap<u64, (CallConvention, UsedReads)>>,
@@ -6089,6 +6097,21 @@ struct ClosedReads {
 }
 
 impl ClosedReads {
+    fn argument_ids(
+        &self,
+        convention: CallConvention,
+        mut lookup: impl FnMut(&'static str) -> Option<VarId>,
+    ) -> Option<&[Option<VarId>]> {
+        let (first, ids) = self.argument_ids.get_or_init(|| {
+            let ids = argument_registers(convention)
+                .iter()
+                .map(|&root| lookup(root))
+                .collect();
+            (convention, ids)
+        });
+        (*first == convention).then_some(ids.as_slice())
+    }
+
     /// Whether the function calls one of the two run-time helpers of 32-bit ARM
     /// code that leave a result of 8 bytes in R2 and R3, the remainder.
     fn divides(&self, function: &Function, callees: &dyn CalleeSource) -> bool {
@@ -8626,16 +8649,19 @@ pub(super) fn recover_with_objc_arc(
         counts_each_argument: riscv_slots,
         ..CallTable::default()
     };
-    let mut frames: Vec<(VarId, Frame)> = Vec::new();
+    let mut frames = smallvec::SmallVec::<[(&'static str, Frame); 1]>::new();
     let mut frame_for = |convention: Option<CallConvention>| -> Option<usize> {
-        let sp = register(function, stack_pointer(convention?)?)?;
-        if let Some(position) = frames.iter().position(|(known, _)| *known == sp) {
+        let root = stack_pointer(convention?)?;
+        if let Some(position) = frames.iter().position(|(known, _)| *known == root) {
             return Some(position);
         }
-        frames.push((sp, Frame::new(function, sp)));
+        let sp = register(function, root)?;
+        frames.push((root, Frame::new(function, sp)));
         Some(frames.len() - 1)
     };
-    let mut sites: Vec<(Option<ValueId>, BlockId, InsnIx, &CallSite, Option<usize>)> = Vec::new();
+    let mut sites = smallvec::SmallVec::<
+        [(Option<ValueId>, BlockId, InsnIx, &CallSite, Option<usize>); 4],
+    >::new();
     for (index, block) in function.blocks.iter().enumerate() {
         for &id in &block.body {
             let value = function.value(id);
@@ -8661,7 +8687,15 @@ pub(super) fn recover_with_objc_arc(
             ));
         }
     }
-    let further = further_positions(function);
+    table.calls.reserve(sites.len());
+    // Further positions can only be consumed by a returning Go call.
+    let further = if sites.iter().any(|(value, _, _, site, _)| {
+        value.is_some() && site.convention.is_some_and(is_go_register_convention)
+    }) {
+        further_positions(function)
+    } else {
+        IdMap::default()
+    };
     // The instructions of the calls that return (not tail calls): what an
     // unknown caused there is a register the call clobbered.
     let calls_at: BTreeSet<InsnIx> = sites
@@ -8727,17 +8761,19 @@ pub(super) fn recover_with_objc_arc(
         };
         table.calls.push(call);
     }
-    for (index, value) in function.values.iter().enumerate() {
-        if let Op::CallResult {
-            call,
-            loc: RetLoc::Integer(_),
-        } = value.op
-            && let Some(&position) = table.by_value.get(&call)
-        {
-            table.calls[position as usize].result = Some(index as ValueId);
+    if !table.by_value.is_empty() {
+        for (index, value) in function.values.iter().enumerate() {
+            if let Op::CallResult {
+                call,
+                loc: RetLoc::Integer(_),
+            } = value.op
+                && let Some(&position) = table.by_value.get(&call)
+            {
+                table.calls[position as usize].result = Some(index as ValueId);
+            }
         }
+        carry_return_registers(function, &mut table, carry_through_loads);
     }
-    carry_return_registers(function, &mut table, carry_through_loads);
     table.own_name = callees
         .name(function.entry)
         .map(|name| (super::callees::c_identifier(&name), false))
@@ -9399,3 +9435,21 @@ pub(crate) fn resolve_slot_calls(ir: &mut FunctionIr, calls: &[(u64, u64)]) -> u
 #[cfg(test)]
 #[path = "calls_tests.rs"]
 mod tests;
+
+#[test]
+fn argument_register_ids_remember_absences_and_respect_abi() {
+    let reads = ClosedReads::default();
+    let first = reads
+        .argument_ids(CallConvention::Aapcs64, |name| (name == "x1").then_some(9))
+        .unwrap();
+    assert_eq!(first.len(), 8);
+    assert_eq!(first[0], None);
+    assert_eq!(first[1], Some(9));
+    let again = reads.argument_ids(CallConvention::Aapcs64, |_| panic!("repeated lookup"));
+    assert_eq!(again, Some(first));
+    assert!(
+        reads
+            .argument_ids(CallConvention::Aapcs32, |_| unreachable!())
+            .is_none()
+    );
+}

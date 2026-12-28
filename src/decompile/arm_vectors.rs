@@ -2073,21 +2073,23 @@ fn follow(
         valued: 0,
         left: None,
     }));
-    // Asked once: the blocks are gone through more than once.
-    let core: Vec<Vec<bool>> = ir
-        .blocks
-        .iter()
-        .map(|block| {
-            let instructions = block.instructions.iter();
-            instructions.map(|one| a64 && is_core(one)).collect()
-        })
-        .collect();
-    // Only the sites tell what `live` is for: `valued`, and SOLE, which every
-    // reader of `returned`, `others` and `integer` leaves out.
-    let live: Vec<Vec<u32>> = match asked {
-        Asked::Callee => core.iter().map(|core| vec![0; core.len()]).collect(),
-        _ => live_after(ir, &index, names, vfp, &core),
-    };
+    // The callee walk never skips a core instruction. Its liveness
+    // masks are all zero, so neither per-block table is needed there.
+    let around = (asked != Asked::Callee).then(|| {
+        let core: Vec<Vec<bool>> = ir
+            .blocks
+            .iter()
+            .map(|block| {
+                block
+                    .instructions
+                    .iter()
+                    .map(|one| a64 && is_core(one))
+                    .collect()
+            })
+            .collect();
+        let live = live_after(ir, &index, names, vfp, &core);
+        (live, core)
+    });
     let pictured = pictured(ir, convention);
     // Slots open for another reason than a call through a pointer.
     let mut unknown = 0u16;
@@ -2115,8 +2117,11 @@ fn follow(
             let Some(mut flowing) = states[position] else {
                 continue;
             };
-            let around = live[position].iter().zip(&core[position]);
-            for (instruction, (live, &core)) in block.instructions.iter().zip(around) {
+            let row = around
+                .as_ref()
+                .map(|(live, core)| (&live[position], &core[position]));
+            for (at, instruction) in block.instructions.iter().enumerate() {
+                let (live, core) = row.map_or((0, false), |(live, core)| (live[at], core[at]));
                 // The integer result register says nothing at a call.
                 if asked == Asked::Sites && core {
                     continue;

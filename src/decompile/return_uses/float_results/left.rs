@@ -299,20 +299,31 @@ pub(super) fn walk<P: Copy + Eq + Hash, I, S: Copy + Default + Eq + Hash>(
     mut visit: impl FnMut(P, &I, S) -> Option<S>,
 ) -> Result<(), Stop> {
     // Most walks end after a few steps, which a list finds as fast as a set.
-    const FEW: usize = 24;
-    let mut first: Vec<(P, S)> = Vec::with_capacity(FEW);
+    const FEW: usize = 16;
+    let mut first = smallvec::SmallVec::<[(P, S); FEW]>::new();
     let mut seen: InputSet<(P, S)> = InputSet::default();
-    let mut work = vec![(start, state)];
+    let mut work = smallvec::SmallVec::<[(P, S); 4]>::new();
+    work.push((start, state));
     while let Some((place, state)) = work.pop() {
-        if first.contains(&(place, state)) {
-            continue;
-        }
-        if first.len() < FEW {
-            first.push((place, state));
-        } else if !seen.insert((place, state)) {
-            continue;
-        }
-        if first.len() + seen.len() > most {
+        let key = (place, state);
+        let visited = if first.len() < FEW {
+            if first.contains(&key) {
+                continue;
+            }
+            first.push(key);
+            first.len()
+        } else {
+            // Promote once. No prefix scan on every step of a long walk.
+            if seen.is_empty() {
+                seen.reserve(2 * FEW);
+                seen.extend(first.iter().copied());
+            }
+            if !seen.insert(key) {
+                continue;
+            }
+            seen.len()
+        };
+        if visited > most {
             return Err(Stop::Bound);
         }
         let instruction = decode(place).ok_or(Stop::Path)?;
@@ -762,4 +773,33 @@ fn body_leaves(
     down.entries.pop();
     beside.returns |= beside.other;
     Ok(beside)
+}
+
+#[test]
+fn walk_counts_unique_states_across_the_inline_boundary() {
+    for end in [1u64, 15, 16, 17, 64] {
+        for most in [end as usize - 1, end as usize] {
+            let mut order = Vec::new();
+            let result = walk(
+                (0u64, 1u8),
+                most,
+                Some,
+                |&at| Ways::One((at + 1) % end),
+                |_, next| next,
+                |at, _, state| {
+                    order.push(at);
+                    Some(state)
+                },
+            );
+            assert_eq!(order, (0..most as u64).collect::<Vec<_>>());
+            assert_eq!(
+                result,
+                if most < end as usize {
+                    Err(Stop::Bound)
+                } else {
+                    Ok(())
+                }
+            );
+        }
+    }
 }

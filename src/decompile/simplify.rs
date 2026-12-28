@@ -227,6 +227,7 @@ pub struct Cx<'a> {
     limit: Option<Stage>,
     /// The value each value was replaced by; itself while it stands.
     forward: Vec<ValueId>,
+    has_forward: bool,
     /// Circular lists of the values replaced by one value.
     ring: Vec<ValueId>,
     block_of: Vec<u32>,
@@ -407,54 +408,61 @@ impl<'a> Cx<'a> {
                 last = id;
             }
         }
-        // Dominator-tree intervals, by an explicit-stack walk.
-        // Each block's children, in block order, in one list: `child_start`
-        // has one more entry than blocks.
-        let parent = |index: usize, block: &super::hir::Block| {
-            (index > 0 && (block.idom as usize) < blocks && block.idom as usize != index)
-                .then_some(block.idom as usize)
+        // Same-block availability uses labels. Only build intervals
+        // when two values can be in distinct blocks.
+        let (dom_enter, dom_leave) = if blocks < 2 {
+            (Vec::new(), Vec::new())
+        } else {
+            // Dominator-tree intervals, by an explicit-stack walk.
+            // Each block's children, in block order, in one list: `child_start`
+            // has one more entry than blocks.
+            let parent = |index: usize, block: &super::hir::Block| {
+                (index > 0 && (block.idom as usize) < blocks && block.idom as usize != index)
+                    .then_some(block.idom as usize)
+            };
+            // Count at the row itself. Inclusive prefix sums are end offsets.
+            // Fill from the back in reverse block order to get stable child
+            // order and the start offsets, without a second cursor array.
+            let mut child_start = vec![0u32; blocks + 1];
+            for (index, block) in function.blocks.iter().enumerate() {
+                if let Some(parent) = parent(index, block) {
+                    child_start[parent] += 1;
+                }
+            }
+            for index in 0..blocks {
+                child_start[index + 1] += child_start[index];
+            }
+            let mut child_list = vec![0u32; child_start[blocks] as usize];
+            for (index, block) in function.blocks.iter().enumerate().rev() {
+                if let Some(parent) = parent(index, block) {
+                    child_start[parent] -= 1;
+                    child_list[child_start[parent] as usize] = index as u32;
+                }
+            }
+            let children = |block: usize| {
+                &child_list[child_start[block] as usize..child_start[block + 1] as usize]
+            };
+            let mut dom_enter = vec![NONE; blocks];
+            let mut dom_leave = vec![0u32; blocks];
+            let mut clock = 0u32;
+            let mut stack = smallvec::SmallVec::<[(u32, usize); 8]>::new();
+            if blocks > 0 {
+                dom_enter[0] = 0;
+                stack.push((0, 0));
+            }
+            while let Some((block, child)) = stack.last_mut() {
+                if let Some(&next) = children(*block as usize).get(*child) {
+                    *child += 1;
+                    clock += 1;
+                    dom_enter[next as usize] = clock;
+                    stack.push((next, 0));
+                } else {
+                    dom_leave[*block as usize] = clock;
+                    stack.pop();
+                }
+            }
+            (dom_enter, dom_leave)
         };
-        // Count at the row itself. Inclusive prefix sums are end offsets.
-        // Fill from the back in reverse block order to get stable child
-        // order and the start offsets, without a second cursor array.
-        let mut child_start = vec![0u32; blocks + 1];
-        for (index, block) in function.blocks.iter().enumerate() {
-            if let Some(parent) = parent(index, block) {
-                child_start[parent] += 1;
-            }
-        }
-        for index in 0..blocks {
-            child_start[index + 1] += child_start[index];
-        }
-        let mut child_list = vec![0u32; child_start[blocks] as usize];
-        for (index, block) in function.blocks.iter().enumerate().rev() {
-            if let Some(parent) = parent(index, block) {
-                child_start[parent] -= 1;
-                child_list[child_start[parent] as usize] = index as u32;
-            }
-        }
-        let children = |block: usize| {
-            &child_list[child_start[block] as usize..child_start[block + 1] as usize]
-        };
-        let mut dom_enter = vec![NONE; blocks];
-        let mut dom_leave = vec![0u32; blocks];
-        let mut clock = 0u32;
-        let mut stack = smallvec::SmallVec::<[(u32, usize); 8]>::new();
-        if blocks > 0 {
-            dom_enter[0] = 0;
-            stack.push((0, 0));
-        }
-        while let Some((block, child)) = stack.last_mut() {
-            if let Some(&next) = children(*block as usize).get(*child) {
-                *child += 1;
-                clock += 1;
-                dom_enter[next as usize] = clock;
-                stack.push((next, 0));
-            } else {
-                dom_leave[*block as usize] = clock;
-                stack.pop();
-            }
-        }
         let mut user_offsets = vec![0u32; count + 1];
         for value in &function.values {
             value
@@ -482,6 +490,7 @@ impl<'a> Cx<'a> {
             budget,
             limit: None,
             forward: (0..count as ValueId).collect(),
+            has_forward: false,
             ring: (0..count as ValueId).collect(),
             block_of,
             label,
@@ -1014,6 +1023,27 @@ impl<'a> Cx<'a> {
 
     /// Queue everything that reads `v` or a value `v` stands for.
     fn requeue_users(&mut self, v: ValueId) {
+        // The common case has only the original row. Charge every
+        // operand, even duplicates, before changing the queue.
+        let index = v as usize;
+        if self.ring[index] == v
+            && (self.extra_users.is_empty() || !self.extra_users.contains_key(&v))
+        {
+            let range = if index + 1 < self.user_offsets.len() {
+                self.user_offsets[index] as usize..self.user_offsets[index + 1] as usize
+            } else {
+                0..0
+            };
+            if self.spend(1 + range.len() as u64) {
+                for offset in range {
+                    let user = self.users[offset];
+                    if self.forward[user as usize] == user && self.block_of[user as usize] != NONE {
+                        self.enqueue(user);
+                    }
+                }
+            }
+            return;
+        }
         let mut found = std::mem::take(&mut self.found_users);
         found.clear();
         let mut member = v;
@@ -1058,6 +1088,7 @@ impl<'a> Cx<'a> {
         }
         self.requeue_users(v);
         self.forward[v as usize] = target;
+        self.has_forward = true;
         self.ring.swap(v as usize, target as usize);
         let origin = self.function.values[v as usize].origin;
         if merge {
@@ -1136,11 +1167,18 @@ impl<'a> Cx<'a> {
     }
 
     fn process(&mut self, v: ValueId) {
+        if self.forward[v as usize] != v || self.limit.is_some() {
+            return;
+        }
+        // rewrite() installs resolved operands. A successful forward
+        // exits this loop, so only a fresh pop needs resolution.
+        if self.has_forward {
+            self.resolve_operands(v);
+        }
         loop {
-            if self.forward[v as usize] != v || self.limit.is_some() {
+            if self.limit.is_some() {
                 return;
             }
-            self.resolve_operands(v);
             let op = &self.function.values[v as usize].op;
             if op.is_leaf() {
                 return;
@@ -1345,15 +1383,16 @@ impl<'a> Cx<'a> {
     /// lists from the order the pass maintained. This runs whether or not
     /// the worklist finished: every replacement made so far is an equality.
     fn finish(mut self) -> (Budget, Option<Stage>) {
-        let count = self.function.values.len();
-        for id in 0..count {
-            self.resolve_operands(id as ValueId);
+        if self.has_forward {
+            for id in 0..self.function.values.len() {
+                self.resolve_operands(id as ValueId);
+            }
+            let forward = &mut self.forward;
+            for block in &mut self.function.blocks {
+                block.term.map_operands(|operand| find_in(forward, operand));
+            }
         }
         for block in 0..self.function.blocks.len() {
-            let forward = &mut self.forward;
-            self.function.blocks[block]
-                .term
-                .map_operands(|operand| find_in(forward, operand));
             // Rebuild in the original allocation. The linked order and
             // value arena own everything needed to reconstruct both lists.
             let row = &mut self.function.blocks[block];
@@ -1549,7 +1588,7 @@ fn operand_users_preserve_duplicates_and_empty_rows() {
     let mut stats = Stats::default();
     let mut records = Records::default();
     let options = Options::default();
-    let cx = Cx::new(
+    let mut cx = Cx::new(
         &mut function,
         &options,
         Budget::new(WORK_BUDGET),
@@ -1565,6 +1604,21 @@ fn operand_users_preserve_duplicates_and_empty_rows() {
     assert_eq!(readers(b), &[next]);
     assert!(readers(sum).is_empty());
     assert!(readers(next).is_empty());
+
+    // The short budget must leave the queue completely untouched.
+    // Three reads plus the ring member take exactly four steps.
+    cx.budget = Budget::new(3);
+    cx.budget.enter(Stage::Simplify);
+    cx.requeue_users(a);
+    assert!(cx.queue.is_empty());
+    assert!(cx.limit.is_some());
+    cx.limit = None;
+    cx.budget = Budget::new(4);
+    cx.budget.enter(Stage::Simplify);
+    cx.requeue_users(a);
+    assert!(cx.limit.is_none());
+    assert_eq!(cx.queue.iter().copied().collect::<Vec<_>>(), [sum, next]);
+    assert!(!cx.spend(1));
 }
 
 #[cfg(test)]
