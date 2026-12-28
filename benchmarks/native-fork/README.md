@@ -142,3 +142,37 @@ counters from builds that provide them. The OS cache stays warm. The
 paired comparison shares a host and storage, so compare per-round values
 and medians, including CPU and peak RSS. Suite times sum only the export
 commands. Setup is recorded separately.
+
+## Throughput build
+
+Use Linux x86-64 with glibc, Python 3.11 or later, the checkout's Rust
+toolchain and the native build prerequisites. Run from the repository root.
+Pick a new directory outside the checkout, with no whitespace or percent
+sign in its path. Allow space for two complete builds.
+
+```sh
+rustup component add llvm-tools-preview
+cargo fetch --locked
+python3 -B benchmarks/native-fork/build_throughput.py ../zword-pgo -j 4
+export ZWORD="$PWD/../zword-pgo/optimized/x86_64-unknown-linux-gnu/release/zword"
+"$ZWORD" --version
+python3 -B -m unittest discover -s benchmarks/native-fork
+```
+
+This optional CLI uses the existing mimalloc feature and Rust
+profile-guided optimization. It trains a locked release build on first
+and repeat exports of the host's /usr/bin/{ls,sed,gzip,tar} and the
+repository's ARM64 and MIPS pads ELF fixtures. The default training run
+requests four workers. The inputs are read as data. The script checks
+that replay reuses completed work and returns identical bytes. It removes
+the temporary stores and writes training input, profile and binary digests
+to `receipt.json`. Different host programs can produce different profiles.
+Keep evaluation images separate.
+
+The ordinary release build still uses its default allocator. The
+distribution build and its release checks are independent. Compare
+matched ordinary releases to measure code changes and test this CLI
+separately to capture allocator and compiler effects. Run the pair
+harness with a new output directory and swap CPU lanes over an even
+number of rounds. Include peak RSS when choosing the build for a
+memory-constrained worker.

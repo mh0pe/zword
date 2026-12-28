@@ -1,0 +1,41 @@
+import os
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+
+import build_throughput as throughput
+
+
+class ThroughputTests(unittest.TestCase):
+    def test_both_passes_use_the_same_features_and_distinct_objects(self):
+        work = Path("/tmp/build")
+        with patch.object(throughput.subprocess, "run") as spawn:
+            for stage, option in [("instrumented", "generate=/tmp/build/raw"),
+                                  ("optimized", "use=/tmp/build/models/sweep.profdata")]:
+                throughput.build(work, 3, stage)
+                args = spawn.call_args.args[0]
+                self.assertEqual(args[args.index("--features") + 1], "mimalloc")
+                self.assertEqual(args[args.index("--target-dir") + 1], work / stage)
+                self.assertEqual(spawn.call_args.kwargs["env"]["RUSTFLAGS"], "-Cprofile-" + option)
+                self.assertTrue(spawn.call_args.kwargs["check"])
+
+    def test_reject_empty_training_and_restore_environment(self):
+        with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ, LLVM_PROFILE_FILE="caller"):
+            before = dict(os.environ)
+
+            def empty(cli, row, root, workers, control):
+                os.environ.update(ZWORD_STATE_DIR=str(root), ZWORD_IO_STATS="training")
+                self.assertFalse(control)
+                self.assertEqual(workers, 4)
+                return dict(output={"rows": 0})
+
+            with patch.object(throughput, "run", side_effect=empty):
+                with self.assertRaisesRegex(ValueError, "no training rows"):
+                    throughput.train(Path(temp), [Path(__file__)], 4)
+            self.assertEqual(dict(os.environ), before)
+            self.assertEqual(list(Path(temp).iterdir()), [])
+
+
+if __name__ == "__main__":
+    unittest.main()

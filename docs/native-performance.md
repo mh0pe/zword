@@ -88,3 +88,32 @@ report's worker count can both exceed the number of export readers. Set
 `ZWORD_IO_STATS` to a fresh private file to distinguish segment reads
 (`segment_load`), verified reuse (`segment_hit`), decoder attempts
 (`segment_inflate`) and raw copies on misses (`segment_raw`).
+
+## Sweep throughput
+
+The default CLI includes these changes for first export and replay.
+
+* The emitter uses one layout plan in the normal case. A retry discards
+  appended temporaries and pending folds before assigning the next layout.
+  Small register groups stay inline. Spelling and octal escapes avoid
+  temporary strings.
+* A join with d incoming edges sorts phi operands in O(d log d) worst-case
+  time. The predecessor lists already use increasing block IDs, so each
+  comparison uses the predecessor ID directly. The fixed-point pass
+  compacts its worklist in place.
+* The batch writer recognizes a key above the high-water mark without
+  searching old rows. Inserting 512 strictly increasing keys used to
+  inspect 130,816 earlier entries. Equal and out-of-order keys keep the
+  artifact identity check.
+* Empty diagnostics use the same serialized bytes and digest without
+  creating a new serializer buffer. Other diagnostics use the general
+  encoding path.
+* Compact text export validates the line and token streams before
+  visiting borrowed strings. It avoids allocating display annotations
+  and populating the interactive page cache for a text scan. Existing
+  pack integrity checks, full-line reads and older formats remain available.
+
+The [throughput build](../benchmarks/native-fork/README.md#throughput-build)
+adds two optional changes for Linux batch jobs. Compare peak resident memory
+as well as elapsed and CPU times before adopting it. Keep the default build
+for a comparison of source changes alone.
