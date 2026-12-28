@@ -15,7 +15,7 @@ use super::{
     pattern::BytePattern,
     stream_cache,
 };
-use crate::{nav_format::Source, onecall::Session, store, sweep};
+use crate::{batch_pack, nav_format::Source, onecall::Session, store, sweep};
 
 /// Bytes read from the file at a time.
 pub const CHUNK: usize = 1024 * 1024;
@@ -554,6 +554,9 @@ pub struct GraphStream<'a> {
     pages: Option<sweep::SweepPages>,
     cache: bool,
     cached: Option<stream_cache::Page>,
+    /// Keeps the containers of the graphs open: a search reads thousands of
+    /// graphs from a few of them.
+    _containers: Option<batch_pack::HeldContainers>,
     candidate: usize,
     page: Vec<sweep::SweepEntry>,
     page_offset: usize,
@@ -587,6 +590,8 @@ impl<'a> GraphStream<'a> {
             pages: None,
             cache: complete && index != super::index::IndexUse::Off,
             cached: None,
+            // Without it every graph opens its container again.
+            _containers: batch_pack::HeldContainers::new(session.root, session.binary_id).ok(),
             candidate: 0,
             page: Vec::new(),
             page_offset: usize::MAX,

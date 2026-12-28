@@ -949,8 +949,10 @@ impl SweepRunner {
         let workers = options.pool_workers();
         // Reserve the extra thread for fresh plans with at least two full
         // publication groups and another group to overlap their work.
-        let pipeline = export.is_some()
-            && self.batched
+        // A plain sweep also writes packs and durable result batches.
+        // The preparers serialize disjoint groups. The single publisher
+        // preserves claim ordering and the directory sync barrier.
+        let pipeline = self.batched
             && self.context.analysis_profile.groups_results()
             && options.max_candidates.is_none()
             && workers > 1
@@ -1679,7 +1681,7 @@ impl SweepRunner {
     ) -> Result<PublicationPipeline<'scope, 'run>> {
         // Each preparer can wait for its pack's durability while the other
         // assembles the next group. Limit this to larger worker pools.
-        let preparers = if workers >= 4 { 2 } else { 1 };
+        let preparers = if workers >= 3 { 2 } else { 1 };
         let mut submit = Vec::with_capacity(preparers);
         let mut staged = Vec::with_capacity(preparers);
         let (done, receipts) = mpsc::channel();

@@ -555,7 +555,7 @@ impl Cfg {
         }
         // Block addresses come from the input: a randomly seeded hasher.
         let mut starts = InputMap::with_capacity_and_hasher(ir.blocks.len(), Default::default());
-        let mut segments = Vec::new();
+        let mut segments = Vec::with_capacity(ir.blocks.len());
         let mut instructions = 0usize;
         let mut effects = 0usize;
         for (index, block) in ir.blocks.iter().enumerate() {
@@ -792,8 +792,16 @@ impl Cfg {
             .collect();
         let map = |node: u32| renumber[node as usize];
         let mut reachable = Vec::with_capacity(order.len());
+        let mut successors = Vec::with_capacity(order.len());
         for &old in &order {
-            let mut node = nodes[old as usize].clone();
+            let source = &mut nodes[old as usize];
+            let mut node = Node {
+                kind: source.kind,
+                segment: source.segment,
+                start: source.start,
+                exit: std::mem::replace(&mut source.exit, NodeExit::Trap),
+                successors: dom::Edges::new(),
+            };
             node.exit = match node.exit {
                 NodeExit::Jump { node, address } => NodeExit::Jump {
                     node: node.map(map),
@@ -811,13 +819,10 @@ impl Cfg {
                 },
                 other => other,
             };
-            node.successors = exit_edges(&node.exit);
+            successors.push(exit_edges(&node.exit));
             reachable.push(node);
         }
-        let successors: Vec<dom::Edges> = reachable
-            .iter()
-            .map(|node| node.successors.clone())
-            .collect();
+        drop(nodes);
         let mut predecessors = vec![dom::Edges::new(); reachable.len()];
         for (node, edges) in successors.iter().enumerate() {
             for &target in edges {
@@ -4242,6 +4247,49 @@ impl Sink for Recorder<'_> {
     fn issue(&mut self, _kind: IssueKind) {}
 }
 
+/// Phis are placed once, in ascending (block, variable) order. A contiguous
+/// arena with end offsets avoids a Vec header per block and one allocation
+/// per nonempty join. The SSA value budget bounds every offset.
+#[derive(Default)]
+struct PhiArena {
+    items: Vec<(VarId, ValueId)>,
+    ends: Vec<u32>,
+}
+
+impl PhiArena {
+    fn push(&mut self, block: usize, item: (VarId, ValueId)) {
+        debug_assert!(block >= self.ends.len().saturating_sub(1));
+        self.ends.resize(block + 1, self.items.len() as u32);
+        self.items.push(item);
+        self.ends[block] = self.items.len() as u32;
+    }
+}
+
+impl std::ops::Index<usize> for PhiArena {
+    type Output = [(VarId, ValueId)];
+    fn index(&self, block: usize) -> &Self::Output {
+        let Some(&end) = self.ends.get(block) else { return &[] };
+        let begin = if block == 0 { 0 } else { self.ends[block - 1] };
+        &self.items[begin as usize..end as usize]
+    }
+}
+
+#[test]
+fn phi_arena_keeps_gaps_and_stable_order() {
+    let mut arena = PhiArena::default();
+    assert!(arena[0].is_empty());
+    arena.push(0, (3, 1));
+    arena.push(2, (2, 3));
+    arena.push(2, (4, 6));
+    arena.push(4, (1, 9));
+    assert_eq!(&arena[0], &[(3, 1)]);
+    assert!(arena[1].is_empty());
+    assert_eq!(&arena[2], &[(2, 3), (4, 6)]);
+    assert!(arena[3].is_empty());
+    assert_eq!(&arena[4], &[(1, 9)]);
+    assert!(arena[5].is_empty());
+}
+
 struct Builder<'a> {
     ir: &'a FunctionIr,
     options: &'a BuildOptions,
@@ -4268,7 +4316,7 @@ struct Builder<'a> {
     call_masks: Vec<((CallConvention, bool), Vec<u64>)>,
     // Renaming state.
     function: Function,
-    block_phis: Vec<Vec<(VarId, ValueId)>>,
+    block_phis: PhiArena,
     /// A phi's inputs, one per predecessor: most phis join two paths.
     phi_inputs: IdMap<ValueId, smallvec::SmallVec<[(BlockId, Reach); 2]>>,
     /// The definitions in scope per variable, innermost last. Most
@@ -4355,7 +4403,7 @@ impl<'a> Builder<'a> {
                 void_leftovers: Vec::new(),
                 padding_pushes: Vec::new(),
             },
-            block_phis: vec![Vec::new(); blocks],
+            block_phis: PhiArena::default(),
             phi_inputs: Default::default(),
             stacks: Vec::new(),
             live_in_values: Vec::new(),
@@ -5034,6 +5082,7 @@ impl<'a> Builder<'a> {
         }
         // Phis of a block are ordered by variable.
         phis.sort_unstable();
+        self.block_phis.items.reserve_exact(phis.len().min(MAX_VALUES));
         for (block, var) in phis {
             let info = &self.var_list()[usize::from(var)];
             let (bits, class) = (info.bits, info.class);
@@ -5052,7 +5101,7 @@ impl<'a> Builder<'a> {
                     Stop::Limit(limit) => limit,
                     _ => self.budget.limit(),
                 })?;
-            self.block_phis[block].push((var, id));
+            self.block_phis.push(block, (var, id));
         }
         Ok(())
     }

@@ -3436,6 +3436,54 @@ mod tests {
         Ok(())
     }
 
+    /// So does a search over the graphs of a sweep.
+    #[test]
+    fn a_graph_search_opens_each_container_once() -> Result<()> {
+        use crate::io_stats::{Event, Op, counted};
+        use crate::{
+            onecall::{Budget, Session},
+            search::{CodeSource, InsnSearch, Paging, index::IndexUse, search_instructions},
+        };
+        const FUNCTIONS: usize = 48;
+        let (root, binary, _) = call_chain(FUNCTIONS, "search-opens")?;
+        crate::store::trust::adopt_store(&root)?;
+        let containers = fs::read_dir(crate::batch_pack::directory(&root, &binary)?)?
+            .flatten()
+            .filter(|entry| entry.path().extension().is_some_and(|end| end == "zwb"))
+            .count() as u64;
+        assert!(containers < FUNCTIONS as u64 / 4, "{containers}");
+        let counts = || {
+            [
+                counted::event(Event::ContainerOpen),
+                counted::op(Op::TrustCheck),
+            ]
+        };
+        let open = || anyhow::bail!("a graph search opens no image");
+        for index in [IndexUse::Off, IndexUse::Auto] {
+            let mut session = Session::new(&root, &binary, &open);
+            session.budget = Budget::unbounded();
+            let search = InsnSearch {
+                pattern: "ret".into(),
+                source: CodeSource::Functions,
+                paging: Paging {
+                    index,
+                    ..Paging::default()
+                },
+                ..InsnSearch::default()
+            };
+            let before = counts();
+            let answer = search_instructions(&session, &search)?;
+            let after = counts();
+            assert_eq!(answer["total"], FUNCTIONS);
+            let opened = after[0] - before[0];
+            assert!((1..=containers).contains(&opened), "{opened}, {containers}");
+            let checked = after[1] - before[1];
+            assert!(checked < FUNCTIONS as u64 / 2, "{checked} trust checks");
+        }
+        remove_store(&root);
+        Ok(())
+    }
+
     /// A limited build replaces the limited index before it whichever bound
     /// either stopped at; indexes of the other kind (without data
     /// references) and of another sweep are not its to remove.

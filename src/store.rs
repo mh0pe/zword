@@ -5432,11 +5432,7 @@ impl<'a> CompactSearchGraph<'a> {
             return Ok(None);
         }
         #[cfg(windows)]
-        trust::admit_local_cached_file(
-            root,
-            located.container(),
-            &File::open(located.container())?,
-        )?;
+        located.admit()?;
         // Adjacent candidates share compressed columns. A paged lookup
         // only reuses an inflated segment after re-reading its stored bytes.
         let (header, mut reader) = located.open(64, true)?;
