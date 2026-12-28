@@ -49,7 +49,8 @@ bench-switches = []
 #   capsule, patch, source_index, store;
 # - at the top of a module: capsule::unnamed, isolation::os_limits (Job
 #   Objects, setrlimit, proc_pid_rusage), macos_path_trust, patch::write,
-#   secret, store::import_paths, store::trust, and the inline module
+#   secret, store::import_paths, store::trust, and the inline modules
+#   sweep::placement::affinity (Linux worker CPU masks) and
 #   windows_path_trust::windows_profile;
 # - on single functions: annotations (one), artifact (two), patch::write
 #   (one more), sweep::export (six), and the MCP server's security module

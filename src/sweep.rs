@@ -71,6 +71,7 @@ mod export;
 mod frame_starts_tests;
 mod in_flight;
 mod inventory;
+mod placement;
 #[cfg(test)]
 mod large_pe_import_tests;
 

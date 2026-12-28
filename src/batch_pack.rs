@@ -2989,23 +2989,108 @@ struct CachedSegment {
 
 static SEGMENTS: Mutex<VecDeque<Arc<CachedSegment>>> = Mutex::new(VecDeque::new());
 
-// A worker can borrow a verified inflation still in another worker's
-// window. Each slot serializes a cold inflation, never a read or admission.
-// A collision is just a miss. Weak references retain no payload bytes.
-const EXPORT_SLOTS: usize = 1024;
-static EXPORT_SHARED: [Mutex<std::sync::Weak<CachedSegment>>; EXPORT_SLOTS] =
-    [const { Mutex::new(std::sync::Weak::new()) }; EXPORT_SLOTS];
-
-// A dedicated export reader lives only for one sweep. Its recent
-// segment bytes and decoded prefixes are freed when the worker exits.
-// Ordinary paged requests keep the shared cache across calls.
+// Keep decoded sections alive across worker handoffs, even after the
+// originating worker has moved on or exited. Each export owns its cache.
+// A shard serializes cold inflation, never file access or admission. The
+// count limit bounds metadata even for many tiny sections. At most 8 MiB
+// of segment buffers are retained here, plus each reader's local window.
+const EXPORT_SHARDS: usize = 64;
+const SHARD_BYTES: usize = 2 * SEGMENT_BYTES;
 const EXPORT_WINDOW_BYTES: usize = 2 << 20;
+
+pub(crate) struct ExportCache {
+    shards: [Mutex<SegmentWindow>; EXPORT_SHARDS],
+}
+
+impl ExportCache {
+    pub(crate) fn new() -> Arc<Self> {
+        Arc::new(Self {
+            shards: std::array::from_fn(|_| Mutex::default()),
+        })
+    }
+
+    fn shard(&self, digest: &[u8; 32], segment: usize) -> std::sync::MutexGuard<'_, SegmentWindow> {
+        let tag = usize::from(u16::from_le_bytes([digest[0], digest[1]]));
+        self.shards[(tag ^ segment) % EXPORT_SHARDS]
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+    }
+}
+
 #[derive(Default)]
-struct ExportWindow {
+struct SegmentWindow {
     entries: VecDeque<Arc<CachedSegment>>,
     bytes: usize,
-    // At most one extra stored-segment buffer per scoped worker.
-    scratch: Vec<u8>,
+}
+
+// Recycle initialized buffers privately. No caller observes their contents
+// until a fresh read or inflation has supplied every requested byte. One
+// spare per size class keeps a manifest from occupying a full text buffer.
+#[derive(Default)]
+struct WorkerArena {
+    stored: Vec<u8>,
+    raw: [Vec<u8>; 3],
+    columns: Option<Box<ColumnWindows>>,
+}
+
+impl WorkerArena {
+    fn class(size: usize) -> Option<usize> {
+        match size {
+            0 => None,
+            1..=PARTIAL_STEP => Some(0),
+            _ if size <= MANIFEST_SEGMENT_BYTES => Some(1),
+            _ if size <= SEGMENT_BYTES => Some(2),
+            _ => None,
+        }
+    }
+
+    fn take_raw(&mut self, size: usize) -> Vec<u8> {
+        let mut spare = Self::class(size)
+            .map(|i| std::mem::take(&mut self.raw[i]))
+            .unwrap_or_default();
+        // Geometric growth of a partial page can otherwise prevent even
+        // a single uncompressed full page from fitting in its shard.
+        if spare.capacity() > 0 && spare.capacity() < size {
+            spare.reserve_exact(size - spare.len());
+        }
+        spare
+    }
+
+    fn recycle(&mut self, row: Arc<CachedSegment>) {
+        // Only reclaim an allocation when no other reader or cache owns it.
+        if let Ok(row) = Arc::try_unwrap(row) {
+            self.keep_stored(row.stored);
+            if let Ok(bytes) = Arc::try_unwrap(row.raw) {
+                self.keep_raw(bytes);
+            }
+        }
+    }
+
+    fn keep_raw(&mut self, bytes: Vec<u8>) {
+        if let Some(i) = Self::class(bytes.capacity())
+            && self.raw[i].capacity() < bytes.capacity()
+        {
+            self.raw[i] = bytes;
+        }
+    }
+
+    fn keep_stored(&mut self, bytes: Vec<u8>) {
+        if bytes.capacity() <= SEGMENT_BYTES && self.stored.capacity() < bytes.capacity() {
+            self.stored = bytes;
+        }
+    }
+
+    fn keep_columns(&mut self, mut columns: Box<ColumnWindows>) {
+        // Handles must never outlive the reader that verified the columns.
+        columns.fill(None);
+        self.columns = Some(columns);
+    }
+}
+
+struct ExportWindow {
+    local: SegmentWindow,
+    shared: Arc<ExportCache>,
+    arena: WorkerArena,
 }
 
 impl CachedSegment {
@@ -3022,21 +3107,21 @@ impl CachedSegment {
     }
 }
 
-impl ExportWindow {
+impl SegmentWindow {
     // Interleaved columns have very different reuse rates. Keep a frequent
     // small column resident even while a large column streams past it.
-    fn hit(&mut self, matches: impl Fn(&CachedSegment) -> bool) -> Option<Arc<Vec<u8>>> {
+    fn hit(&mut self, matches: impl Fn(&CachedSegment) -> bool) -> Option<&Arc<CachedSegment>> {
         let i = self.entries.iter().rposition(|row| matches(row))?;
         if i + 1 != self.entries.len() {
             let hit = self.entries.remove(i)?;
             self.entries.push_back(hit);
         }
-        self.entries.back().map(|entry| Arc::clone(&entry.raw))
+        self.entries.back()
     }
 
-    fn remember(&mut self, row: Arc<CachedSegment>) {
+    fn remember(&mut self, row: Arc<CachedSegment>, budget: usize, arena: &mut WorkerArena) {
         let weight = row.weight();
-        if weight > EXPORT_WINDOW_BYTES {
+        if weight > budget {
             return;
         }
         if let Some(i) = self.entries.iter().position(|e| {
@@ -3044,13 +3129,14 @@ impl ExportWindow {
         }) && let Some(prior) = self.entries.remove(i)
         {
             self.bytes -= prior.weight();
+            arena.recycle(prior);
         }
-        while self.bytes + weight > EXPORT_WINDOW_BYTES || self.entries.len() >= MAX_CACHED_SEGMENTS
-        {
+        while self.bytes + weight > budget || self.entries.len() >= MAX_CACHED_SEGMENTS {
             let Some(removed) = self.entries.pop_front() else {
                 break;
             };
             self.bytes -= removed.weight();
+            arena.recycle(removed);
         }
         self.bytes += weight;
         self.entries.push_back(row);
@@ -3067,13 +3153,20 @@ pub(crate) fn is_export_worker() -> bool {
 }
 
 /// Only call at the start of a dedicated, scoped export worker.
-pub(crate) fn start_export_window() {
-    EXPORT_WINDOW.with_borrow_mut(|slot| *slot = Some(ExportWindow::default()));
+pub(crate) fn start_export_window(shared: Arc<ExportCache>) {
+    EXPORT_WINDOW.with_borrow_mut(|slot| {
+        *slot = Some(ExportWindow {
+            local: SegmentWindow::default(),
+            shared,
+            arena: WorkerArena::default(),
+        });
+    });
 }
 
 #[test]
 fn worker_window_bounds_memory_and_checks_source_bytes() {
-    let mut window = ExportWindow::default();
+    let mut window = SegmentWindow::default();
+    let mut arena = WorkerArena::default();
     let section = Section::raw(&[2, 3], SectionDigest::writing());
     let segment = |id: usize| CachedSegment {
         container: PathBuf::from("test"),
@@ -3095,18 +3188,22 @@ fn worker_window_bounds_memory_and_checks_source_bytes() {
     ));
     assert!(!row.matches(section, 3, &[2, 3], 2));
     for id in 0..MAX_CACHED_SEGMENTS + 2 {
-        window.remember(Arc::new(segment(id)));
+        window.remember(Arc::new(segment(id)), EXPORT_WINDOW_BYTES, &mut arena);
     }
     assert_eq!(window.entries.len(), MAX_CACHED_SEGMENTS);
-    window.remember(Arc::new(segment(3)));
+    window.remember(Arc::new(segment(3)), EXPORT_WINDOW_BYTES, &mut arena);
     assert_eq!(window.entries.len(), MAX_CACHED_SEGMENTS);
     assert!(window.hit(|entry| entry.segment == 2).is_some());
-    window.remember(Arc::new(segment(MAX_CACHED_SEGMENTS + 2)));
+    window.remember(
+        Arc::new(segment(MAX_CACHED_SEGMENTS + 2)),
+        EXPORT_WINDOW_BYTES,
+        &mut arena,
+    );
     assert!(window.hit(|entry| entry.segment == 2).is_some());
     assert!(window.hit(|entry| entry.segment == 4).is_none());
     let mut big = segment(1);
     big.raw = Arc::new(vec![0; EXPORT_WINDOW_BYTES - 2]);
-    window.remember(Arc::new(big));
+    window.remember(Arc::new(big), EXPORT_WINDOW_BYTES, &mut arena);
     assert_eq!(window.entries.len(), 1);
     assert_eq!(window.bytes, EXPORT_WINDOW_BYTES);
 }
@@ -3190,15 +3287,17 @@ impl Drop for SegmentReader {
         if let Some(inflater) = self.inflater.take() {
             return_inflater(inflater);
         }
-        if (1..=SEGMENT_BYTES).contains(&self.stored.capacity()) {
-            EXPORT_WINDOW.with_borrow_mut(|slot| {
-                if let Some(window) = slot
-                    && window.scratch.capacity() < self.stored.capacity()
-                {
-                    window.scratch = std::mem::take(&mut self.stored);
+        EXPORT_WINDOW.with_borrow_mut(|slot| {
+            if let Some(window) = slot {
+                if let Some(columns) = self.column_windows.take() {
+                    window.arena.keep_columns(columns);
                 }
-            });
-        }
+                if let Some(bytes) = Arc::get_mut(&mut self.raw) {
+                    window.arena.keep_raw(std::mem::take(bytes));
+                }
+                window.arena.keep_stored(std::mem::take(&mut self.stored));
+            }
+        });
     }
 }
 
@@ -3212,7 +3311,7 @@ impl SegmentReader {
             raw: Arc::new(Vec::new()),
             stored: EXPORT_WINDOW.with_borrow_mut(|slot| {
                 slot.as_mut()
-                    .map(|window| std::mem::take(&mut window.scratch))
+                    .map(|window| std::mem::take(&mut window.arena.stored))
                     .unwrap_or_default()
             }),
             inflater: Some(take_inflater()),
@@ -3261,6 +3360,15 @@ impl SegmentReader {
         // sized columns. Only the newly read prefix participates in a hit,
         // digest check, inflation or cache insertion.
         let size = section.stored_len();
+        if self.stored.capacity() < size {
+            EXPORT_WINDOW.with_borrow_mut(|slot| {
+                if let Some(window) = slot
+                    && window.arena.stored.capacity() >= size
+                {
+                    std::mem::swap(&mut self.stored, &mut window.arena.stored);
+                }
+            });
+        }
         if self.stored.len() < size {
             self.stored.resize(size, 0);
         }
@@ -3287,31 +3395,36 @@ impl SegmentReader {
                 .map(|cached| Arc::clone(&cached.raw))
         };
         let local = if self.paged {
-            EXPORT_WINDOW.with_borrow_mut(|slot| slot.as_mut().map(|w| w.hit(&matches)))
+            EXPORT_WINDOW.with_borrow_mut(|slot| {
+                slot.as_mut().map(|w| match w.local.hit(&matches) {
+                    Some(entry) => Ok(Arc::clone(&entry.raw)),
+                    None => Err(Arc::clone(&w.shared)),
+                })
+            })
         } else {
             None
         };
         let worker = local.is_some();
+        let cache;
         let mut shared = None;
         let hit = match local {
-            Some(Some(raw)) => Some(raw),
-            Some(None) => {
-                let digest = &self.index.digest;
-                let tag = usize::from(u16::from_le_bytes([digest[0], digest[1]]));
-                let slot = EXPORT_SHARED[(tag ^ segment) % EXPORT_SLOTS]
-                    .lock()
-                    .unwrap_or_else(|error| error.into_inner());
-                if let Some(row) = slot.upgrade().filter(|cached| matches(cached)) {
-                    drop(slot);
+            Some(Ok(raw)) => Some(raw),
+            Some(Err(owner)) => {
+                cache = owner;
+                let mut shard = cache.shard(&self.index.digest, segment);
+                if let Some(row) = shard.hit(&matches).cloned() {
+                    drop(shard);
                     let raw = Arc::clone(&row.raw);
                     EXPORT_WINDOW.with_borrow_mut(|slot| {
                         if let Some(window) = slot {
-                            window.remember(row);
+                            window
+                                .local
+                                .remember(row, EXPORT_WINDOW_BYTES, &mut window.arena);
                         }
                     });
                     Some(raw)
                 } else {
-                    shared = Some(slot);
+                    shared = Some(shard);
                     None
                 }
             }
@@ -3331,6 +3444,13 @@ impl SegmentReader {
                 Some(raw) => std::mem::take(raw),
                 None => Vec::new(),
             };
+            if worker && raw.capacity() < raw_len {
+                raw = EXPORT_WINDOW.with_borrow_mut(|slot| {
+                    slot.as_mut()
+                        .map(|w| w.arena.take_raw(raw_len))
+                        .unwrap_or_default()
+                });
+            }
             // An export walks all rows. Decode a whole section once instead
             // of restarting DEFLATE at every successive prefix. A malformed
             // tail must not change the result of a valid shorter page.
@@ -3354,7 +3474,7 @@ impl SegmentReader {
                 // A small column can follow a large one. Keep the large
                 // scratch for reuse rather than charging its spare capacity
                 // to a tiny cache entry and evicting a hot decoded segment.
-                let checked = if self.stored.capacity() > size + 4096 {
+                let checked = if self.stored.capacity() > (size + 4096).min(SEGMENT_BYTES) {
                     stored.to_vec()
                 } else {
                     self.stored.truncate(size);
@@ -3368,12 +3488,14 @@ impl SegmentReader {
                     stored: checked,
                     raw: Arc::clone(&self.raw),
                 });
-                if let Some(mut slot) = shared {
-                    *slot = Arc::downgrade(&entry);
-                    drop(slot);
+                if let Some(mut shard) = shared {
                     EXPORT_WINDOW.with_borrow_mut(|slot| {
                         if let Some(window) = slot {
-                            window.remember(entry);
+                            shard.remember(Arc::clone(&entry), SHARD_BYTES, &mut window.arena);
+                            drop(shard);
+                            window
+                                .local
+                                .remember(entry, EXPORT_WINDOW_BYTES, &mut window.arena);
                         }
                     });
                 } else if let Ok(mut cache) = SEGMENTS.lock() {
@@ -3693,7 +3815,11 @@ impl PayloadReader {
 
     pub(crate) fn enable_indexed_reads(&mut self, paged: bool) {
         self.reader.paged = paged;
-        self.reader.column_windows = Some(Box::default());
+        self.reader.column_windows = Some(
+            EXPORT_WINDOW
+                .with_borrow_mut(|slot| slot.as_mut().and_then(|w| w.arena.columns.take()))
+                .unwrap_or_default(),
+        );
     }
 }
 
@@ -4841,6 +4967,108 @@ mod tests {
     }
 
     #[test]
+    fn growing_partial_spare_still_admits_a_full_raw_page() {
+        let mut arena = WorkerArena::default();
+        arena.keep_raw(vec![0; 3 * SEGMENT_BYTES / 4]);
+        let mut raw = arena.take_raw(SEGMENT_BYTES);
+        raw.resize(SEGMENT_BYTES, 0);
+        let stored = vec![0; SEGMENT_BYTES];
+        let row = Arc::new(CachedSegment {
+            container: PathBuf::from("test"),
+            segment: 0,
+            section: Section::raw(&stored, SectionDigest::writing()),
+            raw_len: SEGMENT_BYTES,
+            raw: Arc::new(raw),
+            stored,
+        });
+        let mut shard = SegmentWindow::default();
+        shard.remember(row, SHARD_BYTES, &mut arena);
+        assert_eq!(shard.entries.len(), 1);
+        assert!(shard.bytes <= SHARD_BYTES);
+    }
+
+    #[test]
+    fn export_shard_recycles_only_unshared_buffers_within_budget() {
+        let mut shard = SegmentWindow::default();
+        let mut arena = WorkerArena::default();
+        let row = |segment| {
+            let stored = vec![1_u8; SEGMENT_BYTES];
+            Arc::new(CachedSegment {
+                container: PathBuf::from("test"),
+                segment,
+                section: Section::raw(&stored, SectionDigest::writing()),
+                raw_len: SEGMENT_BYTES,
+                raw: Arc::new(stored.clone()),
+                stored,
+            })
+        };
+        let first = row(0);
+        let bytes = first.raw.as_ptr();
+        let encoded = first.stored.as_ptr();
+        shard.remember(first, SHARD_BYTES, &mut arena);
+        let second = row(1);
+        let held = Arc::clone(&second.raw);
+        shard.remember(second, SHARD_BYTES, &mut arena);
+        assert_eq!(shard.entries.len(), 1);
+        assert!(shard.bytes <= SHARD_BYTES);
+        assert_eq!(arena.stored.as_ptr(), encoded);
+        let recovered = arena.take_raw(SEGMENT_BYTES);
+        assert_eq!(recovered.as_ptr(), bytes);
+        shard.remember(row(2), SHARD_BYTES, &mut arena);
+        assert_eq!(arena.take_raw(SEGMENT_BYTES).capacity(), 0);
+        assert!(held.iter().all(|b| *b == 1));
+        arena.keep_raw(vec![1; SEGMENT_BYTES + 1]);
+        assert_eq!(arena.take_raw(SEGMENT_BYTES).capacity(), 0);
+
+        let mut columns: Box<ColumnWindows> = Box::default();
+        columns[0] = Some((1, SEGMENT_BYTES, Arc::clone(&held)));
+        let table = columns.as_ptr();
+        arena.keep_columns(columns);
+        let restored = arena.columns.take().unwrap();
+        assert_eq!(restored.as_ptr(), table);
+        assert!(restored.iter().all(Option::is_none));
+        assert_eq!(Arc::strong_count(&held), 1);
+    }
+
+    #[test]
+    fn export_cache_survives_worker_handoff_but_ends_with_export() -> Result<()> {
+        let scratch = Scratch::new("export-handoff");
+        let payload = text(SEGMENT_BYTES);
+        let path = publish(
+            &scratch.0,
+            &[(1, Kind::Graph, b"{}".to_vec(), payload.clone())],
+        );
+        let index = Arc::new(ContainerIndex::load(&path)?);
+        let id = index.segment_at(COLUMN_GENERAL, 0)?;
+        let cache = ExportCache::new();
+        let read = |shared: Arc<ExportCache>| {
+            std::thread::scope(|scope| {
+                scope
+                    .spawn(|| {
+                        start_export_window(shared);
+                        let mut reader = SegmentReader::open(&index, true).unwrap();
+                        reader.load(id, SEGMENT_BYTES).unwrap();
+                        assert_eq!(reader.raw.as_slice(), payload);
+                        Arc::downgrade(&reader.raw)
+                    })
+                    .join()
+                    .unwrap()
+            })
+        };
+        let first = read(Arc::clone(&cache));
+        assert!(first.upgrade().is_some());
+        let next = read(Arc::clone(&cache));
+        assert!(std::sync::Weak::ptr_eq(&first, &next));
+        let other = ExportCache::new();
+        let independent = read(Arc::clone(&other));
+        assert!(!std::sync::Weak::ptr_eq(&first, &independent));
+        drop(cache);
+        assert!(next.upgrade().is_none());
+        assert!(independent.upgrade().is_some());
+        Ok(())
+    }
+
+    #[test]
     fn workers_share_inflations_and_recheck_bytes_before_extending() -> Result<()> {
         if !in_own_process("workers_share_inflations_and_recheck_bytes_before_extending") {
             return Ok(());
@@ -4859,7 +5087,8 @@ mod tests {
         page.load(id, 1)?;
         assert_eq!(page.raw.len(), PARTIAL_STEP);
         drop(page);
-        start_export_window();
+        let cache = ExportCache::new();
+        start_export_window(Arc::clone(&cache));
         let mut first = SegmentReader::open(&index, true)?;
         first.column_windows = Some(Box::default());
         first.load(id, 1)?;
@@ -4867,7 +5096,7 @@ mod tests {
         std::thread::scope(|scope| {
             scope
                 .spawn(|| {
-                    start_export_window();
+                    start_export_window(Arc::clone(&cache));
                     let mut later = SegmentReader::open(&index, true).unwrap();
                     // This compressed section is shorter than the scratch.
                     // Bytes after it cannot change a hit or a later digest.
@@ -4893,7 +5122,7 @@ mod tests {
         std::thread::scope(|scope| {
             scope
                 .spawn(|| {
-                    start_export_window();
+                    start_export_window(Arc::clone(&cache));
                     let mut later = SegmentReader::open(&index, true).unwrap();
                     assert!(later.load(id, 1).is_err());
                 })

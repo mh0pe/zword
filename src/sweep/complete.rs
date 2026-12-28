@@ -31,6 +31,7 @@ use crate::batch_pack::{
 };
 use crate::decompile::callees::SweepCalleeNames;
 use crate::decompile::cancel::{self, CancelToken};
+use crate::decompile::return_uses::CallOrder;
 use crate::image::Image;
 use crate::native_view::SweepImageInput;
 use crate::store::{CapturedDraftSnapshot, open_snapshot};
@@ -72,12 +73,11 @@ const RUNNING: u8 = 0;
 const FINISHED: u8 = 1;
 const ABANDONED: u8 = 2;
 
-/// The default worker count: one less than the available parallelism, and at
-/// least one, so the coordinating thread keeps a core.
+/// Reserve logical capacity for the coordinator. On Linux, the optional
+/// physical placement policy also limits the default to one worker per core.
 pub fn default_sweep_workers() -> usize {
-    thread::available_parallelism()
-        .map_or(1, |count| count.get().saturating_sub(1))
-        .clamp(1, MAX_SWEEP_WORKERS)
+    let available = thread::available_parallelism().map_or(1, usize::from);
+    super::placement::automatic(available).clamp(1, MAX_SWEEP_WORKERS)
 }
 
 /// Bounds and controls for [`SweepRunner::run_to_completion`].
@@ -282,7 +282,9 @@ enum Event {
 }
 
 struct Pool {
-    queue: Mutex<VecDeque<Job>>,
+    queue: Mutex<JobQueue>,
+    placement: crate::sweep::placement::Plan,
+    parallel: bool,
     /// The entry of each candidate, by index.
     entries: Vec<u64>,
     /// Whether `entries` ascend, so that an entry's candidate is found by a
@@ -434,15 +436,184 @@ fn private_pack_pair(row: &SweepResult, packs: &StagedPacks) -> bool {
         })
 }
 
-/// Queue the jobs callee-first, once the image's call order is known: a
-/// function's own run answers the callee-types layer's read of its
-/// signature (`pipeline::SignatureFork`), so a caller analyzed after it
-/// need not read it. The order changes no result.
-fn queue_callee_first(pool: &Pool) {
-    if let Some(order) = pool.callee_names.known_call_order() {
-        lock(&pool.queue)
-            .make_contiguous()
-            .sort_unstable_by_key(|job| (order.rank(job.index), job.index));
+/// Before the call graph is known, keep adjacent candidates on the same
+/// worker when possible. A worker never reserves a private batch: a slow
+/// worker's entire deque remains visible to thieves and to cancellation.
+/// The existing queue mutex serializes a take with the deadline timestamp
+/// and release of the claim. No worker locks a second queue or scans the
+/// workers looking for a victim.
+#[derive(Default)]
+struct JobQueue {
+    lanes: Vec<VecDeque<Job>>,
+    occupied: u64,
+    single: VecDeque<Job>,
+    ranked: bool,
+    sleepers: usize,
+}
+
+impl JobQueue {
+    fn new(workers: usize, candidates: usize) -> Self {
+        const { assert!(MAX_SWEEP_WORKERS <= u64::BITS as usize) };
+        let mut queue = Self::default();
+        if workers > 1 && candidates >= MAX_SWEEP_SLICE_CANDIDATES.max(2 * workers) {
+            queue.lanes.resize_with(workers, VecDeque::new);
+        }
+        queue
+    }
+
+    fn push(&mut self, job: Job, order: Option<&CallOrder>) {
+        if !self.lanes.is_empty() {
+            // A short run by candidate index tends to reuse code pages.
+            let home = (job.index / BACKLOG_FEED) % self.lanes.len();
+            self.lanes[home].push_back(job);
+            self.occupied |= 1u64 << home;
+            return;
+        }
+        // After the first sort the backlog normally feeds increasing ranks.
+        // Only a retry or newly claimed earlier job needs insertion.
+        if self.ranked
+            && let Some(order) = order
+        {
+            let key = |j: &Job| (order.rank(j.index), j.index);
+            let rank = key(&job);
+            if self.single.back().is_some_and(|tail| key(tail) > rank) {
+                let at = self.single.partition_point(|other| key(other) < rank);
+                self.single.insert(at, job);
+                return;
+            }
+        }
+        self.single.push_back(job);
+    }
+
+    fn take(&mut self, home: usize, order: Option<&CallOrder>) -> Option<Job> {
+        if let Some(order) = order {
+            // Call order, once computed, is immutable. Merge every lane
+            // before the first ranked start, including a thief's victim.
+            if !self.ranked {
+                for lane in self.lanes.drain(..) {
+                    self.single.extend(lane);
+                }
+                self.occupied = 0;
+                self.single
+                    .make_contiguous()
+                    .sort_unstable_by_key(|job| (order.rank(job.index), job.index));
+                self.ranked = true;
+            }
+            let job = self.single.pop_front()?;
+            order.start(job.index);
+            return Some(job);
+        }
+        if self.occupied == 0 {
+            return self.single.pop_front();
+        }
+        // Visit the home lane first, then the next nonempty lane, wrapping
+        // once. Owners take the oldest job, thieves take the opposite end.
+        let distance = self.occupied.rotate_right(home as u32).trailing_zeros() as usize;
+        let victim = (home + distance) % u64::BITS as usize;
+        let lane = &mut self.lanes[victim];
+        let job = if victim == home {
+            lane.pop_front()
+        } else {
+            lane.pop_back()
+        };
+        if lane.is_empty() {
+            self.occupied &= !(1u64 << victim);
+        }
+        job
+    }
+
+    fn drain(&mut self) -> impl Iterator<Item = Job> + '_ {
+        self.occupied = 0;
+        self.single
+            .drain(..)
+            .chain(self.lanes.iter_mut().flat_map(|lane| lane.drain(..)))
+    }
+}
+
+#[cfg(test)]
+mod queue_tests {
+    use super::*;
+
+    fn job(index: usize) -> Job {
+        Job {
+            index,
+            candidate: (index as u64, None),
+            state: Arc::new(JobState {
+                phase: AtomicU8::new(RUNNING),
+                started: OnceLock::new(),
+                cancel: Arc::new(AtomicBool::new(false)),
+            }),
+        }
+    }
+
+    #[test]
+    fn idle_workers_steal_from_the_other_end_and_wrap() {
+        let mut q = JobQueue::new(MAX_SWEEP_WORKERS, 4096);
+        let high = (MAX_SWEEP_WORKERS - 1) * BACKLOG_FEED;
+        for index in [0, 1, high, high + 1] {
+            q.push(job(index), None);
+        }
+        assert_eq!(q.take(0, None).unwrap().index, 0);
+        assert_eq!(q.take(1, None).unwrap().index, high + 1);
+        assert_eq!(q.take(MAX_SWEEP_WORKERS - 1, None).unwrap().index, high);
+        assert_eq!(q.take(MAX_SWEEP_WORKERS - 1, None).unwrap().index, 1);
+        assert!(q.take(0, None).is_none());
+    }
+
+    #[test]
+    fn a_new_call_order_merges_all_lanes_and_later_retries() {
+        let mut q = JobQueue::new(4, 4096);
+        let entries: Vec<u64> = (0..16).map(|i| 0x1000 + i * 16).collect();
+        let order = CallOrder::new(&entries, &[], &[(entries[8], entries[0])]);
+        for index in [0, 12, 8] {
+            q.push(job(index), None);
+        }
+        assert_eq!(q.take(0, Some(&order)).unwrap().index, 8);
+        assert!(!order.callers_started(8));
+        // Insert a late claim between the two remaining jobs.
+        q.push(job(4), Some(&order));
+        assert_eq!(q.take(2, Some(&order)).unwrap().index, 0);
+        assert!(order.callers_started(8));
+        q.push(job(8), Some(&order));
+        for index in [8, 4, 12] {
+            assert_eq!(q.take(3, Some(&order)).unwrap().index, index);
+        }
+        assert!(q.take(0, Some(&order)).is_none());
+    }
+
+    #[test]
+    fn cancellation_drains_unstarted_jobs_from_every_lane_once() {
+        let mut q = JobQueue::new(4, 4096);
+        for index in 0..32 {
+            q.push(job(index), None);
+        }
+        let taken = q.take(2, None).unwrap().index;
+        let mut held = q
+            .drain()
+            .map(|job| {
+                assert!(job.state.started.get().is_none());
+                job.index
+            })
+            .collect::<Vec<_>>();
+        held.push(taken);
+        held.sort_unstable();
+        assert_eq!(held, (0..32).collect::<Vec<_>>());
+        assert_eq!(q.occupied, 0);
+        assert!(q.take(1, None).is_none());
+    }
+
+    #[test]
+    fn small_and_serial_sweeps_keep_one_fifo() {
+        for (workers, count) in [(1, 4096), (4, 12)] {
+            let mut q = JobQueue::new(workers, count);
+            assert!(q.lanes.is_empty());
+            for index in [6, 1, 9] {
+                q.push(job(index), None);
+            }
+            for index in [6, 1, 9] {
+                assert_eq!(q.take(0, None).unwrap().index, index);
+            }
+        }
     }
 }
 
@@ -522,31 +693,20 @@ fn free_of(descriptors: usize, open: usize, wanted: usize) -> usize {
     }
 }
 
-/// The queued job to analyze next, recorded as started in `order`.
-fn take_callee_first(
-    queue: &mut VecDeque<Job>,
-    order: Option<&crate::decompile::return_uses::CallOrder>,
-) -> Option<Job> {
-    let job = queue.pop_front()?;
-    if let Some(order) = order {
-        order.start(job.index);
-    }
-    Some(job)
-}
-
 /// The thread of a worker. Whoever waits for the workers may be the last owner
 /// of the pool, and what the pool owns ends with it: the journals of the running
 /// analyses are locked files. So a worker is counted out after all it owns is
 /// gone.
-fn worker_thread(pool: Arc<Pool>, events: mpsc::Sender<Event>) {
+fn worker_thread(pool: Arc<Pool>, events: mpsc::Sender<Event>, home: usize) {
     let mut exit = WorkerExit {
         workers: Arc::clone(&pool.workers),
         abandoned: false,
     };
-    worker(pool, events, &mut exit);
+    worker(pool, events, &mut exit, home);
 }
 
-fn worker(pool: Arc<Pool>, events: mpsc::Sender<Event>, exit: &mut WorkerExit) {
+fn worker(pool: Arc<Pool>, events: mpsc::Sender<Event>, exit: &mut WorkerExit, home: usize) {
+    let _pin = pool.placement.enter();
     let mut image: Option<Image> = None;
     // Candidates this worker analyzed.
     let mut finished = 0_usize;
@@ -557,17 +717,17 @@ fn worker(pool: Arc<Pool>, events: mpsc::Sender<Event>, exit: &mut WorkerExit) {
                 if pool.shutdown.load(Ordering::SeqCst) {
                     return;
                 }
-                if let Some(job) =
-                    take_callee_first(&mut queue, pool.callee_names.known_call_order())
-                {
+                if let Some(job) = queue.take(home, pool.callee_names.known_call_order()) {
                     // The coordinator releases a queued job only under this lock.
                     let _ = job.state.started.set(Instant::now());
                     break job;
                 }
+                queue.sleepers += 1;
                 queue = pool
                     .ready
                     .wait(queue)
                     .unwrap_or_else(|error| error.into_inner());
+                queue.sleepers -= 1;
             }
         };
         let state = &job.state;
@@ -638,6 +798,14 @@ fn worker(pool: Arc<Pool>, events: mpsc::Sender<Event>, exit: &mut WorkerExit) {
             exit.abandoned = true;
             return;
         }
+        // Encoding is an optimization. A panic here must not strand this
+        // claim. Without freshly assembled text the exporter uses the pins.
+        if pool.parallel
+            && let (CandidateOutcome::Row(row), Some(text)) = (&outcome, fresh.as_mut())
+            && sweep_results::isolate(|| text.assemble(row)).is_err()
+        {
+            fresh = None;
+        }
         pool.inbox_staged
             .fetch_add(staged_bytes(&packs), Ordering::Relaxed);
         if events
@@ -698,7 +866,7 @@ struct InFlight<'a> {
 
 /// Candidates a run holds claimed and has not handed to a worker yet, kept
 /// compactly: a run that claims a whole sweep to take every callee before
-/// its callers (`queue_callee_first`) holds one index per candidate here,
+/// its callers (`JobQueue::take`) holds one index per candidate here,
 /// not a job and a claim, and hands the workers a few at a time
 /// ([`BACKLOG_FEED`]), in the call order once it is known.
 struct Backlog<'a> {
@@ -800,7 +968,7 @@ impl<'a> Backlog<'a> {
     /// sort is one that merges them with the new ones, as a run that claims
     /// a large sweep a few thousand candidates at a time comes here with
     /// each claim.
-    fn sort(&mut self, order: Option<&crate::decompile::return_uses::CallOrder>) {
+    fn sort(&mut self, order: Option<&CallOrder>) {
         if let Some(order) = order
             && !self.sorted
         {
@@ -1171,7 +1339,7 @@ impl SweepRunner {
         // Once the image's call order is known, a sweep large enough keeps
         // every candidate claimed, as far as its descriptors allow, so that
         // its workers take each callee before its callers
-        // (`queue_callee_first`). Chunked claims hold one lock per chunk.
+        // (`JobQueue::take`). Chunked claims hold one lock per chunk.
         let target = |pool: &Pool, held: usize| {
             if !self.chunked_claims() || pool.callee_names.known_call_order().is_none() {
                 return claimed_target;
@@ -1238,7 +1406,14 @@ impl SweepRunner {
         let mut bulk_published = false;
 
         let pool = Arc::new(Pool {
-            queue: Mutex::new(VecDeque::new()),
+            queue: Mutex::new(JobQueue::new(
+                workers,
+                options
+                    .max_candidates
+                    .map_or(count, |limit| limit.min(count)),
+            )),
+            placement: crate::sweep::placement::Plan::new(workers),
+            parallel: workers > 1,
             entries: self.addresses.iter().map(|&(entry, _)| entry).collect(),
             entries_ascending: self.addresses.windows(2).all(|pair| pair[0].0 < pair[1].0),
             ready: Condvar::new(),
@@ -1263,12 +1438,16 @@ impl SweepRunner {
             pool: Arc::clone(&pool),
             wait: options.candidate_deadline,
         };
-        let spawn = |pool: &Arc<Pool>| -> Result<()> {
+        // A lane is a locality hint, so a replacement can share one.
+        let mut next_home = 0;
+        let mut spawn = |pool: &Arc<Pool>| -> Result<()> {
+            let home = next_home;
+            next_home = (next_home + 1) % workers;
             let (shared, sender) = (Arc::clone(pool), events.clone());
             *lock(&pool.workers.live) += 1;
             let spawned = thread::Builder::new()
                 .name("zword-sweep".to_owned())
-                .spawn(move || worker_thread(shared, sender));
+                .spawn(move || worker_thread(shared, sender, home));
             if spawned.is_err() {
                 *lock(&pool.workers.live) -= 1;
             }
@@ -1330,7 +1509,7 @@ impl SweepRunner {
             }
             if stop.is_some() {
                 // Release what no worker has started. Running candidates finish.
-                for job in lock(&pool.queue).drain(..) {
+                for job in lock(&pool.queue).drain() {
                     in_flight.remove(&job.index);
                 }
                 backlog.release();
@@ -1435,16 +1614,11 @@ impl SweepRunner {
                     && (private_bulk
                         || ready_bytes + pool.inbox_staged.load(Ordering::Relaxed)
                             < pending_staged_bytes());
-                let mut fed = false;
                 while publication_open
                     && in_flight.len() < feed
                     && let Some((index, held)) = backlog.pop()
                 {
                     self.dispatch(&pool, &mut in_flight, index, held);
-                    fed = true;
-                }
-                if fed || order.is_some() {
-                    queue_callee_first(&pool);
                 }
             }
 
@@ -2397,12 +2571,18 @@ impl SweepRunner {
                 state: Arc::clone(&state),
             },
         );
-        lock(&pool.queue).push_back(Job {
+        let job = Job {
             index,
             candidate: self.addresses[index],
             state,
-        });
-        pool.ready.notify_one();
+        };
+        let mut queue = lock(&pool.queue);
+        queue.push(job, pool.callee_names.known_call_order());
+        let wake = queue.sleepers != 0;
+        drop(queue);
+        if wake {
+            pool.ready.notify_one();
+        }
     }
 
     fn pipelined_progress(
@@ -5334,7 +5514,9 @@ mod tests {
         let runner = store.runner(None);
         let pool = |open: Box<dyn Fn() -> Result<Image> + Send + Sync>, live, abandoned| {
             Arc::new(Pool {
-                queue: Mutex::new(VecDeque::new()),
+                queue: Mutex::new(JobQueue::default()),
+                placement: crate::sweep::placement::Plan::new(1),
+                parallel: false,
                 entries: runner.addresses.iter().map(|&(entry, _)| entry).collect(),
                 entries_ascending: true,
                 ready: Condvar::new(),
@@ -5353,17 +5535,20 @@ mod tests {
             })
         };
         let run = |pool: &Arc<Pool>, phase| {
-            lock(&pool.queue).push_back(Job {
-                index: 0,
-                candidate: runner.addresses[0],
-                state: Arc::new(JobState {
-                    phase: AtomicU8::new(phase),
-                    started: OnceLock::new(),
-                    cancel: Arc::new(AtomicBool::new(false)),
-                }),
-            });
+            lock(&pool.queue).push(
+                Job {
+                    index: 0,
+                    candidate: runner.addresses[0],
+                    state: Arc::new(JobState {
+                        phase: AtomicU8::new(phase),
+                        started: OnceLock::new(),
+                        cancel: Arc::new(AtomicBool::new(false)),
+                    }),
+                },
+                None,
+            );
             let (events, inbox) = mpsc::channel();
-            worker_thread(Arc::clone(pool), events);
+            worker_thread(Arc::clone(pool), events, 0);
             let Ok(Event::ImageUnavailable(error)) = inbox.try_recv() else {
                 panic!("the worker must report the image");
             };
