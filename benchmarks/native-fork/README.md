@@ -106,3 +106,39 @@ to start with the candidate. Search equality compares the raw JSON response
 to one query, including the default pagination. Check that the status has
 finished. Events absent from the CLI are null. Summed timer values can overlap.
 A single trace is diagnostic and is excluded from the matched trial medians.
+
+## Ordered replay and recovery
+
+On Linux, use two equally sized, disjoint CPU sets available to the process.
+The following example uses four workers per build. Select fresh directories
+on the same filesystem. The manifests follow the input format above.
+
+```sh
+ZWORD="$CANDIDATE" python3 -B "$BENCH/test_ordered_export.py"
+python3 -B "$BENCH/paired_replay.py" "$BASELINE" "$CANDIDATE" \
+  "$MANIFEST" "$PAIRS" --rounds 3 --workers 4 --lanes 0,1,2,3 4,5,6,7 --serial-control
+taskset -c 0-3 python3 -B "$BENCH/replay.py" "$STOCK" "$MANIFEST" "$REFERENCE"
+```
+
+The regression uses a local tar or Python executable as input data. It
+checks ordered output at 1, 2, 4 and 8 workers, then changes one stored
+text byte in a temporary fixture. The export must fail without leaving
+output. Restoring the byte must reproduce the reference digest.
+
+Each paired round launches the two builds concurrently. Even rounds swap
+CPU sets and reverse input order. First export uses a new store per image,
+after setup. Repeat and optional single-worker control each start a fresh
+process against the completed store. Replays must use the same sweep with
+no pending work or new publications. The optional serial control runs in
+round one only. Each replay must match the entire first TSV byte stream,
+including pins and row metadata. Both builds and all rounds must agree.
+Compare a separate stock reference by checking each observation's input
+hash, base and output fields against the paired runs.
+
+Keep the results private. Reports include input fingerprints, worker
+settings, binary and replay script digests, timing and resource usage.
+Temporary stores and exports are discarded. The benchmark requests I/O
+counters from builds that provide them. The OS cache stays warm. The
+paired comparison shares a host and storage, so compare per-round values
+and medians, including CPU and peak RSS. Suite times sum only the export
+commands. Setup is recorded separately.

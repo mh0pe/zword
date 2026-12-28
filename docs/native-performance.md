@@ -56,3 +56,35 @@ The [optimization audit](../tools/lean-audit/RESULTS.md) links the source and LL
 inventories, arithmetic checks, proof dependencies and an independent public
 executable experiment. The [reproduction steps](../tools/lean-audit/README.md)
 explain how to regenerate the complete lists with the same parser.
+
+## Native sweep and replay changes
+
+1. The CLI passes the sweep worker count to the exporter. At 128 or more
+   candidates, up to eight readers decode contiguous ranges of each page.
+   One coordinator checks ascending addresses and writes the chunks in order.
+   A reader buffers up to 1 MiB of encoded data at a time. When a row crosses
+   that limit, the coordinator streams that row and the remaining rows of
+   that chunk. This limit does not cap the process's memory. The existing
+   single-reader library functions keep their original signatures.
+2. Each scoped reader holds up to 32 verified segments with a combined
+   payload capacity of 2 MiB. Reuse requires a fresh read and a match on
+   section metadata and stored bytes. A cache hit saves decoding work but
+   still incurs I/O. Each window ends with its reader.
+3. Stack-frame queries scan short offset lists. Starting at 16 offsets, they
+   use a binary partition with the original strict or inclusive boundary.
+4. SSA assembly borrows immutable inputs, emission reuses known successors,
+   and short headers avoid rebuilding their text and formatting runs.
+5. The per-image cache retains successful top-level argument masks. A key
+   includes the entry, convention, analysis profile, stub handling and
+   caller options. Recursive subqueries have different budgets and bypass
+   this cache. Publishing one signature avoids temporary grouping vectors.
+6. Result records use in-place stored-block framing and smaller scratch
+   buffers. On non-macOS targets, a sync group uses at most four lanes.
+   Publication still waits for successful synchronization. The existing
+   macOS group commit path is unchanged.
+
+Use `--workers 1` to isolate serial replay. Requested workers and the sweep
+report's worker count can both exceed the number of export readers. Set
+`ZWORD_IO_STATS` to a fresh private file to distinguish segment reads
+(`segment_load`), verified reuse (`segment_hit`), decoder attempts
+(`segment_inflate`) and raw copies on misses (`segment_raw`).
