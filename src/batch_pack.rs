@@ -27,7 +27,7 @@
 //! ```text
 //! segments     the stored segments, back to back, in the order written
 //! index        entry count, segment count; per segment: column, stored
-//!              size, raw size and the SHA-256 of the stored bytes; per
+//!              size, raw size and a digest of the stored bytes; per
 //!              entry, in the order written: address (zigzag delta from the
 //!              previous entry), kind, flags, the first four bytes of the
 //!              artifact ID, manifest size, part count, and per part its
@@ -40,7 +40,7 @@
 //! `<first address>-<last address>-<SHA-256 of index and footer>.zwb`, where
 //! the addresses are the smallest and the largest in the index. The name
 //! binds the index, and the index binds every stored byte: it locates each
-//! segment and carries its SHA-256, which a reader checks before it inflates
+//! segment and carries its digest, which a reader checks before it inflates
 //! or returns any byte of that segment. Within one container, then, neither
 //! a changed bit nor one segment put in place of another goes unreported.
 //! The artifact ID and the digests inside each manifest bind the inflated
@@ -51,19 +51,23 @@
 //! whatever it holds. Whether a store's cached records may be relied on is
 //! the question `store::trust` answers, from outside the store.
 //!
-//! Format versions, told apart by the footer magic. `ZWDBAT03` is the one
-//! described above and the only one written. `ZWDBAT02` containers, written
-//! by earlier releases, are still read: their index rows carry a CRC-32 in
-//! place of the SHA-256 (column, stored size, CRC-32, raw size), which
-//! reports damage but can be recomputed by whoever swaps a segment, so for
-//! them only the artifact ID and manifest digests bind the content. Entries,
-//! artifact IDs and the bytes a reader returns are the same in both.
+//! The default `blake3-sections` feature reads and writes `ZWDBAT04`,
+//! which changes only the segment digest from SHA-256 to 32-byte BLAKE3.
+//! Set `ZWORD_BATCH_FORMAT=03` to keep writing `ZWDBAT03`. The name
+//! still uses SHA-256 over the index and footer, including the magic.
+//! Both builds read `ZWDBAT03` and the legacy `ZWDBAT02` layout (column,
+//! stored size, CRC-32, raw size). CRC-32 only detects accidental damage,
+//! so for those containers only the artifact ID and manifest digests bind
+//! the content. All layouts preserve the same entries and artifact IDs.
 //!
 //! Publication: segments are written to a private `.stage-*.tmp` file as
 //! columns fill, the index follows at commit, the file is synced, linked to
 //! its final name, and the directory is synced. A final name is therefore
 //! never visible before its content is durable, and a result batch is
 //! published only after that directory sync returns.
+
+pub(crate) mod migration;
+pub use migration::{hash_info, migrate};
 
 use std::borrow::Cow;
 use std::collections::{HashSet, VecDeque};
@@ -88,8 +92,8 @@ const SEGMENT_BYTES: usize = 64 * 1024;
 /// Manifests are read on every lookup, so their segments are smaller.
 const MANIFEST_SEGMENT_BYTES: usize = 16 * 1024;
 const MAX_SEGMENT_BYTES: u32 = 1024 * 1024;
-/// The format this build writes: index rows carry a SHA-256 per segment.
-const MAGIC: [u8; 8] = *b"ZWDBAT03";
+const MAGIC_SHA256: [u8; 8] = *b"ZWDBAT03";
+const MAGIC_BLAKE3: [u8; 8] = *b"ZWDBAT04";
 /// The format of earlier releases, read only: a CRC-32 per segment.
 const MAGIC_CRC: [u8; 8] = *b"ZWDBAT02";
 /// Encoded size of one segment row of the index in each format.
@@ -260,12 +264,60 @@ fn return_inflater(inflater: Decompress) {
     INFLATER.with(|slot| *slot.borrow_mut() = Some(inflater));
 }
 
+/// An unsupported layout must not be recovered as a damaged pack or a miss.
+#[derive(Debug)]
+pub(crate) struct Blake3SectionsRequired;
+
+impl std::fmt::Display for Blake3SectionsRequired {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("ZWDBAT04 requires a Zword build with --features blake3-sections")
+    }
+}
+
+impl std::error::Error for Blake3SectionsRequired {}
+
 /// What the index records about the stored bytes of one section.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Check {
     /// A `ZWDBAT02` container: reports damage only.
     Crc32(u32),
     Sha256([u8; 32]),
+    #[cfg(feature = "blake3-sections")]
+    Blake3([u8; 32]),
+}
+
+/// Select once per writer so every segment and the footer agree.
+#[derive(Clone, Copy)]
+enum SectionDigest {
+    Sha256,
+    #[cfg(feature = "blake3-sections")]
+    Blake3,
+}
+
+impl SectionDigest {
+    fn writing() -> Self {
+        #[cfg(feature = "blake3-sections")]
+        if crate::content_hash::write_blake3_sections() {
+            return Self::Blake3;
+        }
+        Self::Sha256
+    }
+
+    fn magic(self) -> [u8; 8] {
+        match self {
+            Self::Sha256 => MAGIC_SHA256,
+            #[cfg(feature = "blake3-sections")]
+            Self::Blake3 => MAGIC_BLAKE3,
+        }
+    }
+
+    fn check(self, stored: &[u8]) -> Check {
+        match self {
+            Self::Sha256 => Check::Sha256(FastSha256::digest(stored)),
+            #[cfg(feature = "blake3-sections")]
+            Self::Blake3 => Check::Blake3(*blake3::hash(stored).as_bytes()),
+        }
+    }
 }
 
 /// The size code and check value of one stored section.
@@ -277,11 +329,11 @@ struct Section {
 }
 
 impl Section {
-    fn raw(bytes: &[u8]) -> Self {
+    fn raw(bytes: &[u8], digest: SectionDigest) -> Self {
         debug_assert!(bytes.len() < RAW_FLAG as usize);
         Self {
             code: bytes.len() as u32 | RAW_FLAG,
-            check: Check::Sha256(FastSha256::digest(bytes)),
+            check: digest.check(bytes),
         }
     }
 
@@ -295,6 +347,11 @@ impl Section {
             Check::Sha256(expected) => ensure!(
                 FastSha256::digest(stored) == expected,
                 "batch container section failed SHA-256 verification"
+            ),
+            #[cfg(feature = "blake3-sections")]
+            Check::Blake3(expected) => ensure!(
+                *blake3::hash(stored).as_bytes() == expected,
+                "batch container section failed BLAKE3 verification"
             ),
             Check::Crc32(expected) => ensure!(
                 crc32(stored) == expected,
@@ -312,7 +369,12 @@ fn crc32(bytes: &[u8]) -> u32 {
 }
 
 /// Append `input` to `out`, deflated when that is smaller.
-fn store_bytes(compressor: &mut Compress, input: &[u8], out: &mut Vec<u8>) -> Result<Section> {
+fn store_bytes(
+    compressor: &mut Compress,
+    input: &[u8],
+    out: &mut Vec<u8>,
+    digest: SectionDigest,
+) -> Result<Section> {
     ensure!(
         input.len() < RAW_FLAG as usize,
         "batch container section is too large"
@@ -334,11 +396,11 @@ fn store_bytes(compressor: &mut Compress, input: &[u8], out: &mut Vec<u8>) -> Re
     if !finished || out.len() - start >= input.len() {
         out.truncate(start);
         out.extend_from_slice(input);
-        return Ok(Section::raw(input));
+        return Ok(Section::raw(input, digest));
     }
     Ok(Section {
         code: (out.len() - start) as u32,
-        check: Check::Sha256(FastSha256::digest(&out[start..])),
+        check: digest.check(&out[start..]),
     })
 }
 
@@ -792,6 +854,7 @@ pub(crate) struct BatchWriter {
     file: Option<BufWriter<File>>,
     retained: Option<RetainedPackBytes>,
     encoding: Option<SegmentEncoding>,
+    section_digest: SectionDigest,
     export_digest: Option<(FastSha256, u64)>,
     /// Bytes of each column not yet sealed into a segment.
     buffers: [Vec<u8>; COLUMNS],
@@ -807,6 +870,10 @@ pub(crate) struct BatchWriter {
 
 impl BatchWriter {
     pub(crate) fn new(root: &Path, binary_id: &str) -> Result<Self> {
+        Self::with_digest(root, binary_id, migration::writer_for(root)?)
+    }
+
+    fn with_digest(root: &Path, binary_id: &str, section_digest: SectionDigest) -> Result<Self> {
         Ok(Self {
             root: root.to_owned(),
             directory: directory(root, binary_id)?,
@@ -816,6 +883,7 @@ impl BatchWriter {
             file: None,
             retained: None,
             encoding: None,
+            section_digest,
             export_digest: None,
             buffers: Default::default(),
             segments: Vec::new(),
@@ -963,7 +1031,7 @@ impl BatchWriter {
         Ok(())
     }
 
-    fn seal(&mut self, column: u8, raw: &[u8]) -> Result<()> {
+    fn open_staging(&mut self) -> Result<()> {
         if self.file.is_none() && self.retained.is_none() {
             #[cfg(target_os = "macos")]
             crate::macos_path_trust::admit_original_path(
@@ -1025,6 +1093,11 @@ impl BatchWriter {
             self.temporary = Some(path);
             self.file = Some(BufWriter::with_capacity(64 * 1024, file));
         }
+        Ok(())
+    }
+
+    fn seal(&mut self, column: u8, raw: &[u8]) -> Result<()> {
+        self.open_staging()?;
         ensure!(
             self.segments.len() < MAX_SEGMENTS,
             "batch container holds too many segments"
@@ -1038,10 +1111,10 @@ impl BatchWriter {
             }
         });
         let (section, stored) = match encoding {
-            SegmentEncoding::Raw => (Section::raw(raw), raw),
+            SegmentEncoding::Raw => (Section::raw(raw, self.section_digest), raw),
             SegmentEncoding::Deflate(compressor) => {
                 self.scratch.clear();
-                let section = store_bytes(compressor, raw, &mut self.scratch)?;
+                let section = store_bytes(compressor, raw, &mut self.scratch, self.section_digest)?;
                 (section, self.scratch.as_slice())
             }
         };
@@ -1098,7 +1171,12 @@ impl BatchWriter {
             .iter()
             .map(|(_, section, _)| section.stored_len() as u64)
             .sum();
-        let index = encode_index(&self.segments, &self.entries, index_offset)?;
+        let index = encode_index(
+            &self.segments,
+            &self.entries,
+            index_offset,
+            self.section_digest,
+        )?;
         let first = self.entries.iter().map(|entry| entry.address).min();
         let last = self.entries.iter().map(|entry| entry.address).max();
         let name = container_name(
@@ -1285,7 +1363,12 @@ impl BatchWriter {
         );
         if self.state == WriterState::Open {
             self.seal_container()?;
+            migration::pin_writer(&self.root, self.section_digest)?;
         }
+        self.publish_sealed(leaf_only)
+    }
+
+    fn publish_sealed(&mut self, leaf_only: bool) -> Result<Option<&Path>> {
         if self.state == WriterState::Sealed {
             let file = self.file.as_ref().expect("staging file is open").get_ref();
             let temporary = self.temporary.as_ref().expect("staging file exists");
@@ -1335,7 +1418,7 @@ impl BatchWriter {
                     }
                 }
                 // The name is the SHA-256 of the index, and the index holds
-                // the SHA-256 of every stored section, so an existing file
+                // the digest of every stored section, so an existing file
                 // whose index and sections verify is this staged file byte
                 // for byte. A file planted under the name with other
                 // sections fails here and is replaced below.
@@ -1343,6 +1426,9 @@ impl BatchWriter {
                     let existing = ContainerIndex::load(&destination)
                         .and_then(|index| index.verify_sections());
                     if let Err(damage) = existing {
+                        if damage.is::<Blake3SectionsRequired>() {
+                            return Err(damage);
+                        }
                         // The published file is damaged. The staged file is
                         // synced and holds the bytes this name stands for,
                         // so it takes the name. Refusing instead would fail
@@ -1420,14 +1506,18 @@ impl BatchWriter {
             self.state = WriterState::Durable;
             forget_listing(&self.directory);
             release_container(&destination);
-            // What the published name holds is what this writer put in it.
-            remember_held(
-                &destination,
-                self.entries.iter().map(|entry| {
-                    let [a, b, c, d, ..] = entry.artifact_id;
-                    (entry.address, entry.kind, [a, b, c, d])
-                }),
-            );
+            // A migrated container copies an existing verified index. It has
+            // no pending writer entries to record in the address cache.
+            if !self.entries.is_empty() {
+                // What the published name holds is what this writer put in it.
+                remember_held(
+                    &destination,
+                    self.entries.iter().map(|entry| {
+                        let [a, b, c, d, ..] = entry.artifact_id;
+                        (entry.address, entry.kind, [a, b, c, d])
+                    }),
+                );
+            }
             fault_at(PublicationStep::DirectorySynced);
         }
         Ok(self.destination.as_deref())
@@ -1507,13 +1597,17 @@ fn encode_index(
     segments: &[(u8, Section, u32)],
     entries: &[WrittenEntry],
     index_offset: u64,
+    section_digest: SectionDigest,
 ) -> Result<Vec<u8>> {
     let mut index = Vec::new();
     index.extend_from_slice(&u32::try_from(entries.len())?.to_le_bytes());
     index.extend_from_slice(&u32::try_from(segments.len())?.to_le_bytes());
     for (column, section, raw) in segments {
-        let Check::Sha256(digest) = section.check else {
-            bail!("batch containers are written with SHA-256 section digests only");
+        let digest = match (section_digest, section.check) {
+            (SectionDigest::Sha256, Check::Sha256(digest)) => digest,
+            #[cfg(feature = "blake3-sections")]
+            (SectionDigest::Blake3, Check::Blake3(digest)) => digest,
+            _ => bail!("batch container section digest does not match the footer format"),
         };
         index.push(*column);
         index.extend_from_slice(&section.code.to_le_bytes());
@@ -1545,7 +1639,7 @@ fn encode_index(
         index_len <= MAX_INDEX_BYTES,
         "batch container index exceeds its size limit"
     );
-    index.extend_from_slice(&MAGIC);
+    index.extend_from_slice(&section_digest.magic());
     index.extend_from_slice(&index_offset.to_le_bytes());
     index.extend_from_slice(&index_len.to_le_bytes());
     index.extend_from_slice(&(entries.len() as u32).to_le_bytes());
@@ -1871,17 +1965,16 @@ fn admitted(path: &Path, name: &ContainerName) -> Result<Arc<OpenContainer>> {
     // needs. Another store may become one, so its files are not held.
     if let Some(holding) = holding
         && local_root_for_container(path).is_none_or(crate::store::trust::checks_are_settled)
-        && has_sha256_sections(&file)?
+        && has_digest_sections(&file)?
     {
         holding.keep(name.digest, &file);
     }
     Ok(file)
 }
 
-/// Whether an open container has the footer magic of SHA-256 section
-/// digests. Its index, whose digest in the name covers the magic, is
-/// verified before anything is read with it.
-fn has_sha256_sections(file: &Arc<OpenContainer>) -> Result<bool> {
+/// Only hold a handle for a supported cryptographic section check.
+/// The name binds the magic through the verified index and footer.
+fn has_digest_sections(file: &Arc<OpenContainer>) -> Result<bool> {
     let mut source = HandleSource::new(Arc::clone(file));
     let length = source.seek(SeekFrom::End(0))?;
     let Some(footer) = length.checked_sub(FOOTER_BYTES as u64) else {
@@ -1890,7 +1983,7 @@ fn has_sha256_sections(file: &Arc<OpenContainer>) -> Result<bool> {
     source.seek(SeekFrom::Start(footer))?;
     let mut magic = [0; 8];
     source.read_exact(&mut magic)?;
-    Ok(magic == MAGIC)
+    Ok(magic == MAGIC_SHA256 || (cfg!(feature = "blake3-sections") && magic == MAGIC_BLAKE3))
 }
 
 impl ContainerIndex {
@@ -1927,15 +2020,11 @@ impl ContainerIndex {
         file.read_exact(&mut footer)?;
         // The magic is part of the hash in the name, so a container cannot
         // be relabelled as the older format to weaken its section checks.
-        let sha256_sections = match &footer[..8] {
-            magic if magic == MAGIC => true,
-            magic if magic == MAGIC_CRC => false,
+        let magic: [u8; 8] = footer[..8].try_into()?;
+        let row_bytes = match magic {
+            MAGIC_SHA256 | MAGIC_BLAKE3 => ROW_BYTES,
+            MAGIC_CRC => ROW_BYTES_CRC,
             _ => bail!("invalid batch container footer magic"),
-        };
-        let row_bytes = if sha256_sections {
-            ROW_BYTES
-        } else {
-            ROW_BYTES_CRC
         };
         let index_offset = u64::from_le_bytes(footer[8..16].try_into()?);
         let index_len = u64::from_le_bytes(footer[16..24].try_into()?);
@@ -1960,6 +2049,9 @@ impl ContainerIndex {
             FastSha256::digest(&index) == name.digest,
             "batch container index failed SHA-256 verification"
         );
+        if magic == MAGIC_BLAKE3 && !cfg!(feature = "blake3-sections") {
+            return Err(Blake3SectionsRequired.into());
+        }
 
         let mut cursor = Cursor(&index[..index_len as usize]);
         ensure!(
@@ -1981,11 +2073,18 @@ impl ContainerIndex {
         for position in 0..segment_count {
             let column = cursor.byte()?;
             let code = cursor.u32()?;
-            let (check, raw) = if sha256_sections {
-                let raw = cursor.u32()?;
-                (Check::Sha256(cursor.take(32)?.try_into()?), raw)
-            } else {
+            let (check, raw) = if magic == MAGIC_CRC {
                 (Check::Crc32(cursor.u32()?), cursor.u32()?)
+            } else {
+                let raw = cursor.u32()?;
+                let digest = cursor.take(32)?.try_into()?;
+                let check = match magic {
+                    MAGIC_SHA256 => Check::Sha256(digest),
+                    #[cfg(feature = "blake3-sections")]
+                    MAGIC_BLAKE3 => Check::Blake3(digest),
+                    _ => bail!("unsupported batch container digest"),
+                };
+                (check, raw)
             };
             let section = Section { code, check };
             // A section is stored deflated only when that is smaller, so no
@@ -2884,7 +2983,7 @@ pub(crate) fn start_export_window() {
 #[test]
 fn worker_window_bounds_memory_and_checks_source_bytes() {
     let mut window = ExportWindow::default();
-    let section = Section::raw(&[2, 3]);
+    let section = Section::raw(&[2, 3], SectionDigest::writing());
     let segment = |id: usize| CachedSegment {
         container: PathBuf::from("test"),
         segment: id,
@@ -2897,7 +2996,12 @@ fn worker_window_bounds_memory_and_checks_source_bytes() {
     assert!(row.matches(section, 2, &[2, 3], 2));
     assert!(!row.matches(section, 2, &[2, 4], 2));
     assert!(!row.matches(section, 2, &[2, 3], 3));
-    assert!(!row.matches(Section::raw(&[2, 4]), 2, &[2, 3], 2));
+    assert!(!row.matches(
+        Section::raw(&[2, 4], SectionDigest::writing()),
+        2,
+        &[2, 3],
+        2
+    ));
     assert!(!row.matches(section, 3, &[2, 3], 2));
     for id in 0..MAX_CACHED_SEGMENTS + 2 {
         window.remember(segment(id));
@@ -3479,7 +3583,8 @@ impl Seek for PackSource {
 /// are returned, it lists the directory again before reporting a miss, and a
 /// damaged container that could hold the pack is an error instead of a
 /// miss. Without one, a slightly stale listing and damaged containers are
-/// skipped, because the caller can rebuild the pack.
+/// skipped, because the caller can rebuild the pack. A recognized format
+/// requiring another build is always reported.
 pub(crate) fn find(
     directory: &Path,
     address: u64,
@@ -3514,6 +3619,7 @@ pub(crate) fn find(
             };
             let index = match read {
                 Ok(index) => index,
+                Err(error) if error.is::<Blake3SectionsRequired>() => return Err(error),
                 Err(error) => {
                     damaged.get_or_insert(error);
                     continue;
@@ -3588,6 +3694,7 @@ pub(crate) enum Held {
 /// and reads no file but a container not looked into before. A damaged or
 /// refused container is a miss, so the caller writes the pack again, and so
 /// is a derived entry whose header and payload size `readable` refuses.
+/// An unsupported digest is a build error and must not trigger a rewrite.
 pub(crate) fn held(
     directory: &Path,
     address: u64,
@@ -3645,8 +3752,10 @@ pub(crate) fn held(
             file.verify_intact(&index)?;
             Ok(true)
         };
-        if look().unwrap_or(false) {
-            return Ok(Held::Own);
+        match look() {
+            Ok(true) => return Ok(Held::Own),
+            Err(error) if error.is::<Blake3SectionsRequired>() => return Err(error),
+            _ => {}
         }
     }
     Ok(if others.is_empty() {
@@ -3715,6 +3824,7 @@ pub(crate) fn graph_addresses(
                     .filter(|entry| entry.kind == Kind::Graph)
                     .map(|entry| entry.address),
             ),
+            Err(error) if error.is::<Blake3SectionsRequired>() => return Err(error),
             Err(_) => complete = false,
         }
     }
@@ -4344,7 +4454,12 @@ mod tests {
         // and last address and the SHA-256 of the index and footer.
         let bytes = fs::read(&path).unwrap();
         let footer = &bytes[bytes.len() - 32..];
-        assert_eq!(&footer[..8], b"ZWDBAT03");
+        let expected = if crate::content_hash::write_blake3_sections() {
+            b"ZWDBAT04"
+        } else {
+            b"ZWDBAT03"
+        };
+        assert_eq!(&footer[..8], expected);
         let index_offset = u64::from_le_bytes(footer[8..16].try_into().unwrap()) as usize;
         let index_len = u64::from_le_bytes(footer[16..24].try_into().unwrap()) as usize;
         assert_eq!(index_offset + index_len + 32, bytes.len());
@@ -4419,7 +4534,8 @@ mod tests {
         let raw = text(20_000);
         let mut compressor = Compress::new(Compression::new(DEFLATE_LEVEL), false);
         let mut stored = Vec::new();
-        let section = store_bytes(&mut compressor, &raw, &mut stored).unwrap();
+        let section =
+            store_bytes(&mut compressor, &raw, &mut stored, SectionDigest::writing()).unwrap();
         assert_eq!(section.code & RAW_FLAG, 0, "text deflates");
         let mut inflater = Decompress::new(false);
         for length in [1, 100, 8192, 19_999] {
@@ -4446,7 +4562,8 @@ mod tests {
                 text(30_000 + index)
             };
             let mut stored = b"previous".to_vec();
-            let section = store_bytes(&mut compressor, &raw, &mut stored).unwrap();
+            let section =
+                store_bytes(&mut compressor, &raw, &mut stored, SectionDigest::writing()).unwrap();
             assert_eq!(&stored[..8], b"previous", "the bytes before are kept");
             assert_eq!(section.stored_len(), stored.len() - 8);
             let mut back = vec![0; raw.len()];
@@ -4622,7 +4739,11 @@ mod tests {
         assert!(patch(0, b"ZWDBAT01").is_err());
         // Nor relabelled as the earlier format: the magic is under the name.
         assert!(patch(0, b"ZWDBAT02").is_err());
-        assert!(patch(0, b"ZWDBAT03").is_ok());
+        let written = SectionDigest::writing().magic();
+        assert_eq!(patch(0, b"ZWDBAT03").is_ok(), written == MAGIC_SHA256);
+        assert_eq!(patch(0, b"ZWDBAT04").is_ok(), written == MAGIC_BLAKE3);
+        assert!(patch(0, b"ZWDBAT05").is_err());
+        assert!(patch(0, &written).is_ok());
         // Only the canonical spelling names a container.
         for name in [
             "1000-2000-00.zwb".to_owned(),
@@ -5255,7 +5376,7 @@ mod tests {
         let bytes = fs::read(path).unwrap();
         let footer_at = bytes.len() - FOOTER_BYTES;
         let footer = &bytes[footer_at..];
-        assert_eq!(footer[..8], MAGIC);
+        assert_eq!(footer[..8], SectionDigest::writing().magic());
         let index_offset = u64::from_le_bytes(footer[8..16].try_into().unwrap()) as usize;
         let index = &bytes[index_offset..footer_at];
         let segment_count = u32::from_le_bytes(index[4..8].try_into().unwrap()) as usize;
@@ -5325,6 +5446,62 @@ mod tests {
         writer.commit().unwrap().unwrap().to_owned()
     }
 
+    /// The uncompressed bytes of the only segment are "abc". Construct
+    /// both layouts from known answers, even in a build without BLAKE3.
+    #[test]
+    fn segment_versions_preserve_pins_and_reject_unsupported_reads() -> Result<()> {
+        let samples = [(1, Kind::Semantic, b"abc".to_vec(), Vec::new())];
+        let pin = sha256_hex(b"abc");
+        let sha256 = parse_digest(&pin).unwrap();
+        let blake3 =
+            parse_digest("6437b3ac38465133ffb63b75273a8db548c558465d79db03fd359c6cd5bd9d85")
+                .unwrap();
+        for (magic, digest) in [(MAGIC_SHA256, sha256), (MAGIC_BLAKE3, blake3)] {
+            let root = Scratch::new("version");
+            let dir = directory(&root.0, BINARY)?;
+            let written = publish_raw(&root.0, &samples);
+            let mut bytes = fs::read(&written)?;
+            let footer = bytes.len() - FOOTER_BYTES;
+            let index = u64::from_le_bytes(bytes[footer + 8..footer + 16].try_into()?) as usize;
+            assert_eq!(&bytes[..index], b"abc");
+            // Two counts, column, stored length and raw length precede the digest.
+            let start = index + 8 + 1 + 4 + 4;
+            if magic == SectionDigest::writing().magic() {
+                assert_eq!(bytes[start..start + 32], digest);
+            }
+            bytes[start..start + 32].copy_from_slice(&digest);
+            bytes[footer..footer + 8].copy_from_slice(&magic);
+            let name = container_name(1, 1, &Sha256::digest(&bytes[index..]).into());
+            let path = dir.join(name);
+            if path != written {
+                fs::rename(&written, &path)?;
+                fs::write(&path, &bytes)?;
+            }
+            if magic == MAGIC_BLAKE3 && !cfg!(feature = "blake3-sections") {
+                for error in [
+                    ContainerIndex::load(&path).err().unwrap(),
+                    ContainerIndex::locate_capsule_entries(&path, &bytes)
+                        .err()
+                        .unwrap(),
+                    find(&dir, 1, Kind::Semantic, None).err().unwrap(),
+                    find(&dir, 1, Kind::Semantic, Some(&pin)).err().unwrap(),
+                    holds(&dir, 1, Kind::Semantic, &pin).unwrap_err(),
+                ] {
+                    assert!(error.is::<Blake3SectionsRequired>(), "{error:#}");
+                    assert!(error.to_string().contains("--features blake3-sections"));
+                }
+                assert_eq!(fs::read(&path)?, bytes);
+                continue;
+            }
+            read_all(&root.0, &samples)?;
+            let entries = ContainerIndex::locate_capsule_entries(&path, &bytes)?;
+            assert_eq!(entries[0].1.artifact_id()?, pin);
+            bytes[0] ^= 1;
+            assert!(ContainerIndex::locate_capsule_entries(&path, &bytes).is_err());
+        }
+        Ok(())
+    }
+
     /// Every payload a pinned lookup returns without an error.
     fn payloads(root: &Path, samples: &[Sample]) -> Vec<Result<Vec<u8>>> {
         let directory = directory(root, BINARY).unwrap();
@@ -5345,8 +5522,8 @@ mod tests {
     /// build writes refuses a substituted section where the earlier one
     /// could not see it.
     #[test]
-    fn earlier_containers_still_read_and_only_sha256_sections_refuse_a_swap() {
-        let current_root = Scratch::new("sections-sha256");
+    fn earlier_containers_still_read_and_digest_sections_refuse_a_swap() {
+        let current_root = Scratch::new("sections-digest");
         let legacy_root = Scratch::new("sections-crc32");
         let samples = samples();
         let current = publish_raw(&current_root.0, &samples);
@@ -5388,7 +5565,12 @@ mod tests {
             .unwrap()
             .verify_sections()
             .unwrap_err();
-        assert!(refusal.to_string().contains("SHA-256"), "{refusal:#}");
+        let algorithm = if crate::content_hash::write_blake3_sections() {
+            "BLAKE3"
+        } else {
+            "SHA-256"
+        };
+        assert!(refusal.to_string().contains(algorithm), "{refusal:#}");
         let served = payloads(&current_root.0, &samples);
         assert!(served.iter().any(Result::is_err));
         for (read, sample) in served.iter().zip(&samples) {

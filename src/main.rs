@@ -930,8 +930,22 @@ impl SearchPaging {
 
 #[derive(Subcommand)]
 enum Command {
-    /// Report the content hash scheme and selected sweep backend without opening a store.
-    HashInfo,
+    /// Report content IDs, supported formats and the project or new-store writer.
+    HashInfo {
+        #[arg(long)]
+        store: Option<PathBuf>,
+    },
+    /// Convert a local project's batch checksums. Keeps verified versioned backups.
+    Migrate {
+        #[arg(long, default_value = ".zword")]
+        store: PathBuf,
+        /// 04 uses BLAKE3. 03 restores the SHA-256 layout for older readers.
+        #[arg(long, default_value = "04", value_parser = ["03", "04"])]
+        to: String,
+        /// Verify every input and report the plan without writing.
+        #[arg(long)]
+        dry_run: bool,
+    },
     /// Inspect an artifact or list archive members without extracting them.
     Inspect(InspectArgs),
     /// Inspect read-only IDA database functions, names, types, records, ranges, or flags.
@@ -2896,6 +2910,11 @@ fn run_with_store(
     declared_store: Option<&Path>,
     _args: &[OsString],
 ) -> Result<()> {
+    // Never hydrate a bootstrap or install a lease on a packed store
+    // for a migration. The explicit migrator admits the native root itself.
+    if matches!(&command, Command::Migrate { .. }) {
+        return run(command);
+    }
     let requested = match &command {
         Command::SweepExport(args) => Some(args.store.as_path()),
         _ => declared_store,
@@ -3063,7 +3082,12 @@ fn persisted_native_store(command: &mut Command) -> Option<&mut PathBuf> {
 
 fn run(command: Command) -> Result<()> {
     match command {
-        Command::HashInfo => println!("{}", zword::content_hash::info()),
+        Command::HashInfo { store } => {
+            println!("{}", zword::batch_pack::hash_info(store.as_deref())?)
+        }
+        Command::Migrate { store, to, dry_run } => {
+            println!("{}", zword::batch_pack::migrate(&store, &to, dry_run)?)
+        }
         Command::Firmware(command) => zword::raw_firmware_cli::run(command)?,
         Command::I64Inspect {
             path,

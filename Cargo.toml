@@ -1,6 +1,6 @@
 [package]
 name = "zword"
-version = "0.2.6"
+version = "0.3.0-rc.1"
 edition = "2024"
 # The oldest toolchain that builds every target with the locked dependencies
 # (ra_ap_* 0.0.360 declare 1.98); checked with `cargo +1.98.1 check --all-targets`.
@@ -24,9 +24,13 @@ exclude = [
 ring = { version = "=0.17.14", default-features = false, optional = true }
 
 [features]
+default = ["blake3-sections"]
 # Opt-in CPU-dispatched SHA-256 on supported hosts. The normal build keeps
 # the existing RustCrypto dispatch path for these operations.
 native-sha256 = ["dep:ring"]
+# ZWDBAT04 for new projects. Existing projects keep their format until
+# explicitly migrated. ZWORD_BATCH_FORMAT=03 opts out for new projects.
+blake3-sections = ["dep:blake3"]
 # mimalloc as the global allocator: 10 to 17% less sweep CPU, 24 to 46% more
 # peak RSS (benchmarks/results/speed-batch7). Off by default.
 mimalloc = ["dep:mimalloc"]
@@ -88,6 +92,7 @@ anyhow = "1.0"
 mimalloc = { version = "=0.1.52", optional = true, features = ["v2"] }
 axum = "0.8"
 base64 = "0.23"
+blake3 = { version = "=1.8.2", optional = true }
 clap = { version = "4.5", features = ["derive"] }
 ctr = "0.9"
 # The zlib-rs backend (zip enables it too): batch containers switch one

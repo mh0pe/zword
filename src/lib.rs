@@ -24,18 +24,14 @@ static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
 /// and a sweep profile name. An artifact ID is a digest over these, so it
 /// changes with this string.
 ///
-/// A build of the package uses the package version. The unit tests of this
-/// library use `RECORDED_UNDER` instead, the package version their recorded
-/// artifact IDs, sweep keys and manifests were made with, so those tests
-/// compare real IDs whatever the package version is now. The names are
-/// compile-time constants joined with `concat!`, which is why the version
-/// is chosen here and not passed to each derivation as an argument.
-/// `a_real_build_names_its_artifacts_after_the_package_version` in
-/// `tests/sweep_run_to_completion.rs` checks the names a real build stores.
+/// The 0.3 storage release changes the section representation only.
+/// Keep the 0.2.6 analyzer identity so migrated manifests and sweep plans
+/// still match. A semantic change to analysis must bump this separately.
+/// Unit tests use the identity of their recorded fixtures instead.
 #[cfg(not(test))]
 macro_rules! identity_version {
     () => {
-        env!("CARGO_PKG_VERSION")
+        "0.2.6"
     };
 }
 #[cfg(test)]
@@ -44,6 +40,9 @@ macro_rules! identity_version {
         "0.1.0"
     };
 }
+
+/// Version used for analyzer-derived keys, independent of physical storage.
+pub const ANALYZER_VERSION: &str = identity_version!();
 
 /// The package version the recorded artifact IDs in this library's unit
 /// tests were made with. Changing it invalidates every one of them.

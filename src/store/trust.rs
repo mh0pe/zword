@@ -1681,6 +1681,11 @@ fn bind_windows_store_root(root: &Path, created: bool, record: bool) -> Result<(
 /// accounts can change; see `bind_windows_store_root`). A path with no folder passes: the store is
 /// bound when it is created. Does nothing on other platforms.
 pub fn admit_store_location(root: &Path) -> Result<()> {
+    admit_location(root)?;
+    crate::batch_pack::migration::reader_lease(root)
+}
+
+pub(crate) fn admit_location(root: &Path) -> Result<()> {
     #[cfg(windows)]
     if fs::symlink_metadata(root).is_ok_and(|metadata| metadata.is_dir()) {
         bind_windows_store_root(root, false, false)?;

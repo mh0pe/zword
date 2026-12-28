@@ -99,18 +99,50 @@ fn sha_instructions() -> Option<bool> {
     }
 }
 
+/// Invalid values fail closed to the older writer. A typo must never
+/// trigger a storage upgrade. Read the choice once per batch writer.
+pub(crate) fn write_blake3_sections() -> bool {
+    cfg!(feature = "blake3-sections")
+        && std::env::var_os("ZWORD_BATCH_FORMAT").is_none_or(|value| value == "04")
+}
+
 /// Stable content identifier scheme. This version is independent of the
 /// package version and the framing version of a pack.
 pub const SCHEME_VERSION: u32 = 1;
 
-/// Describe the sweep digest implementation without inspecting a store.
+/// Describe the writer and the accepted batch formats without opening a store.
+/// A batch section checksum is independent of a manifest's artifact ID.
 pub fn info() -> serde_json::Value {
+    info_with_writer(write_blake3_sections())
+}
+
+pub(crate) fn info_with_writer(blake3: bool) -> serde_json::Value {
     serde_json::json!({
         "algorithm": "sha256",
         "scheme_version": SCHEME_VERSION,
         "digest_bytes": 32,
         "untagged_scheme": "sha256-v1",
         "sweep_backend": backend::NAME,
+        "analyzer_version": crate::ANALYZER_VERSION,
+        "batch_sections": if blake3 {
+            serde_json::json!({
+                "algorithm": "blake3-256",
+                "write_format": "ZWDBAT04",
+                "read_formats": ["ZWDBAT02", "ZWDBAT03", "ZWDBAT04"],
+                "breaking_format": true,
+            })
+        } else {
+            serde_json::json!({
+                "algorithm": "sha256",
+                "write_format": "ZWDBAT03",
+                "read_formats": if cfg!(feature = "blake3-sections") {
+                    &["ZWDBAT02", "ZWDBAT03", "ZWDBAT04"][..]
+                } else {
+                    &["ZWDBAT02", "ZWDBAT03"][..]
+                },
+                "breaking_format": false,
+            })
+        },
         "cpu_sha256_instructions": sha_instructions(),
         "architecture": std::env::consts::ARCH,
     })

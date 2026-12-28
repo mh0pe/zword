@@ -297,16 +297,12 @@ fn versions_before(bytes: &[u8], suffix: &str) -> Vec<String> {
     found
 }
 
-/// A real build names what it stores after the package version: the sweep
-/// profile, the graph analyzer and the analyzer version of a decompilation
-/// manifest. The library's unit tests derive those names under the version
-/// their recorded artifact IDs were made with (`identity_version!` in
-/// `src/lib.rs`); this test links the library as a release does, so it
-/// fails if that test-only version ever reaches a real build, or if a real
-/// build stops following the package version.
+/// A storage-only update must preserve the real analyzer version. Pin the
+/// pre-migration value independently of both fixtures and package version.
 #[test]
-fn a_real_build_names_its_artifacts_after_the_package_version() -> Result<()> {
-    const PACKAGE: &str = env!("CARGO_PKG_VERSION");
+fn a_real_build_preserves_pre_migration_artifact_identities() -> Result<()> {
+    const EXPECTED: &str = "0.2.6";
+    assert_eq!(zword::ANALYZER_VERSION, EXPECTED);
     let (plan, _rows, packs) = baseline(4)?;
     let mut stored = Vec::new();
     let mut pending = vec![plan.root.clone()];
@@ -326,7 +322,7 @@ fn a_real_build_names_its_artifacts_after_the_package_version() -> Result<()> {
         .collect();
     assert!(!profiles.is_empty(), "no sweep profile name in the store");
     assert!(
-        profiles.iter().all(|version| version == PACKAGE),
+        profiles.iter().all(|version| version == EXPECTED),
         "{profiles:?}"
     );
     let analyzers: Vec<String> = packs
@@ -335,7 +331,7 @@ fn a_real_build_names_its_artifacts_after_the_package_version() -> Result<()> {
         .collect();
     assert!(!analyzers.is_empty(), "no graph analyzer name in the packs");
     assert!(
-        analyzers.iter().all(|version| version == PACKAGE),
+        analyzers.iter().all(|version| version == EXPECTED),
         "{analyzers:?}"
     );
     let manifests: Vec<String> = packs
@@ -356,7 +352,7 @@ fn a_real_build_names_its_artifacts_after_the_package_version() -> Result<()> {
         "no decompilation manifest in the packs"
     );
     assert!(
-        manifests.iter().all(|version| version == PACKAGE),
+        manifests.iter().all(|version| version == EXPECTED),
         "{manifests:?}"
     );
     Ok(())
