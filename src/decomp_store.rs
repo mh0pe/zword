@@ -1548,13 +1548,20 @@ fn decode_batch_manifest(
     payload_bytes: u64,
     bytes: Vec<u8>,
 ) -> Result<Arc<Manifest>> {
-    let manifest = PACK_MANIFESTS.get_or_decode(artifact_id, payload_bytes, bytes, |bytes| {
+    let decode = |bytes: &[u8]| -> Result<Manifest> {
         let decoded = serde_json::from_slice(bytes)
             .with_context(|| format!("decoding semantic JSON {artifact_id}"))?;
         let mut manifest = validate_manifest(decoded, binary_id, address)?;
         manifest.index_pack(payload_bytes)?;
         Ok(manifest)
-    })?;
+    };
+    // Each scoped export worker visits a pin once. Sharing the interactive
+    // manifest cache here takes its lock and evicts unrelated pages. The
+    // manifest bytes are still freshly pinned, decoded and validated.
+    if batch_pack::is_export_worker() {
+        return decode(&bytes).map(Arc::new);
+    }
+    let manifest = PACK_MANIFESTS.get_or_decode(artifact_id, payload_bytes, bytes, decode)?;
     validate_manifest_identity(&manifest, binary_id, address)?;
     Ok(manifest)
 }
@@ -1785,9 +1792,9 @@ fn verify_blobs(storage: &mut BlobStorage, manifest: &Manifest) -> Result<()> {
             hasher.update(&scratch[..bytes]);
             remaining -= bytes as u64;
         }
-        let digest = crate::analysis::hex(&hasher.finalize());
+        let digest = hasher.finalize();
         ensure!(
-            digest == blob.sha256,
+            FastSha256::matches_hex(&digest, &blob.sha256),
             "SHA-256 verification failed for semantic blob {}",
             blob.sha256
         );
@@ -1963,13 +1970,14 @@ fn visit_verified_lines(
         graph_artifact_id == Some(manifest.graph_artifact_id.as_str()),
         "decompilation graph does not match the sweep result"
     );
+    let mut scratch = Vec::new();
     for chunk in &manifest.chunks {
         if manifest.line_encoding == Some(line_codec::LINE_ENCODING) {
             // An export walks each chunk once. Avoid filling the interactive
             // page cache and allocating a SourceLine and token vector per line.
-            let bytes = storage.read_blob(&chunk.blob)?;
-            verify_chunk(&chunk.blob, &bytes)?;
-            let lines = line_codec::verified_text(&bytes, MAX_DECOMPILATION_PAGE_LINES)?;
+            storage.read_blob_into(&chunk.blob, &mut scratch)?;
+            verify_chunk(&chunk.blob, &scratch)?;
+            let lines = line_codec::verified_text(&scratch, MAX_DECOMPILATION_PAGE_LINES)?;
             ensure!(
                 lines.len() == chunk.line_count,
                 "pseudocode chunk has an unexpected line count"
@@ -2048,25 +2056,38 @@ impl BlobStorage {
     }
 
     fn read_blob(&mut self, blob: &SemanticBlob) -> Result<Vec<u8>> {
+        let mut bytes = Vec::new();
+        self.read_blob_into(blob, &mut bytes)?;
+        Ok(bytes)
+    }
+
+    fn read_blob_into(&mut self, blob: &SemanticBlob, bytes: &mut Vec<u8>) -> Result<()> {
         // The size comes from the manifest. Memory grows with the bytes
         // actually read, so a manifest that claims 256 MiB over a small
         // file costs what the file holds, not what it claims.
         const FIRST_READ: u64 = 1024 * 1024;
-        let mut bytes = Vec::with_capacity(blob.bytes.min(FIRST_READ) as usize);
+        bytes.clear();
+        if blob.bytes <= FIRST_READ
+            && let Self::Batch(reader) = self
+        {
+            bytes.resize(blob.bytes as usize, 0);
+            return reader.read_blob_at(blob.pack_offset, bytes);
+        }
+        bytes.reserve_exact(blob.bytes.min(FIRST_READ) as usize);
         self.seek_blob(blob, 0)?
             .take(blob.bytes)
-            .read_to_end(&mut bytes)?;
+            .read_to_end(bytes)?;
         ensure!(
             bytes.len() as u64 == blob.bytes,
             "semantic blob is shorter than its manifest says"
         );
-        Ok(bytes)
+        Ok(())
     }
 }
 
 fn verify_chunk(blob: &SemanticBlob, bytes: &[u8]) -> Result<()> {
     ensure!(
-        crate::analysis::hex(&FastSha256::digest(bytes)) == blob.sha256,
+        FastSha256::matches_hex(&FastSha256::digest(bytes), &blob.sha256),
         "SHA-256 verification failed for pseudocode chunk {}",
         blob.sha256
     );
@@ -2136,6 +2157,7 @@ fn read_manifest(
     address: u64,
     artifact_id: &str,
 ) -> Result<(BlobStorage, Arc<Manifest>)> {
+    let _timing = crate::wall::enter(crate::wall::Stage::Manifest);
     validate_digest(artifact_id)?;
     // Every pinned read of a semantic artifact comes through here.
     crate::store::trust::require(root, artifact_id, "decompilation")?;
@@ -3022,7 +3044,7 @@ fn pack_path(directory: &Path, digest: &str) -> PathBuf {
 
 fn decode_hashed_json<T: DeserializeOwned>(bytes: &[u8], digest: &str) -> Result<T> {
     ensure!(
-        crate::analysis::hex(&FastSha256::digest(bytes)) == digest,
+        FastSha256::matches_hex(&FastSha256::digest(bytes), digest),
         "SHA-256 verification failed for semantic JSON {digest}"
     );
     serde_json::from_slice(bytes).with_context(|| format!("decoding semantic JSON {digest}"))

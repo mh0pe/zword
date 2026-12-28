@@ -1171,6 +1171,7 @@ impl Chunk {
     }
 
     fn decode(mut self, root: &Path, binary_id: &str) -> Result<Self> {
+        let _timing = crate::wall::enter(crate::wall::Stage::Replay);
         self.bytes.clear();
         self.encoded.clear();
         self.encoded.resize(self.rows.len(), None);
@@ -1197,6 +1198,7 @@ impl Chunk {
     }
 
     fn emit(&mut self, writer: &mut impl Write, root: &Path, binary_id: &str) -> Result<()> {
+        let _timing = crate::wall::enter(crate::wall::Stage::Write);
         // Most batches were already contiguous. Write each consecutive run
         // directly instead of copying it one row at a time through BufWriter.
         let mut run = 0..0;
@@ -1426,6 +1428,7 @@ fn write_sweep(
                     .result
                     .with_context(|| format!("sweep result at {address:#x} is still pending"))?;
                 if started == 0 {
+                    let _timing = crate::wall::enter(crate::wall::Stage::Write);
                     write_row(writer, root, binary_id, &result)
                         .with_context(|| format!("exporting candidate {address:#x}"))?;
                     continue;

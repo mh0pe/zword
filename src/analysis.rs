@@ -2512,8 +2512,12 @@ fn code_window<'a>(
         })
     };
     if let Some(index) = cached {
-        let window = windows.remove(index).expect("cached window index exists");
-        windows.push_front(window);
+        // Sequential decoding, especially a MIPS transfer and its slot,
+        // already uses the front window. Do not move it on every word.
+        if index != 0 {
+            let window = windows.remove(index).expect("cached window index exists");
+            windows.push_front(window);
+        }
     } else {
         let spare = if windows.len() >= cache_capacity {
             windows.pop_back().map(|window| window.bytes)
@@ -3501,6 +3505,7 @@ fn analyze_whole_function(
     inferred_arm_mode: Option<ArmMode>,
     code_only: bool,
 ) -> Result<FunctionGraph> {
+    let _timing = crate::wall::enter(crate::wall::Stage::Whole);
     // Only `Current` itself has the rules of 0.2.6. Plans without semantic
     // bit 89 arrive as `PreOutputs026` or an earlier profile.
     let outputs_026 = profile == AnalysisProfile::Current
@@ -5587,6 +5592,7 @@ fn incremental_aarch64_cut(
     graph: &mut FunctionGraph,
     cuts: &BTreeMap<u64, String>,
 ) -> Option<FunctionGraph> {
+    let _timing = crate::wall::enter(crate::wall::Stage::Refine);
     if cuts.is_empty()
         || graph
             .warnings
@@ -5664,6 +5670,44 @@ fn incremental_aarch64_cut(
         return None;
     }
     let retained = keep.iter().sum();
+    limit_use::traversed(graph.limits, retained, leaders.len());
+    // Every edge we followed was checked against an existing block start.
+    // If each surviving block is still a leader, no two blocks can merge
+    // and no new leader can split one. Keep the original instruction
+    // buffers and shorten only the last path reaching a cut.
+    if graph
+        .blocks
+        .iter()
+        .zip(&keep)
+        .all(|(block, &n)| n == 0 || leaders.contains(&block.start))
+    {
+        let mut blocks = std::mem::take(&mut graph.blocks);
+        let mut counts = keep.into_iter();
+        blocks.retain_mut(|block| {
+            let count = counts.next().expect("one count per block");
+            if count == 0 {
+                return false;
+            }
+            block.instructions.truncate(count);
+            let last = block.instructions.last_mut().expect("retained instruction");
+            if matches!(last.flow.as_str(), "call" | "indirect_call")
+                && cuts.contains_key(&last.address)
+            {
+                last.successors.clear();
+                block.successors.clear();
+            }
+            true
+        });
+        return Some(finish_graph(
+            graph.entry,
+            &[],
+            blocks,
+            calls,
+            warnings,
+            partial,
+            graph.limits,
+        ));
+    }
     let rows = std::mem::take(&mut graph.blocks)
         .into_iter()
         .zip(keep)
@@ -5676,7 +5720,6 @@ fn incremental_aarch64_cut(
             }
             (row.address, row)
         });
-    limit_use::traversed(graph.limits, retained, leaders.len());
     Some(finalize(
         graph.entry,
         &[],
@@ -8423,6 +8466,7 @@ fn traverse_for_refinement(
     defer_text: bool,
     early_stack_failure: Option<&BTreeMap<u64, u64>>,
 ) -> Result<FunctionGraph> {
+    let _timing = crate::wall::enter(crate::wall::Stage::Refine);
     if defer_text {
         analyze_seeded_with_text::<true, true>(
             source,
@@ -8610,20 +8654,6 @@ impl Slots {
             .and_then(|start| self.first_in(start, u64::MAX))
     }
 
-    /// The highest address at or below `address`, and its slot.
-    fn at_or_before(&self, address: u64) -> Option<(u64, usize)> {
-        match self {
-            Self::Sorted(sorted) => sorted
-                .partition_point(|&(key, _)| key <= address)
-                .checked_sub(1)
-                .map(|index| sorted[index]),
-            Self::Tree(tree) => tree
-                .range(..=address)
-                .next_back()
-                .map(|(&key, &slot)| (key, slot)),
-        }
-    }
-
     fn iter(&self) -> impl Iterator<Item = (u64, usize)> + '_ {
         let (sorted, tree) = match self {
             Self::Sorted(sorted) => (sorted.as_slice(), None),
@@ -8670,7 +8700,43 @@ impl Default for DecodedInstructions {
     }
 }
 
+/// Only a gap has space in which new decoding may proceed.
+enum PathStart {
+    Decoded,
+    Interior(u64),
+    GapUntil(u64),
+}
+
 impl DecodedInstructions {
+    /// One partition search locates both the potential owner and the next
+    /// obstruction. In particular, two adjacent records do not leave a gap.
+    fn path_start(&self, address: u64) -> PathStart {
+        let (before, next) = match &self.slots {
+            Slots::Sorted(sorted) => {
+                let at = sorted.partition_point(|&(key, _)| key < address);
+                let next = sorted.get(at).map(|&(key, _)| key);
+                if next == Some(address) {
+                    return PathStart::Decoded;
+                }
+                (at.checked_sub(1).map(|i| sorted[i]), next)
+            }
+            Slots::Tree(tree) => {
+                let before = tree.range(..=address).next_back().map(|(&k, &v)| (k, v));
+                if before.is_some_and(|(key, _)| key == address) {
+                    return PathStart::Decoded;
+                }
+                (before, self.slots.next_after(address))
+            }
+        };
+        if let Some((start, slot)) = before {
+            let row = self.records[slot].as_ref().expect("live instruction slot");
+            if address < start.saturating_add(u64::from(row.size)) {
+                return PathStart::Interior(start);
+            }
+        }
+        PathStart::GapUntil(next.unwrap_or(u64::MAX))
+    }
+
     #[inline]
     fn insert(&mut self, record: InstructionRecord) {
         let slot = self.records.len();
@@ -8908,17 +8974,27 @@ fn seeded_graph<const RENDER_TEXT: bool, const DEFER_TEXT: bool, const GBA: bool
     let mut saw_thumb_it = false;
 
     'work: while let Some(start) = queue.pop_front() {
-        if decoded.slots.contains_key(&start) || source.already_decoded(start) {
-            continue;
-        }
-        if let Some(owner) = covering_instruction(&decoded, start) {
-            partial = true;
-            push_warning(
-                &mut warnings,
-                format!("branch target 0x{start:x} enters instruction at 0x{owner:x}"),
-            );
-            continue;
-        }
+        // Carry the first lookup through both the window and decoder
+        // boundaries. Above the high-water mark no lookup is needed:
+        // keep the lower bound at zero until we encounter existing code.
+        let position = if start > highest_decoded_byte {
+            PathStart::GapUntil(0)
+        } else {
+            decoded.path_start(start)
+        };
+        let mut free_until = match position {
+            PathStart::Decoded => continue,
+            _ if source.already_decoded(start) => continue,
+            PathStart::Interior(owner) => {
+                partial = true;
+                push_warning(
+                    &mut warnings,
+                    format!("branch target 0x{start:x} enters instruction at 0x{owner:x}"),
+                );
+                continue;
+            }
+            PathStart::GapUntil(end) => end,
+        };
         if leaders.len() > limits.max_blocks {
             partial = true;
             push_warning(
@@ -8938,28 +9014,40 @@ fn seeded_graph<const RENDER_TEXT: bool, const DEFER_TEXT: bool, const GBA: bool
 
         let mut cursor = start;
         let mut thumb_it = ThumbItState::default();
-        // Where the next record above this path begins, once one below the
-        // highest was looked for. The path itself adds none behind it.
-        let mut free_until = 0;
+        let mut first_window = true;
         loop {
             if source.already_decoded(cursor) {
                 break;
             }
-            if decoded.slots.contains_key(&cursor) {
-                if let Some(slot) = thumb_it.slot_at(cursor) {
-                    mark_thumb_it_conflict(&mut decoded, &mut calls, cursor, slot, &mut warnings);
-                    partial = true;
+            if !first_window && cursor <= highest_decoded_byte {
+                match decoded.path_start(cursor) {
+                    PathStart::Decoded => {
+                        if let Some(slot) = thumb_it.slot_at(cursor) {
+                            mark_thumb_it_conflict(
+                                &mut decoded,
+                                &mut calls,
+                                cursor,
+                                slot,
+                                &mut warnings,
+                            );
+                            partial = true;
+                        }
+                        break;
+                    }
+                    PathStart::Interior(owner) => {
+                        partial = true;
+                        push_warning(
+                            &mut warnings,
+                            format!(
+                                "control flow at 0x{cursor:x} enters instruction at 0x{owner:x}"
+                            ),
+                        );
+                        break;
+                    }
+                    PathStart::GapUntil(end) => free_until = end,
                 }
-                break;
             }
-            if let Some(owner) = covering_instruction(&decoded, cursor) {
-                partial = true;
-                push_warning(
-                    &mut warnings,
-                    format!("control flow at 0x{cursor:x} enters instruction at 0x{owner:x}"),
-                );
-                break;
-            }
+            first_window = false;
             if decoded.slots.len() >= limits.max_instructions {
                 partial = true;
                 push_warning(
@@ -9066,32 +9154,34 @@ fn seeded_graph<const RENDER_TEXT: bool, const DEFER_TEXT: bool, const GBA: bool
                     break;
                 }
                 if current <= highest_decoded_byte && current >= free_until {
-                    if decoded.slots.contains_key(&current) {
-                        if let Some(slot) = thumb_it.slot_at(current) {
-                            mark_thumb_it_conflict(
-                                &mut decoded,
-                                &mut calls,
-                                current,
-                                slot,
-                                &mut warnings,
-                            );
-                            partial = true;
+                    match decoded.path_start(current) {
+                        PathStart::Decoded => {
+                            if let Some(slot) = thumb_it.slot_at(current) {
+                                mark_thumb_it_conflict(
+                                    &mut decoded,
+                                    &mut calls,
+                                    current,
+                                    slot,
+                                    &mut warnings,
+                                );
+                                partial = true;
+                            }
+                            stop_path = true;
+                            break;
                         }
-                        stop_path = true;
-                        break;
+                        PathStart::Interior(owner) => {
+                            partial = true;
+                            push_warning(
+                                &mut warnings,
+                                format!(
+                                    "control flow at 0x{current:x} enters instruction at 0x{owner:x}"
+                                ),
+                            );
+                            stop_path = true;
+                            break;
+                        }
+                        PathStart::GapUntil(end) => free_until = end,
                     }
-                    if let Some(owner) = covering_instruction(&decoded, current) {
-                        partial = true;
-                        push_warning(
-                            &mut warnings,
-                            format!(
-                                "control flow at 0x{current:x} enters instruction at 0x{owner:x}"
-                            ),
-                        );
-                        stop_path = true;
-                        break;
-                    }
-                    free_until = decoded.slots.next_after(current).unwrap_or(u64::MAX);
                 }
                 if decoded.slots.len() >= limits.max_instructions {
                     partial = true;
@@ -10037,13 +10127,23 @@ fn finish_graph(
     warnings.sort();
     warnings.dedup();
     let instruction_count = blocks.iter().map(|block| block.instructions.len()).sum();
-    let call_targets = blocks
+    // Both streams are ordered by instruction address. Intersect them
+    // once to exclude calls removed by Thumb repair or block clipping.
+    // No instruction scan at all is needed for a function without calls.
+    let mut addresses = blocks
         .iter()
-        .flat_map(|block| block.instructions.iter())
-        .filter_map(|instruction| calls.get(&instruction.address).copied())
-        .collect::<BTreeSet<_>>()
-        .into_iter()
-        .collect();
+        .flat_map(|block| &block.instructions)
+        .map(|record| record.address)
+        .peekable();
+    let mut call_targets = Vec::new();
+    for (site, target) in calls {
+        while addresses.next_if(|&address| address < site).is_some() {}
+        if addresses.peek() == Some(&site) {
+            call_targets.push(target);
+        }
+    }
+    call_targets.sort_unstable();
+    call_targets.dedup();
     FunctionGraph {
         schema_version: 2,
         exception_cleanup: None,
@@ -10064,18 +10164,6 @@ fn finish_graph(
         call_targets,
         warnings,
     }
-}
-
-fn covering_instruction(decoded: &DecodedInstructions, address: u64) -> Option<u64> {
-    if let Some((start, slot)) = decoded.slots.at_or_before(address) {
-        let instruction = decoded.records[slot]
-            .as_ref()
-            .expect("live instruction slot");
-        if start != address && address < start.saturating_add(instruction.size as u64) {
-            return Some(start);
-        }
-    }
-    None
 }
 
 /// In the layout zword made of a relocatable ARM object: the relocation
@@ -11756,6 +11844,65 @@ mod tests {
                     serde_json::to_value(&rendered).unwrap(),
                     serde_json::to_value(&private).unwrap(),
                 );
+            }
+        }
+    }
+
+    #[test]
+    fn retained_calls_are_sorted_deduplicated_and_skip_removed_sites() {
+        let graph = test_x64_graph(&[0x90, 0x90, 0x90, 0xc3], 0x1000, 0x1000);
+        // A removed site below and above the retained instructions, and
+        // two retained sites naming the same target.
+        let sites = BTreeMap::from([
+            (0xfff, 0x100),
+            (0x1000, 0x500),
+            (0x1001, 0x300),
+            (0x1002, 0x500),
+            (0x1004, 0x700),
+        ]);
+        let finished = finish_graph(
+            0x1000,
+            &[],
+            graph.blocks,
+            sites,
+            Vec::new(),
+            false,
+            graph.limits,
+        );
+        assert_eq!(finished.call_targets, [0x300, 0x500]);
+    }
+
+    #[test]
+    fn path_lookup_distinguishes_exact_starts_interiors_and_gaps() {
+        let graph = test_x64_graph(&[0x48, 0x89, 0xc0, 0xc3], 0x1000, 0x1000);
+        let record = &graph.blocks[0].instructions[0];
+        assert_eq!(record.size, 3);
+        let mut rows = DecodedInstructions::default();
+        for index in 0..=SORTED_SLOTS_LIMIT {
+            let mut row = record.clone();
+            row.address += 4 * index as u64;
+            rows.insert(row);
+            // Exercise both the sorted slots and the tree after promotion.
+            if index == 1 || index == SORTED_SLOTS_LIMIT {
+                assert!(matches!(
+                    rows.path_start(0xfff),
+                    PathStart::GapUntil(0x1000)
+                ));
+                assert!(matches!(rows.path_start(0x1000), PathStart::Decoded));
+                assert!(matches!(
+                    rows.path_start(0x1002),
+                    PathStart::Interior(0x1000)
+                ));
+                assert!(matches!(
+                    rows.path_start(0x1003),
+                    PathStart::GapUntil(0x1004)
+                ));
+                assert!(matches!(rows.path_start(0x1004), PathStart::Decoded));
+                let after = 0x1003 + 4 * index as u64;
+                assert!(matches!(
+                    rows.path_start(after),
+                    PathStart::GapUntil(u64::MAX)
+                ));
             }
         }
     }

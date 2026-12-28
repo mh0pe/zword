@@ -2815,7 +2815,13 @@ fn main() {
     }
     let (command, store) = parse_command(&args);
     let emit_c = matches!(&command, Command::Decompile { emit_c: true, .. });
-    let result = run_with_store(command, store.as_deref(), &args);
+    let tracing = matches!(&command, Command::SweepExport(_));
+    let invoke = || run_with_store(command, store.as_deref(), &args);
+    let result = if tracing {
+        zword::wall::capture(invoke)
+    } else {
+        invoke()
+    };
     // An access list entry of an orphaned SID was ignored: say which.
     for note in zword::windows_path_trust::take_ignored_notes() {
         eprintln!("zword: {note}");

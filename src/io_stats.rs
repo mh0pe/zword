@@ -153,6 +153,8 @@ fn target() -> Option<&'static std::path::PathBuf> {
 pub(crate) fn timed<T>(op: Op, work: impl FnOnce() -> T) -> T {
     #[cfg(test)]
     counted::OPS_HERE.with_borrow_mut(|counts| counts[op as usize] += 1);
+    let _sync = matches!(op, Op::FileSync | Op::DirSync)
+        .then(|| crate::wall::enter(crate::wall::Stage::Sync));
     if target().is_none() {
         return work();
     }

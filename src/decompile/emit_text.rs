@@ -339,6 +339,20 @@ impl ShortText {
         }
     }
 
+    /// Local names are the most frequent generated spelling. Write the
+    /// digits directly, with no temporary allocation or format machinery.
+    fn local(mut number: u32) -> Self {
+        let mut text = Self::new();
+        text.bytes[0] = b'v';
+        let end = 2 + number.checked_ilog10().unwrap_or(0) as usize;
+        for digit in text.bytes[1..end].iter_mut().rev() {
+            *digit = b'0' + (number % 10) as u8;
+            number /= 10;
+        }
+        text.len = end as u8;
+        text
+    }
+
     fn formatted(arguments: std::fmt::Arguments<'_>) -> Self {
         use std::fmt::Write as _;
         let mut text = Self::new();
@@ -450,6 +464,26 @@ pub(crate) fn c_string_literal(text: &str) -> String {
     }
     out.push('"');
     out
+}
+
+#[test]
+fn local_names_match_decimal_spelling() {
+    for number in [
+        0,
+        1,
+        9,
+        10,
+        11,
+        99,
+        100,
+        101,
+        9999,
+        10000,
+        1_000_000_000,
+        u32::MAX,
+    ] {
+        assert_eq!(ShortText::local(number).as_str(), format!("v{number}"));
+    }
 }
 
 #[test]
@@ -1173,7 +1207,14 @@ impl Printer<'_> {
         }
         // The line's source is its lowest-address instruction.
         let mut lowest: Option<(u64, InsnIx)> = None;
+        let mut previous = None;
         for token in &line.tokens {
+            // Adjacent tokens often stand for the same instruction set.
+            // Citing it again cannot change either the flags or the minimum.
+            if previous == Some(token.origin) {
+                continue;
+            }
+            previous = Some(token.origin);
             for &instruction in self.function.origins.members(token.origin) {
                 if let Some(cited) = self.cited.get_mut(instruction as usize) {
                     *cited = true;
@@ -1295,7 +1336,7 @@ impl Printer<'_> {
         let number = self.number(var);
         match self.counter_name(var) {
             Some(name) => ShortText::formatted(format_args!("{name}")),
-            None => ShortText::formatted(format_args!("v{number}")),
+            None => ShortText::local(number),
         }
     }
 
@@ -3927,7 +3968,10 @@ impl Printer<'_> {
         if let Some(name) = &name {
             let mut scratch = self.line(0);
             found = self.inline_statement(&mut scratch, statement)
-                && scratch.text.starts_with(&format!("{name} = "));
+                && scratch
+                    .text
+                    .strip_prefix(name.as_str())
+                    .is_some_and(|rest| rest.starts_with(" = "));
         }
         self.assign_fold = Some(AssignFold::Count { target, count: 0 });
         let mut scratch = self.line(0);
@@ -10882,6 +10926,7 @@ fn emit_with(
     record: bool,
     types: Option<&super::library_types::Typing>,
 ) -> Result<(Emitted, Option<Recorded>, ScalarInputs), EmitError> {
+    let _timing = crate::wall::enter(crate::wall::Stage::Emit);
     // A caller can reprint an approved summary with an earlier profile.
     // Hide the words from both the header and the type report in that
     // case. Otherwise the old scalar fallback declares them as 64-bit.
@@ -10903,7 +10948,7 @@ fn emit_with(
     }
     // The source-returns layer applies to a frame with the evidence of
     // unoptimized code.
-    let params: Vec<&str> = summary
+    let params: smallvec::SmallVec<[&str; 8]> = summary
         .params
         .iter()
         .filter(|param| matches!(param.place, ParamPlace::Register(_)))
@@ -11453,7 +11498,9 @@ fn emit_with(
             scalar: scalar.as_ref(),
             arm32_s0,
             scalar_inputs: ScalarInputs::default(),
-            lines: Vec::new(),
+            // Common short bodies have a header and closing braces
+            // in addition to the statement list. Bound speculative space.
+            lines: Vec::with_capacity(tree.nodes.len().min(64) + 4),
             spare_lines: Vec::new(),
             bytes: 0,
             limited: false,

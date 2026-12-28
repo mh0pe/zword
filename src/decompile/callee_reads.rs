@@ -1311,6 +1311,7 @@ pub fn body_signature(
     profile: &'static super::profile::SemanticProfile,
     callees: &dyn super::calls::CalleeSource,
 ) -> Option<BodySignature> {
+    let _timing = crate::wall::enter(crate::wall::Stage::Signature);
     let graph = crate::analysis::analyze_function_with_profile(
         image,
         entry,
@@ -1484,16 +1485,18 @@ fn signature_of_types(
         None if void => BodyReturn::Void,
         _ => BodyReturn::Unknown,
     };
+    if returns == BodyReturn::Unknown && params.iter().all(Option::is_none) {
+        return None;
+    }
     let name = summary
         .name
         .clone()
         .unwrap_or_else(|| format!("sub_{entry:x}"));
-    let signature = BodySignature {
+    Some(BodySignature {
         name,
         params,
         returns,
-    };
-    (!signature.is_empty()).then_some(signature)
+    })
 }
 
 /// Values and blocks of the largest function whose text is known to print
@@ -2843,7 +2846,9 @@ impl StoredReads {
         {
             return known.clone();
         }
-        self.note_profile(profile.id);
+        // Profile positions only grow. A known bit survives every
+        // intervening publication, including a nested signature read.
+        let bit = bit.or_else(|| self.note_profile_bit(profile.id));
         let image = self.image()?;
         // Not held while the callee is decompiled: that may ask this
         // reader again.
@@ -2854,7 +2859,7 @@ impl StoredReads {
             // into is not kept either.
             return found;
         }
-        let profiles = [(profile.id, self.profile_bit(profile.id))];
+        let profiles = [(profile.id, bit)];
         let mut signatures = self
             .signatures
             .lock()
@@ -2880,10 +2885,19 @@ impl StoredReads {
     /// Note `profile` as one signatures are or may be asked under: a
     /// sweep notes the one each candidate's own run would ask under.
     pub fn note_profile(&self, profile: ProfileId) {
+        let _ = self.note_profile_bit(profile);
+    }
+
+    fn note_profile_bit(&self, profile: ProfileId) -> Option<u64> {
         let mut asked = self.asked.lock().unwrap_or_else(|error| error.into_inner());
-        if !asked.contains(&profile) {
-            asked.push(profile);
-        }
+        let index = asked
+            .iter()
+            .position(|&id| id == profile)
+            .unwrap_or_else(|| {
+                asked.push(profile);
+                asked.len() - 1
+            });
+        (index < PROFILE_BITS).then(|| 1u64 << index)
     }
 
     /// The profiles signatures were asked under so far, or may be (see
@@ -4857,6 +4871,20 @@ pub fn resolve_exact_reads(
         Some(mask)
     }
     visit(entry, &mut Vec::new(), &mut budget, &mut body)
+}
+
+#[test]
+fn profile_positions_stay_stable_past_the_bit_limit() {
+    let reader = StoredReads::new(PathBuf::new(), String::new());
+    for index in 0..PROFILE_BITS + 2 {
+        let id = (index + 100) as ProfileId;
+        let expected = (index < PROFILE_BITS).then(|| 1u64 << index);
+        assert_eq!(reader.note_profile_bit(id), expected);
+        assert_eq!(reader.profile_bit(id), expected);
+        reader.note_profile(id);
+        assert_eq!(reader.asked_profiles().len(), index + 1);
+    }
+    assert_eq!(reader.note_profile_bit(100), Some(1));
 }
 
 #[test]

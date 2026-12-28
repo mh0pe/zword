@@ -8,8 +8,9 @@ use anyhow::{Result, bail};
 use iced_x86::FlowControl;
 
 use super::{
-    CodeSource, CodeWindow, FunctionGraph, HARD_MAX_BLOCKS, HARD_MAX_INSTRUCTIONS,
-    InstructionRecord, Limits, MAX_CACHED_WINDOWS, Successors, code_window, finalize, push_warning,
+    CodeSource, CodeWindow, DecodedInstructions, FunctionGraph, HARD_MAX_BLOCKS,
+    HARD_MAX_INSTRUCTIONS, InstructionRecord, Limits, MAX_CACHED_WINDOWS, Successors, code_window,
+    finish_graph, push_warning,
 };
 use crate::mips;
 
@@ -33,12 +34,18 @@ impl Profile {
         }
     }
 
-    fn decode(self, address: u64, raw: &[u8; 4]) -> Option<mips::Decoded> {
+    /// Retain the likely bit while we have the native decode. The slot
+    /// policy used to decode every conditional MIPS32/64 branch again.
+    fn decode(self, address: u64, raw: &[u8; 4]) -> Option<(mips::Decoded, bool)> {
         match self {
-            Self::MipsI { .. } => mips::decode(address, raw),
-            Self::R5900 => crate::r5900::decode(address, raw),
+            Self::MipsI { .. } => mips::decode(address, raw).map(|i| (i, false)),
+            Self::R5900 => crate::r5900::decode(address, raw).map(|i| {
+                let likely = i.flow == FlowControl::ConditionalBranch
+                    && crate::r5900::is_branch_likely(u32::from_le_bytes(*raw));
+                (i, likely)
+            }),
             Self::Mips(variant) => crate::mips64::decode(variant, address, raw)
-                .map(|insn| crate::mips64::traversal_view(variant, &insn)),
+                .map(|insn| (crate::mips64::traversal_view(variant, &insn), insn.likely)),
         }
     }
 
@@ -64,17 +71,6 @@ impl Profile {
         }
     }
 
-    /// A branch-likely transfer, whose slot runs only on the taken path.
-    fn is_likely(self, address: u64, raw: [u8; 4]) -> bool {
-        match self {
-            Self::R5900 => crate::r5900::is_branch_likely(u32::from_le_bytes(raw)),
-            Self::Mips(variant) => {
-                crate::mips64::decode(variant, address, &raw).is_some_and(|insn| insn.likely)
-            }
-            Self::MipsI { .. } => false,
-        }
-    }
-
     fn conditional_call(self, instruction: &mips::Decoded) -> Option<u64> {
         if matches!(self, Self::R5900 | Self::Mips(_))
             && matches!(
@@ -93,7 +89,7 @@ struct Traversal<'a, S> {
     source: &'a S,
     windows: VecDeque<CodeWindow>,
     cache_capacity: usize,
-    records: BTreeMap<u64, InstructionRecord>,
+    records: DecodedInstructions,
     leaders: BTreeSet<u64>,
     slots: BTreeSet<u64>,
     resumed_syscalls: BTreeSet<u64>,
@@ -144,6 +140,7 @@ fn analyze_profile(
     limits: Limits,
     profile: Profile,
 ) -> Result<FunctionGraph> {
+    let _timing = crate::wall::enter(crate::wall::Stage::Mips);
     let architecture = profile.name();
     if limits.max_instructions == 0
         || limits.max_blocks == 0
@@ -166,7 +163,7 @@ fn analyze_profile(
         } else {
             0
         },
-        records: BTreeMap::new(),
+        records: DecodedInstructions::default(),
         leaders: BTreeSet::from([entry]),
         slots: BTreeSet::new(),
         resumed_syscalls: BTreeSet::new(),
@@ -183,14 +180,17 @@ fn analyze_profile(
         // slots but records at least the transfer even on failure. The
         // strict instruction bound in LimitUse::fits therefore leaves room
         // for every pair. finish_graph tracks the final split separately.
-        super::limit_use::traversed(limits, walk.records.len(), walk.leaders.len());
+        super::limit_use::traversed(limits, walk.records.slots.len(), walk.leaders.len());
     }
     super::recycle_code_windows(walk.windows);
-    Ok(finalize(
+    // Sort compact slot numbers, not full instruction records. This reuses
+    // the per-thread traversal buffers and avoids a second flat copy of the
+    // records between decoding and block assembly.
+    let blocks = walk.records.into_blocks(&walk.leaders);
+    Ok(finish_graph(
         entry,
         &[],
-        walk.records,
-        walk.leaders,
+        blocks,
         walk.calls,
         walk.warnings,
         walk.partial,
@@ -230,7 +230,7 @@ impl<S: CodeSource> Traversal<'_, S> {
             <= self
                 .limits
                 .max_instructions
-                .saturating_sub(self.records.len())
+                .saturating_sub(self.records.slots.len())
         {
             return true;
         }
@@ -250,25 +250,22 @@ impl<S: CodeSource> Traversal<'_, S> {
         flow: &'static str,
         successors: Successors,
     ) {
-        self.records.insert(
+        self.records.insert(InstructionRecord {
             address,
-            InstructionRecord {
-                address,
-                size: 4,
-                bytes: crate::analysis::RecordBytes::new(&raw),
-                text: decoded.map_or_else(
-                    || format!(".word 0x{:08x}", self.profile.word(raw)),
-                    |i| i.text,
-                ),
-                flow: crate::analysis::Flow::from_static(flow),
-                successors,
-                thumb_it: None,
-                jump_table: None,
-                go_call: None,
-                pe_import: None,
-                xbe_kernel_import: None,
-            },
-        );
+            size: 4,
+            bytes: crate::analysis::RecordBytes::new(&raw),
+            text: decoded.map_or_else(
+                || format!(".word 0x{:08x}", self.profile.word(raw)),
+                |i| i.text,
+            ),
+            flow: crate::analysis::Flow::from_static(flow),
+            successors,
+            thumb_it: None,
+            jump_table: None,
+            go_call: None,
+            pe_import: None,
+            xbe_kernel_import: None,
+        });
     }
 
     fn run(&mut self) -> Result<()> {
@@ -286,7 +283,7 @@ impl<S: CodeSource> Traversal<'_, S> {
                     ));
                     break;
                 }
-                if self.records.contains_key(&pc) || !self.room(1) {
+                if self.records.slots.contains_key(&pc) || !self.room(1) {
                     break;
                 }
                 let Some(raw) = self.word(pc)? else {
@@ -295,7 +292,7 @@ impl<S: CodeSource> Traversal<'_, S> {
                     ));
                     break;
                 };
-                let Some(decoded) = self.profile.decode(pc, &raw) else {
+                let Some((decoded, likely)) = self.profile.decode(pc, &raw) else {
                     self.warn(format!(
                         "unsupported {architecture} instruction at 0x{pc:x}"
                     ));
@@ -303,9 +300,7 @@ impl<S: CodeSource> Traversal<'_, S> {
                     break;
                 };
                 if decoded.control.is_some() {
-                    if decoded.flow == FlowControl::ConditionalBranch
-                        && self.profile.is_likely(pc, raw)
-                    {
+                    if decoded.flow == FlowControl::ConditionalBranch && likely {
                         self.likely_delay(pc, raw, decoded)?;
                     } else {
                         self.delay(pc, raw, decoded)?;
@@ -365,7 +360,7 @@ impl<S: CodeSource> Traversal<'_, S> {
             self.record(pc, raw, Some(decoded), "opaque", Successors::new());
             return Ok(());
         }
-        if slot < pc || self.leaders.contains(&slot) || self.records.contains_key(&slot) {
+        if slot < pc || self.leaders.contains(&slot) || self.records.slots.contains_key(&slot) {
             self.warn(format!(
                 "unrepresentable {architecture} delay-slot context at 0x{slot:x}"
             ));
@@ -378,7 +373,7 @@ impl<S: CodeSource> Traversal<'_, S> {
             return Ok(());
         };
         self.slots.insert(slot);
-        let slot_instruction = self.profile.decode(slot, &slot_raw);
+        let slot_instruction = self.profile.decode(slot, &slot_raw).map(|(i, _)| i);
         let mut successors = Successors::new();
         let mut transfer_flow = BEFORE_SLOT;
         if slot_instruction
@@ -458,7 +453,7 @@ impl<S: CodeSource> Traversal<'_, S> {
             return Ok(());
         }
         let mut branch_edges = Successors::new();
-        if slot < pc || self.leaders.contains(&slot) || self.records.contains_key(&slot) {
+        if slot < pc || self.leaders.contains(&slot) || self.records.slots.contains_key(&slot) {
             self.warn(format!(
                 "unrepresentable R5900 likely slot context at 0x{slot:x}"
             ));
@@ -466,7 +461,7 @@ impl<S: CodeSource> Traversal<'_, S> {
             self.slots.insert(slot);
             self.leaders.insert(slot);
             branch_edges.push(slot);
-            let slot_instruction = self.profile.decode(slot, &slot_raw);
+            let slot_instruction = self.profile.decode(slot, &slot_raw).map(|(i, _)| i);
             let mut slot_edges = Successors::new();
             if slot_instruction
                 .as_ref()
@@ -681,6 +676,38 @@ mod tests {
             max_blocks: 16,
         };
         analyze_mips(&Based(base, bytes), base, limits, variant).unwrap()
+    }
+
+    #[test]
+    fn mips_pooled_records_preserve_order_and_delay_pair_across_tree_promotion() {
+        use crate::mips64::{Abi, Variant};
+        let variant = Variant::new(Abi::O32, false);
+        let mut words = vec![0u32; crate::analysis::SORTED_SLOTS_LIMIT + 1];
+        words.extend([JR_RA, 0]);
+        let limits = Limits {
+            max_instructions: words.len() + 1,
+            max_blocks: 64,
+        };
+        let code = Fixture(words.iter().copied().flat_map(u32::to_le_bytes).collect());
+        let graph = analyze_mips(&code, ENTRY, limits, variant).unwrap();
+        assert_eq!(graph.status, AnalysisStatus::Complete);
+        assert_eq!(graph.instruction_count, words.len());
+        for (i, row) in graph
+            .blocks
+            .iter()
+            .flat_map(|b| &b.instructions)
+            .enumerate()
+        {
+            assert_eq!(row.address, ENTRY + 4 * i as u64);
+        }
+        let tail = &graph.blocks.last().unwrap().instructions;
+        assert_eq!(tail.len(), 2);
+        assert_eq!(tail[0].flow, BEFORE_SLOT);
+        assert_eq!(tail[1].flow, SLOT_END);
+        // A small traversal immediately reuses the cleared buffers.
+        let fresh = mips_graph(variant, ENTRY, &[JR_RA, 0]);
+        assert_eq!(fresh.instruction_count, 2);
+        assert_eq!(fresh.blocks.len(), 1);
     }
 
     #[test]

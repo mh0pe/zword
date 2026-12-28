@@ -158,6 +158,18 @@ impl Default for Sha256 {
 }
 
 impl Sha256 {
+    /// Compare an already computed public artifact ID without allocating its
+    /// String form. Preserve the canonical lowercase spelling and all 32 bytes.
+    pub(crate) fn matches_hex(digest: &[u8; 32], expected: &str) -> bool {
+        const DIGITS: &[u8; 16] = b"0123456789abcdef";
+        let mut encoded = [0u8; 64];
+        for (pair, byte) in encoded.chunks_exact_mut(2).zip(digest) {
+            pair[0] = DIGITS[usize::from(byte >> 4)];
+            pair[1] = DIGITS[usize::from(byte & 15)];
+        }
+        encoded == expected.as_bytes()
+    }
+
     #[inline]
     pub(crate) fn new() -> Self {
         Self(backend::new())
@@ -165,11 +177,14 @@ impl Sha256 {
 
     #[inline]
     pub(crate) fn update(&mut self, input: impl AsRef<[u8]>) {
-        backend::update(&mut self.0, input.as_ref());
+        let input = input.as_ref();
+        let _hash = (input.len() >= 64).then(|| crate::wall::enter(crate::wall::Stage::Sha256));
+        backend::update(&mut self.0, input);
     }
 
     #[inline]
     pub(crate) fn finalize(self) -> [u8; 32] {
+        let _timing = crate::wall::enter(crate::wall::Stage::Sha256);
         backend::finish(self.0)
     }
 
@@ -195,6 +210,20 @@ impl io::Write for Sha256 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn full_digest_match_keeps_canonical_hex() {
+        let d = super::Sha256::digest(b"abc");
+        let expected = crate::analysis::hex(&d);
+        assert!(super::Sha256::matches_hex(&d, &expected));
+        assert!(!super::Sha256::matches_hex(&d, &expected.to_uppercase()));
+        assert!(!super::Sha256::matches_hex(&d, &expected[..63]));
+        for i in 0..32 {
+            let mut other = d;
+            other[i] ^= 1;
+            assert!(!super::Sha256::matches_hex(&other, &expected));
+        }
+    }
 
     #[test]
     fn known_answers_and_scheme() {

@@ -1977,6 +1977,7 @@ impl SweepRunner {
         group: PublicationGroup<'a>,
         mut record: bool,
     ) -> Result<PreparedPublication<'a>> {
+        let _timing = crate::wall::enter(crate::wall::Stage::Pack);
         let (mut container, owned) = self.assemble_publication(group.into_iter(), record, None)?;
         let inline = inline_draft_barriers(&self.root);
         let mut attempt = 1;
@@ -2035,6 +2036,7 @@ impl SweepRunner {
         groups: &mut [PreparedPublication<'_>],
         export: &mut Option<StagedPseudocodeExport>,
     ) -> Result<()> {
+        let _timing = crate::wall::enter(crate::wall::Stage::Publish);
         let mut attempt = 1;
         loop {
             let published = (|| -> Result<()> {
@@ -2273,6 +2275,7 @@ impl SweepRunner {
         fresh_export: &AtomicBool,
         mut on_published: impl FnMut(usize, SweepResultStatus),
     ) -> Result<()> {
+        let _timing = crate::wall::enter(crate::wall::Stage::Publish);
         let (
             mut container,
             PublicationRows {

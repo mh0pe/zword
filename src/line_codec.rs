@@ -114,49 +114,57 @@ fn unzigzag(value: u64) -> u64 {
 /// the chunk's size whatever its contents.
 const MAX_LEXEME_SCAN: u64 = 64;
 
-/// Where the next token is expected to start: the first byte at or after
-/// `from` that is not a space or one of `(),;{}[]`, which the emitter
-/// rarely tokenizes, looking at most [`MAX_LEXEME_SCAN`] bytes ahead. Only
-/// a prediction: the encoding stores the difference.
-fn next_lexeme(text: &[u8], from: u64) -> u64 {
-    let mut position = from;
-    while position - from < MAX_LEXEME_SCAN
-        && let Some(&byte) = usize::try_from(position).ok().and_then(|at| text.get(at))
-    {
-        if byte != b' ' && !b"(),;{}[]".contains(&byte) {
-            break;
-        }
-        position += 1;
+// Prediction is part of the wire format. One lookup classifies each byte
+// without rescanning the punctuation and operator lists for every token.
+const WORD: u8 = 1;
+const OPERATOR: u8 = 2;
+const SKIP: u8 = 3;
+const LEXEMES: [u8; 256] = {
+    let mut table = [0; 256];
+    let mut i = 0;
+    while i < 256 {
+        table[i] = match i as u8 {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'_' => WORD,
+            b'+' | b'-' | b'*' | b'/' | b'%' | b'&' | b'|' | b'^' | b'!' | b'=' | b'<' | b'>'
+            | b'~' | b'?' | b':' => OPERATOR,
+            b' ' | b'(' | b')' | b',' | b';' | b'{' | b'}' | b'[' | b']' => SKIP,
+            _ => 0,
+        };
+        i += 1;
     }
-    position
+    table
+};
+
+/// First non-separator after the previous token, within the scan bound.
+#[inline]
+fn next_lexeme(text: &[u8], from: u64) -> u64 {
+    if from >= text.len() as u64 {
+        return from;
+    }
+    let rest = &text[from as usize..];
+    let mut skip = 0;
+    while skip < rest.len().min(MAX_LEXEME_SCAN as usize) && LEXEMES[rest[skip] as usize] == SKIP {
+        skip += 1;
+    }
+    from + skip as u64
 }
 
-/// The expected length of a token starting at `start`: an identifier or
-/// number runs over `[A-Za-z0-9_]`, an operator over `+-*/%&|^!=<>~?:`, and
-/// any other byte stands alone. Past the text it is 0.
+/// A bounded run of word or operator bytes. Other bytes stand alone.
+#[inline]
 fn lexeme_len(text: &[u8], start: u64) -> u64 {
-    let Some(rest) = usize::try_from(start).ok().and_then(|at| text.get(at..)) else {
+    if start >= text.len() as u64 {
         return 0;
-    };
-    let Some(&first) = rest.first() else {
-        return 0;
-    };
-    let word = |byte: &u8| byte.is_ascii_alphanumeric() || *byte == b'_';
-    let operator = |byte: &u8| b"+-*/%&|^!=<>~?:".contains(byte);
-    let run = if word(&first) {
-        rest.iter()
-            .take(MAX_LEXEME_SCAN as usize)
-            .take_while(|byte| word(byte))
-            .count()
-    } else if operator(&first) {
-        rest.iter()
-            .take(MAX_LEXEME_SCAN as usize)
-            .take_while(|byte| operator(byte))
-            .count()
-    } else {
-        1
-    };
-    run as u64
+    }
+    let rest = &text[start as usize..];
+    let kind = LEXEMES[rest[0] as usize];
+    if kind != WORD && kind != OPERATOR {
+        return 1;
+    }
+    let mut len = 1;
+    while len < rest.len().min(MAX_LEXEME_SCAN as usize) && LEXEMES[rest[len] as usize] == kind {
+        len += 1;
+    }
+    len as u64
 }
 
 /// The entity value a token's text spells, if it spells one: `v` and the
@@ -209,20 +217,38 @@ fn is_hex(text: &str) -> bool {
 #[derive(Default)]
 struct Origins {
     by_kind: [u64; 17],
+    // Most functions use small variable IDs. A separate presence bit
+    // distinguishes a known zero origin from one we have never seen.
+    small: [u64; 32],
+    present: u32,
     by_variable: crate::decompile::id_hash::InputMap<u64, u64>,
 }
 
 impl Origins {
     fn reference(&self, kind: u64, variable: Option<u64>) -> u64 {
-        variable
-            .and_then(|variable| self.by_variable.get(&variable).copied())
-            .unwrap_or(self.by_kind[kind.min(16) as usize])
+        let fallback = self.by_kind[kind.min(16) as usize];
+        match variable {
+            Some(id) if id < 32 => {
+                if self.present & (1u32 << id) != 0 {
+                    self.small[id as usize]
+                } else {
+                    fallback
+                }
+            }
+            Some(id) => self.by_variable.get(&id).copied().unwrap_or(fallback),
+            None => fallback,
+        }
     }
 
     fn record(&mut self, kind: u64, variable: Option<u64>, origin: u64) {
         self.by_kind[kind.min(16) as usize] = origin;
         if let Some(variable) = variable {
-            self.by_variable.insert(variable, origin);
+            if variable < 32 {
+                self.present |= 1u32 << variable;
+                self.small[variable as usize] = origin;
+            } else {
+                self.by_variable.insert(variable, origin);
+            }
         }
     }
 }
@@ -403,12 +429,17 @@ impl<'a> Reader<'a> {
         Ok(self.take(1)?[0])
     }
 
+    #[inline]
     fn varint(&mut self) -> Result<u64> {
         // Most lengths and deltas occupy a single byte.
         let first = self.byte()?;
         if first < 0x80 {
             return Ok(u64::from(first));
         }
+        self.varint_tail(first)
+    }
+
+    fn varint_tail(&mut self, first: u8) -> Result<u64> {
         let mut value = u64::from(first & 0x7f);
         for shift in (7..64).step_by(7) {
             let byte = self.byte()?;
@@ -457,6 +488,7 @@ fn decode_rows<'a, const MATERIALIZE: bool, T>(
     max_lines: usize,
     row: impl Fn(&'a str, Option<SourceSpan>, Vec<StackAccess>, Vec<CallSiteEvidence>, Vec<Token>) -> T,
 ) -> Result<Vec<T>> {
+    let _timing = crate::wall::enter(crate::wall::Stage::Decode);
     let mut header = Reader(bytes);
     let version = header.byte()?;
     ensure!(
@@ -683,6 +715,37 @@ fn decode_rows<'a, const MATERIALIZE: bool, T>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn prediction_preserves_all_byte_classes_and_the_scan_limit() {
+        for b in 0..=u8::MAX {
+            let text = [b; 65];
+            let skip = b" (),;{}[]".contains(&b);
+            let run = b.is_ascii_alphanumeric() || b"_+-*/%&|^!=<>~?:".contains(&b);
+            assert_eq!(next_lexeme(&text, 0), if skip { 64 } else { 0 });
+            assert_eq!(lexeme_len(&text, 0), if run { 64 } else { 1 });
+            assert_eq!(lexeme_len(&text, 64), 1);
+        }
+        assert_eq!(lexeme_len(b"v1++", 0), 2);
+        assert_eq!(lexeme_len(b"v1++", 2), 2);
+        assert_eq!(lexeme_len(b"", u64::MAX), 0);
+        assert_eq!(next_lexeme(b"", u64::MAX), u64::MAX);
+    }
+
+    #[test]
+    fn compact_origins_keep_ids_and_zero_distinct() {
+        let mut origins = Origins::default();
+        for (id, origin) in [(31, 0), (0, 11), (32, 12), (u64::MAX, 13)] {
+            origins.record(3, Some(id), origin);
+        }
+        assert_eq!(origins.reference(3, Some(31)), 0);
+        assert_eq!(origins.reference(3, Some(0)), 11);
+        assert_eq!(origins.reference(3, Some(32)), 12);
+        assert_eq!(origins.reference(3, Some(1)), 13);
+        assert_eq!(origins.reference(0, Some(u64::MAX)), 13);
+        origins.record(2, Some(31), 19);
+        assert_eq!(origins.reference(3, Some(31)), 19);
+    }
 
     fn lines() -> Vec<SourceLine> {
         // Lines in the documented JSON form of `SourceLine`, written by hand:

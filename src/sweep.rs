@@ -9768,6 +9768,7 @@ fn analyze_candidate(
     fresh_text: Option<&mut Option<export::FreshText>>,
     callee_names: Option<&SweepCalleeNames>,
 ) -> CandidateOutcome {
+    let _timing = crate::wall::enter(crate::wall::Stage::Analyze);
     let (root, binary_id) = (context.root.as_path(), context.binary_id.as_str());
     let (profile, semantic_profile) = (context.analysis_profile, context.semantic_profile);
     let stored_profile = context.stored_profile;

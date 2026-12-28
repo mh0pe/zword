@@ -423,6 +423,7 @@ fn load_bytes(
         raw.copy_from_slice(stored);
         return Ok(());
     }
+    let _timing = crate::wall::enter(crate::wall::Stage::Inflate);
     inflater.reset(false);
     let status = inflater
         .decompress(stored, raw, FlushDecompress::Finish)
@@ -473,6 +474,7 @@ fn load_prefix(
         raw.copy_from_slice(&stored[..raw.len()]);
         return Ok(());
     }
+    let _timing = crate::wall::enter(crate::wall::Stage::Inflate);
     inflater.reset(false);
     while (inflater.total_out() as usize) < raw.len() {
         let (consumed, produced) = (inflater.total_in(), inflater.total_out());
@@ -2658,10 +2660,9 @@ fn drop_idle_tables(max: usize) {
     held.retain(|_| kept.next().unwrap_or(true));
 }
 
-/// Where the containers of one listing are, for [`covering`]: made once
-/// per listing and table from what [`HeldAddresses`] knew then. A container
-/// remembered later stays among `others`, where its digest is looked up
-/// again.
+/// Where the containers of one listing are, for [`covering`]. As this
+/// table learns new containers, promote them from `others` into the
+/// address mapping. Repeated names still go through the range walk.
 struct Places {
     /// [`HeldAddresses::id`] of the table that gave the numbers in
     /// `of_number`.
@@ -2677,6 +2678,28 @@ struct Places {
 const NO_PLACE: u32 = u32::MAX;
 
 impl Places {
+    // Holder numbers are append-only within one table. A listing usually
+    // predates the first read of any index. Without promotion every lookup
+    // would keep walking the listing, even after all packs are indexed.
+    fn promote(&mut self, containers: &[ContainerName], held: &HeldAddresses) {
+        if self.of_number.len() == held.numbers.len() || self.others.is_empty() {
+            return;
+        }
+        self.of_number.resize(held.numbers.len(), NO_PLACE);
+        let by_number = &mut self.of_number;
+        self.others.retain(|&place| {
+            let Some(&number) = held.numbers.get(&containers[place as usize].digest) else {
+                return true;
+            };
+            let slot = &mut by_number[number as usize];
+            if *slot != NO_PLACE {
+                return true;
+            }
+            *slot = place;
+            false
+        });
+    }
+
     fn of(containers: &[ContainerName], held: &HeldAddresses) -> Self {
         let mut of_number = vec![NO_PLACE; held.numbers.len()];
         let mut others = Vec::new();
@@ -2735,6 +2758,7 @@ fn covering_by_address<'a>(
         *places = None;
     }
     let places = places.get_or_insert_with(|| Places::of(containers, held));
+    places.promote(containers, held);
     let covers = |name: &ContainerName| name.first <= address && name.last >= address;
     let mut found: Vec<u32> = held
         .holders_of(sought)
@@ -2833,6 +2857,7 @@ fn index(path: PathBuf) -> Result<Arc<ContainerIndex>> {
 /// once [`HeldAddresses`] has its packs: that answers the next lookups. A
 /// sweep over the containers of an older release finds nothing in most.
 fn index_for(path: PathBuf, sought: Option<Sought>) -> Result<Arc<ContainerIndex>> {
+    let _timing = crate::wall::enter(crate::wall::Stage::Index);
     // Keep hits visible to other readers during admission. Search the hot
     // end first and compare exact spellings without reparsing components.
     let hit = INDEXES
@@ -2970,6 +2995,17 @@ impl CachedSegment {
 }
 
 impl ExportWindow {
+    // Interleaved columns have very different reuse rates. Keep a frequent
+    // small column resident even while a large column streams past it.
+    fn hit(&mut self, matches: impl Fn(&CachedSegment) -> bool) -> Option<Arc<Vec<u8>>> {
+        let i = self.entries.iter().rposition(|row| matches(row))?;
+        if i + 1 != self.entries.len() {
+            let hit = self.entries.remove(i)?;
+            self.entries.push_back(hit);
+        }
+        self.entries.back().map(|entry| Arc::clone(&entry.raw))
+    }
+
     fn remember(&mut self, row: Arc<CachedSegment>) {
         let weight = row.weight();
         if weight > EXPORT_WINDOW_BYTES {
@@ -2996,6 +3032,10 @@ impl ExportWindow {
 thread_local! {
     static EXPORT_WINDOW: std::cell::RefCell<Option<ExportWindow>> =
         const { std::cell::RefCell::new(None) };
+}
+
+pub(crate) fn is_export_worker() -> bool {
+    EXPORT_WINDOW.with_borrow(|slot| slot.is_some())
 }
 
 /// Only call at the start of a dedicated, scoped export worker.
@@ -3032,6 +3072,10 @@ fn worker_window_bounds_memory_and_checks_source_bytes() {
     assert_eq!(window.entries.len(), MAX_CACHED_SEGMENTS);
     window.remember(Arc::new(segment(3)));
     assert_eq!(window.entries.len(), MAX_CACHED_SEGMENTS);
+    assert!(window.hit(|entry| entry.segment == 2).is_some());
+    window.remember(Arc::new(segment(MAX_CACHED_SEGMENTS + 2)));
+    assert!(window.hit(|entry| entry.segment == 2).is_some());
+    assert!(window.hit(|entry| entry.segment == 4).is_none());
     let mut big = segment(1);
     big.raw = Arc::new(vec![0; EXPORT_WINDOW_BYTES - 2]);
     window.remember(Arc::new(big));
@@ -3208,7 +3252,7 @@ impl SegmentReader {
                 .map(|cached| Arc::clone(&cached.raw))
         };
         let local = if self.paged {
-            EXPORT_WINDOW.with_borrow(|slot| slot.as_ref().map(|w| lookup(&w.entries)))
+            EXPORT_WINDOW.with_borrow_mut(|slot| slot.as_mut().map(|w| w.hit(&matches)))
         } else {
             None
         };
@@ -3570,6 +3614,39 @@ pub(crate) struct PayloadReader {
 }
 
 impl PayloadReader {
+    /// A contiguous blob traverses adjacent parts in payload order. Find
+    /// the first one once and keep the same segment verification as Read.
+    pub(crate) fn read_blob_at(&mut self, offset: u64, mut out: &mut [u8]) -> Result<()> {
+        let index = Arc::clone(&self.reader.index);
+        let entry = &index.entries[self.entry];
+        ensure!(
+            offset <= entry.payload_raw && out.len() as u64 <= entry.payload_raw - offset,
+            "semantic blob is shorter than its manifest says"
+        );
+        self.position = offset;
+        if out.is_empty() {
+            return Ok(());
+        }
+        let parts = &index.parts[entry.parts.clone()];
+        let first = parts
+            .partition_point(|part| part.payload_start <= offset)
+            .checked_sub(1)
+            .context("semantic blob has no payload part")?;
+        for part in &parts[first..] {
+            let within = self.position - part.payload_start;
+            let room = (part.length - within).min(out.len() as u64) as usize;
+            let (next, rest) = out.split_at_mut(room);
+            self.reader
+                .read_exact_at(part.column, part.column_offset + within, next)?;
+            self.position += room as u64;
+            if rest.is_empty() {
+                return Ok(());
+            }
+            out = rest;
+        }
+        bail!("semantic blob is shorter than its manifest says")
+    }
+
     pub(crate) fn enable_indexed_reads(&mut self, paged: bool) {
         self.reader.paged = paged;
         self.reader.column_windows = Some(Box::default());
@@ -3578,7 +3655,7 @@ impl PayloadReader {
 
 impl Read for PayloadReader {
     fn read(&mut self, bytes: &mut [u8]) -> io::Result<usize> {
-        let index = Arc::clone(&self.reader.index);
+        let index = &self.reader.index;
         let entry = &index.entries[self.entry];
         if bytes.is_empty() || self.position >= entry.payload_raw {
             return Ok(0);
@@ -3588,9 +3665,10 @@ impl Read for PayloadReader {
         let part = &parts[parts.partition_point(|part| part.payload_start <= self.position) - 1];
         let within = self.position - part.payload_start;
         let room = (part.length - within).min(bytes.len() as u64) as usize;
+        let (column, offset) = (part.column, part.column_offset + within);
         let count = self
             .reader
-            .read_at(part.column, part.column_offset + within, &mut bytes[..room])
+            .read_at(column, offset, &mut bytes[..room])
             .map_err(io::Error::other)?;
         self.position += count as u64;
         Ok(count)
@@ -3724,6 +3802,7 @@ fn find_matches(
     artifact_id: Option<&str>,
     first: bool,
 ) -> Result<Vec<Located>> {
+    let _timing = crate::wall::enter(crate::wall::Stage::Lookup);
     let wanted = match artifact_id {
         Some(id) => Some(parse_digest(id).context("invalid artifact identifier")?),
         None => None,
@@ -4786,6 +4865,37 @@ mod tests {
             load_bytes(&mut inflater, section, &stored[8..], &mut back).unwrap();
             assert_eq!(back, raw, "segment {index}");
         }
+    }
+
+    #[test]
+    fn exact_blob_reads_cross_parts_and_segments_without_leaving_the_payload() -> Result<()> {
+        let scratch = Scratch::new("cross-parts");
+        let mut writer = BatchWriter::new(&scratch.0, BINARY)?;
+        let raw = text(SEGMENT_BYTES + 13);
+        let mut encoder = EntryEncoder::new();
+        encoder.write_all(b"abc")?;
+        encoder.write_column(COLUMN_TEXT, &raw)?;
+        encoder.write_all(b"def")?;
+        writer.append(encoder.finish(1, Kind::Semantic, b"one".to_vec())?)?;
+        writer.append(stage(2, Kind::Semantic, b"two", b"unrelated"))?;
+        writer.commit()?;
+        let dir = directory(&scratch.0, BINARY)?;
+        let id = sha256_hex(b"one");
+        let located = find_pinned(&dir, 1, Kind::Semantic, &id)?.unwrap();
+        let (_, mut reader) = located.into_semantic(&id, 3)?;
+        let mut data = vec![0; raw.len() + 4];
+        reader.read_blob_at(1, &mut data)?;
+        assert_eq!(&data[..2], b"bc");
+        assert_eq!(&data[2..2 + raw.len()], raw.as_slice());
+        assert_eq!(&data[2 + raw.len()..], b"de");
+        let mut end = [0];
+        reader.read_exact(&mut end)?;
+        assert_eq!(end, [b'f']);
+        assert!(reader.read_blob_at(3, &mut data).is_err());
+        assert!(reader.read_blob_at(u64::MAX, &mut end).is_err());
+        reader.read_blob_at(3, &mut end)?;
+        assert_eq!(end, [raw[0]]);
+        Ok(())
     }
 
     #[test]
@@ -6743,6 +6853,29 @@ mod tests {
             kind: Kind::Graph,
             prefix: None,
         }
+    }
+
+    #[test]
+    fn listing_promotes_newly_held_packs_and_preserves_duplicates() {
+        let names = [1, 2, 1].map(|tag| ContainerName {
+            first: 1,
+            last: 9,
+            digest: [tag; 32],
+            file_name: tag.to_string(),
+        });
+        let mut held = HeldAddresses::default();
+        let mut places = None;
+        let lookup = |held: &HeldAddresses, places: &mut Option<Places>| {
+            covering_by_address(&names, places, any_graph(3), held).len()
+        };
+        assert_eq!(lookup(&held, &mut places), 3);
+        held.remember([2; 32], graphs(&[4]), 10);
+        assert_eq!(lookup(&held, &mut places), 2);
+        assert_eq!(places.as_ref().unwrap().others, [0, 2]);
+        held.remember([1; 32], graphs(&[3]), 10);
+        assert_eq!(lookup(&held, &mut places), 2);
+        assert_eq!(places.as_ref().unwrap().others, [2]);
+        assert_eq!(places.as_ref().unwrap().of_number, [1, 0]);
     }
 
     fn xorshift(state: &mut u64) -> u64 {

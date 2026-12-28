@@ -1634,6 +1634,7 @@ fn run_lifted_forked(
     callees: &dyn CalleeSource,
     fork: Option<&mut SignatureFork<'_>>,
 ) -> Output {
+    let _timing = crate::wall::enter(crate::wall::Stage::Decompile);
     if profile.is_legacy() {
         let ssa = build_ssa(&ir);
         let decompilation = render(&ir, &ssa);
@@ -2317,9 +2318,7 @@ fn native_forked(
             }
         };
     side_registers_of(&ir, side.as_ref(), &mut sites);
-    if let Some(side) = side.as_mut() {
-        side.float_sites = sites.clone();
-    }
+    let left_floats = sites.left_floats;
     // The instructions that order the memory accesses around them, by the
     // graph's processor (`memory_order`).
     let ordered = BuildOptions {
@@ -2350,26 +2349,32 @@ fn native_forked(
             )
         };
         let built = build(side.as_deref(), sites);
-        let Ok(first) = &built else {
+        let convention = sites.asks_beside;
+        let request = built.as_ref().ok().and_then(|first| {
+            let asked = super::entry_registers::sites(ir, convention, &first.asks, callees);
+            (asked != super::entry_registers::Asked::default()).then_some((asked, first.stats.work))
+        });
+        // Transfer the finished observations once, including on failure.
+        // Keep the original request flag unless a second build consumed it.
+        let Some((asked, work)) = request else {
+            if let Some(side) = side {
+                side.float_sites = std::mem::take(sites);
+            }
             return (built, 0);
         };
-        let convention = sites.asks_beside.take();
-        let asked = super::entry_registers::sites(ir, convention, &first.asks, callees);
-        if asked == super::entry_registers::Asked::default() {
-            return (built, 0);
-        }
+        drop(built);
+        sites.asks_beside = None;
         sites.entry_inputs = asked.inputs;
         sites.left_behind = asked.behind;
         sites.entry_jumps = asked.jumps;
-        let work = first.stats.work;
         let Some(side) = side else {
             return (build(None, sites), work);
         };
         for (callee, (convention, left)) in asked.left {
             super::left_registers::note(side, callee, convention, left);
         }
-        side.float_sites = sites.clone();
-        (build(Some(side), sites), work)
+        side.float_sites = std::mem::take(sites);
+        (build(Some(side), &side.float_sites), work)
     };
     // Construction work spent on builds that were discarded for a retry,
     // charged against the function's budget with the kept build's own.
@@ -2503,7 +2508,7 @@ fn native_forked(
                 retry_sites
                     .returns
                     .extend(calls::arm32_vfp_returns(&again, Some(&trimmed_side)));
-                retry_sites.left_floats = sites.left_floats;
+                retry_sites.left_floats = left_floats;
                 if let Some(plan) = &retry_plan {
                     retry_sites.second_returns = plan.returns.clone();
                     retry_sites.received = plan.received;
@@ -2523,7 +2528,6 @@ fn native_forked(
                     retry_sites.left_returns = plan.observed();
                 }
                 side_registers_of(&again, Some(&trimmed_side), &mut retry_sites);
-                trimmed_side.float_sites = retry_sites.clone();
                 let (retried, asked) = build_asking(
                     &again,
                     Some(&mut trimmed_side),
@@ -2633,7 +2637,7 @@ fn native_forked(
             // cancelled run skips the stages left and returns the flat
             // listing, which its caller discards.
             let mut cancelled = super::cancel::requested();
-            let read_members = super::left_floats::read_members(&function, sites.left_floats);
+            let read_members = super::left_floats::read_members(&function, left_floats);
             let simplify = (profile.passes.contains(PassSet::SIMPLIFY) && !cancelled).then(|| {
                 let options = simplify::Options {
                     work_budget: options
@@ -2814,7 +2818,7 @@ fn native_forked(
                 if profile.has_outputs_025_later() {
                     super::left_floats::name_constants(&ir, &mut function);
                     super::left_floats::settle_joins(&mut function, callees);
-                    super::left_floats::settle(&mut function, sites.left_floats, &read_members);
+                    super::left_floats::settle(&mut function, left_floats, &read_members);
                     super::no_convention::settle(&ir, side.as_ref(), profile, &mut function);
                 }
                 let spent = if profile.has_outputs_025_later() {
@@ -3301,6 +3305,7 @@ fn typed_text(
     work_budget: u64,
     purpose: Purpose,
 ) -> TypedText {
+    let _timing = crate::wall::enter(crate::wall::Stage::TypedText);
     let with_provenance = purpose == Purpose::Output;
     let mut fallback = None;
     let mut emitted = None;
@@ -3628,7 +3633,7 @@ fn typed_text(
             profile.has_pointer_evidence(),
             profile.has_forwarded_pointers(),
         );
-        typing.forgot_void_results(forgotten.clone());
+        typing.forgot_void_results(forgotten);
         typing.unread_by_callers(unread.clone());
         typing.share_struct_pointees(profile.has_wrapper_struct_pointers());
         typing

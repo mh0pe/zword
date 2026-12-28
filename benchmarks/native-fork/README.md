@@ -242,3 +242,9 @@ For a cross build, install the Rust target and its SDK, set the target C
 compiler, then add `--target <triple>` to the build. The executable lands
 under `target/<triple>/release` and uses the target's filename convention.
 The profile-guided helper above remains specific to Linux x86-64.
+
+## Exclusive wall timing
+
+See [the timing guide](../../docs/wall-timing.md) to trace a single export,
+or use `trace_sweep.py` for the complete manifest. Use `wall_trace.py` to
+summarize a trace. Keep the performance trials separate from trace collection.

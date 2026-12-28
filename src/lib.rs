@@ -187,6 +187,8 @@ mod prospero_fixups;
 pub mod ps_tim;
 pub mod ps_vag;
 mod psx;
+#[doc(hidden)]
+pub mod wall;
 pub mod xa_audio;
 // Objective-C and Swift metadata (objc-swift track).
 /// Saved annotations (batch 10, track annot).

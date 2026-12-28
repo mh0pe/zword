@@ -482,6 +482,7 @@ fn build_outlined(
     callee_overwrites_preserved: &[(u64, Vec<String>)],
     float_sites: &FloatSites,
 ) -> Result<Build, BuildError> {
+    let _timing = crate::wall::enter(crate::wall::Stage::Ssa);
     let mut builder = Builder::new(
         ir,
         options,
@@ -4673,8 +4674,10 @@ struct Builder<'a> {
     // Renaming state.
     function: Function,
     block_phis: PhiArena,
-    /// A phi's inputs, one per predecessor: most phis join two paths.
-    phi_inputs: IdMap<ValueId, smallvec::SmallVec<[(BlockId, Reach); 2]>>,
+    /// Placement assigns the first consecutive value IDs to phis, before
+    /// renaming materializes any other value. Index by ID throughout both
+    /// fixed points. The two-input case stays inline.
+    phi_inputs: Vec<smallvec::SmallVec<[(BlockId, Reach); 2]>>,
     /// The definitions in scope per variable, innermost last. Most
     /// variables hold one or two at a time.
     stacks: Vec<smallvec::SmallVec<[Reach; 2]>>,
@@ -5547,6 +5550,9 @@ impl<'a> Builder<'a> {
         let blocks = self.cfg.nodes.len();
         let live = self.live.as_ref().expect("liveness is solved first");
         // Only a variable live into some join can need a phi.
+        if !self.cfg.predecessors.iter().any(|preds| preds.len() >= 2) {
+            return Ok(());
+        }
         let mut candidates = vec![0u64; live.live_in.words()];
         for block in 0..blocks {
             if self.cfg.predecessors[block].len() >= 2 {
@@ -5555,7 +5561,10 @@ impl<'a> Builder<'a> {
                 }
             }
         }
-        let candidates: Vec<usize> = iter_bits(&candidates).collect();
+        let mut candidates = iter_bits(&candidates).peekable();
+        if candidates.peek().is_none() {
+            return Ok(());
+        }
         let mut placed = vec![u32::MAX; blocks];
         let mut queued = vec![u32::MAX; blocks];
         let mut work = Vec::new();
@@ -5590,6 +5599,7 @@ impl<'a> Builder<'a> {
         self.block_phis
             .items
             .reserve_exact(phis.len().min(MAX_VALUES));
+        self.phi_inputs.reserve_exact(phis.len().min(MAX_VALUES));
         for (block, var) in phis {
             let info = &self.var_list()[usize::from(var)];
             let (bits, class) = (info.bits, info.class);
@@ -5608,6 +5618,8 @@ impl<'a> Builder<'a> {
                     Stop::Limit(limit) => limit,
                     _ => self.budget.limit(),
                 })?;
+            debug_assert_eq!(self.phi_inputs.len(), id as usize);
+            self.phi_inputs.push(smallvec::SmallVec::new());
             self.block_phis.push(block, (var, id));
         }
         Ok(())
@@ -6282,10 +6294,7 @@ impl<'a> Builder<'a> {
                     Some(reach) => reach,
                     None => Reach::Value(self.materialize(var)?),
                 };
-                self.phi_inputs
-                    .entry(phi)
-                    .or_default()
-                    .push((block as BlockId, reach));
+                self.phi_inputs[phi as usize].push((block as BlockId, reach));
             }
         }
         self.function.blocks[block] = Block {
@@ -6369,12 +6378,9 @@ impl<'a> Builder<'a> {
     /// directly or through other such phis, says nothing a single unknown
     /// does not: it becomes one, with every merged cause in its origin.
     fn resolve_phis(&mut self) -> Result<(), LimitHit> {
-        let phis: Vec<ValueId> = self
-            .function
-            .blocks
-            .iter()
-            .flat_map(|block| block.phis.iter().copied())
-            .collect();
+        // Placement follows (block, variable) order, the same order as
+        // scanning the output blocks and their phi lists.
+        let phis: Vec<ValueId> = (0..self.phi_inputs.len() as ValueId).collect();
         // A straight-line function has no joins. Keep the zero-cost
         // cancellation check of the empty fixed point where it applies.
         if phis.is_empty() {
@@ -6389,9 +6395,7 @@ impl<'a> Builder<'a> {
         // Greatest fixed point: assume every phi merges only unknowns and
         // withdraw the assumption wherever another value flows in.
         let mut merged = vec![false; self.function.values.len()];
-        for &phi in &phis {
-            merged[phi as usize] = true;
-        }
+        merged[..phis.len()].fill(true);
         // The phis still assumed so, in order.
         let mut open = phis.clone();
         // The work of the last round, which looked at what stays merged.
@@ -6404,8 +6408,8 @@ impl<'a> Builder<'a> {
                 let phi = open[at];
                 let inputs = self
                     .phi_inputs
-                    .get(&phi)
-                    .map_or(&[][..], |inputs| inputs.as_slice());
+                    .get(phi as usize)
+                    .map_or(&[][..], |row| row.as_slice());
                 let work = inputs.len() as u64 + 1;
                 round += work;
                 self.budget.spend(work)?;
@@ -6451,8 +6455,8 @@ impl<'a> Builder<'a> {
             while let Some(current) = pending.pop() {
                 let inputs = self
                     .phi_inputs
-                    .get(&current)
-                    .map_or(&[][..], |inputs| inputs.as_slice());
+                    .get(current as usize)
+                    .map_or(&[][..], |row| row.as_slice());
                 self.budget.spend(inputs.len() as u64 + 1)?;
                 for &(_, reach) in inputs {
                     match reach {
@@ -6503,7 +6507,7 @@ impl<'a> Builder<'a> {
             for at in 0..listed.len() {
                 let phi = listed[at];
                 self.budget.spend(num_preds as u64 + 1)?;
-                let mut inputs = self.phi_inputs.remove(&phi).unwrap_or_default();
+                let mut inputs = std::mem::take(&mut self.phi_inputs[phi as usize]);
                 if merged[phi as usize] {
                     continue;
                 }
@@ -6591,7 +6595,7 @@ impl<'a> Builder<'a> {
         let mut candidates: Vec<ValueId> = Vec::new();
         let mut any = false;
         for &phi in open {
-            let inputs = self.phi_inputs.get(&phi).map_or(&[][..], |inputs| inputs);
+            let inputs = self.phi_inputs[phi as usize].as_slice();
             self.budget.spend(inputs.len() as u64 + 1)?;
             let mut results = 0;
             let holds = inputs.iter().all(|&(_, reach)| {
@@ -6618,7 +6622,7 @@ impl<'a> Builder<'a> {
             let mut kept = 0;
             for at in 0..candidates.len() {
                 let phi = candidates[at];
-                let inputs = self.phi_inputs.get(&phi).map_or(&[][..], |inputs| inputs);
+                let inputs = self.phi_inputs[phi as usize].as_slice();
                 self.budget.spend(inputs.len() as u64 + 1)?;
                 let holds = inputs.iter().all(|&(_, reach)| match reach {
                     Reach::Value(id)
@@ -6652,7 +6656,10 @@ impl<'a> Builder<'a> {
                 && !several
             {
                 next += 1;
-                let inputs = self.phi_inputs.get(&at).map_or(&[][..], |inputs| inputs);
+                let inputs = self
+                    .phi_inputs
+                    .get(at as usize)
+                    .map_or(&[][..], |row| row.as_slice());
                 self.budget.spend((inputs.len() * seen.len()) as u64 + 1)?;
                 for &(_, reach) in inputs {
                     match (result_of(self, reach), reach) {
@@ -6689,7 +6696,7 @@ impl<'a> Builder<'a> {
                     kept += 1;
                     continue;
                 }
-                let inputs = self.phi_inputs.get(&phi).map_or(&[][..], |inputs| inputs);
+                let inputs = self.phi_inputs[phi as usize].as_slice();
                 let work = inputs.len() as u64 + 1;
                 marked += work;
                 self.budget.spend(work)?;
