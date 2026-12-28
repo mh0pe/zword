@@ -40,7 +40,8 @@ def once(exe, sample, folder, workers, phase):
             address, label, body, metadata = row.rstrip(b"\n").split(b"\t", 3)
             extra = json.loads(metadata)
             extra.pop("graph_artifact_id", None)
-            if extra.get("text") is not None:
+            extra.pop("decompilation_artifact_id", None)
+            if isinstance(extra.get("text"), dict):
                 extra["text"].pop("decompilation_artifact_id", None)
             normalized.update(b"\t".join([address, label, body, json.dumps(extra, sort_keys=True).encode()]) + b"\n")
             status[label.decode()] += 1

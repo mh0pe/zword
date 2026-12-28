@@ -78,7 +78,9 @@ def export_digest(path):
             pins.update(metadata)
             details = json.loads(metadata)
             details.pop("graph_artifact_id", None)
-            if details.get("text") is not None:
+            # RowDetails flattens TextDetails into the outer object.
+            details.pop("decompilation_artifact_id", None)
+            if isinstance(details.get("text"), dict):
                 details["text"].pop("decompilation_artifact_id", None)
             non_pin_details.update(json.dumps(details, sort_keys=True).encode() + b"\n")
             key = status.decode("ascii")
