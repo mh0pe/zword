@@ -74,10 +74,11 @@ use std::sync::atomic::{AtomicU8, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use crate::content_hash::Sha256 as FastSha256;
 use anyhow::{Context, Result, bail, ensure};
 use flate2::{Compress, Compression, Decompress, FlushCompress, FlushDecompress, Status};
+#[cfg(test)]
 use sha2::{Digest, Sha256};
-use sha2_fast::{Digest as FastDigest, Sha256 as FastSha256};
 
 use crate::io_stats::{self, Op};
 
@@ -280,7 +281,7 @@ impl Section {
         debug_assert!(bytes.len() < RAW_FLAG as usize);
         Self {
             code: bytes.len() as u32 | RAW_FLAG,
-            check: Check::Sha256(FastSha256::digest(bytes).into()),
+            check: Check::Sha256(FastSha256::digest(bytes)),
         }
     }
 
@@ -292,7 +293,7 @@ impl Section {
     fn verify(self, stored: &[u8]) -> Result<()> {
         match self.check {
             Check::Sha256(expected) => ensure!(
-                <[u8; 32]>::from(FastSha256::digest(stored)) == expected,
+                FastSha256::digest(stored) == expected,
                 "batch container section failed SHA-256 verification"
             ),
             Check::Crc32(expected) => ensure!(
@@ -337,7 +338,7 @@ fn store_bytes(compressor: &mut Compress, input: &[u8], out: &mut Vec<u8>) -> Re
     }
     Ok(Section {
         code: (out.len() - start) as u32,
-        check: Check::Sha256(FastSha256::digest(&out[start..]).into()),
+        check: Check::Sha256(FastSha256::digest(&out[start..])),
     })
 }
 
@@ -488,7 +489,7 @@ impl EntryEncoder {
     /// Close the payload and attach the manifest that describes it.
     #[cfg(test)]
     pub(crate) fn finish(self, address: u64, kind: Kind, manifest: Vec<u8>) -> Result<Staged> {
-        let artifact_id = Sha256::digest(&manifest).into();
+        let artifact_id = FastSha256::digest(&manifest);
         self.finish_hashed(address, kind, manifest, artifact_id)
     }
 
@@ -502,7 +503,7 @@ impl EntryEncoder {
         artifact_id: [u8; 32],
     ) -> Result<Staged> {
         ensure!(!manifest.is_empty(), "batch container manifest is empty");
-        debug_assert_eq!(<[u8; 32]>::from(Sha256::digest(&manifest)), artifact_id);
+        debug_assert_eq!(FastSha256::digest(&manifest), artifact_id);
         Ok(Staged {
             address,
             kind,
@@ -791,7 +792,7 @@ pub(crate) struct BatchWriter {
     file: Option<BufWriter<File>>,
     retained: Option<RetainedPackBytes>,
     encoding: Option<SegmentEncoding>,
-    export_digest: Option<(Sha256, u64)>,
+    export_digest: Option<(FastSha256, u64)>,
     /// Bytes of each column not yet sealed into a segment.
     buffers: [Vec<u8>; COLUMNS],
     /// Column, stored section, and raw size of each written segment.
@@ -848,7 +849,7 @@ impl BatchWriter {
     /// authenticated index. The fresh export can then verify the committed
     /// pack once rather than opening and decoding every new semantic pin.
     pub(crate) fn record_export_digest(&mut self) {
-        self.export_digest = Some((Sha256::new(), 0));
+        self.export_digest = Some((FastSha256::new(), 0));
     }
 
     pub(crate) fn export_pack_digest(&self) -> Result<ExportPackDigest> {
@@ -868,7 +869,7 @@ impl BatchWriter {
         Ok(ExportPackDigest {
             name: name.to_owned(),
             bytes: *bytes,
-            sha256: expected.clone().finalize().into(),
+            sha256: expected.clone().finalize(),
         })
     }
 
@@ -1103,7 +1104,7 @@ impl BatchWriter {
         let name = container_name(
             first.expect("entries are not empty"),
             last.expect("entries are not empty"),
-            &Sha256::digest(&index).into(),
+            &FastSha256::digest(&index),
         );
         if let Some(buffer) = &mut self.retained {
             buffer.write_bytes(&index)?;
@@ -1477,9 +1478,9 @@ impl ExportPackDigest {
             file.metadata()?.len() == self.bytes,
             "committed export pack has wrong size"
         );
-        let mut hash = Sha256::new();
+        let mut hash = FastSha256::new();
         let copied = std::io::copy(&mut file.take(self.bytes.saturating_add(1)), &mut hash)?;
-        let actual: [u8; 32] = hash.finalize().into();
+        let actual: [u8; 32] = hash.finalize();
         ensure!(
             copied == self.bytes && actual == self.sha256,
             "committed pack differs from fresh export"
@@ -1956,7 +1957,7 @@ impl ContainerIndex {
         file.read_exact(&mut index)?;
         index.extend_from_slice(&footer);
         ensure!(
-            <[u8; 32]>::from(Sha256::digest(&index)) == name.digest,
+            FastSha256::digest(&index) == name.digest,
             "batch container index failed SHA-256 verification"
         );
 
@@ -3101,7 +3102,7 @@ impl SegmentReader {
                     segment,
                     section,
                     raw_len,
-                    stored: self.stored.clone(),
+                    stored: std::mem::take(&mut self.stored),
                     raw: Arc::clone(&self.raw),
                 };
                 if worker {
@@ -3147,12 +3148,19 @@ impl SegmentReader {
     }
 }
 
+/// Keep the ID with the exact bytes it came from. For a derived entry
+/// this is the recorded pin, still to be checked by rebuilding the pack.
+struct StoredManifest {
+    bytes: Vec<u8>,
+    id: [u8; 32],
+}
+
 /// One pack found in a container.
 pub(crate) struct Located {
     index: Arc<ContainerIndex>,
     entry: usize,
     /// The manifest bytes, once read.
-    manifest: std::sync::OnceLock<Vec<u8>>,
+    manifest: std::sync::OnceLock<StoredManifest>,
     /// The open reader that read them, kept for the payload.
     reader: Mutex<Option<SegmentReader>>,
 }
@@ -3216,28 +3224,30 @@ impl Located {
 
     /// The stored manifest bytes, checked against the ID prefix the index
     /// holds. A derived entry's bytes are its artifact ID and recipe.
-    fn stored_manifest(&self, max_manifest_bytes: u64, paged: bool) -> Result<&[u8]> {
-        if let Some(bytes) = self.manifest.get() {
-            return Ok(bytes);
+    fn stored_manifest(&self, max_manifest_bytes: u64, paged: bool) -> Result<&StoredManifest> {
+        if let Some(manifest) = self.manifest.get() {
+            return Ok(manifest);
         }
         let mut reader = self.take_reader(paged)?;
-        self.read_manifest(&mut reader, max_manifest_bytes)?;
+        let manifest = self.read_manifest(&mut reader, max_manifest_bytes)?;
         if let Ok(mut kept) = self.reader.lock() {
             *kept = Some(reader);
         }
-        self.manifest
-            .get()
-            .map(Vec::as_slice)
-            .context("batch container manifest was not read")
+        Ok(manifest)
     }
 
-    fn read_manifest(&self, reader: &mut SegmentReader, max_manifest_bytes: u64) -> Result<&[u8]> {
-        if let Some(bytes) = self.manifest.get() {
+    fn read_manifest(
+        &self,
+        reader: &mut SegmentReader,
+        max_manifest_bytes: u64,
+    ) -> Result<&StoredManifest> {
+        if let Some(manifest) = self.manifest.get() {
             ensure!(
-                bytes.len() as u64 <= max_manifest_bytes.saturating_add(DERIVED_ID_BYTES as u64),
+                manifest.bytes.len() as u64
+                    <= max_manifest_bytes.saturating_add(DERIVED_ID_BYTES as u64),
                 "batch container manifest exceeds {max_manifest_bytes} bytes"
             );
-            return Ok(bytes);
+            return Ok(manifest);
         }
         let entry = self.entry();
         let limit = if self.is_derived() {
@@ -3261,24 +3271,22 @@ impl Located {
                 .and_then(parse_digest)
                 .context("derived batch container entry has an invalid artifact ID")?
         } else {
-            Sha256::digest(&manifest).into()
+            FastSha256::digest(&manifest)
         };
         ensure!(
             id[..PREFIX_BYTES] == entry.prefix,
             "batch container manifest failed SHA-256 verification"
         );
-        Ok(self.manifest.get_or_init(|| manifest))
+        Ok(self.manifest.get_or_init(|| StoredManifest {
+            bytes: manifest,
+            id,
+        }))
     }
 
     /// The artifact ID: the SHA-256 of the manifest, or the ID a derived
     /// entry records.
     pub(crate) fn artifact_id(&self) -> Result<String> {
-        let manifest = self.stored_manifest(MAX_MANIFEST_READ, false)?;
-        Ok(if self.is_derived() {
-            std::str::from_utf8(&manifest[..DERIVED_ID_BYTES])?.to_owned()
-        } else {
-            format!("{:x}", Sha256::digest(manifest))
-        })
+        Ok(hex(&self.stored_manifest(MAX_MANIFEST_READ, false)?.id))
     }
 
     /// Whether the entry reads as `staged` will: the same manifest, or ID
@@ -3288,7 +3296,7 @@ impl Located {
         let length: u64 = staged.parts.iter().map(|&(_, length)| length).sum();
         if entry.flags != staged.flags
             || entry.payload_raw != length
-            || self.stored_manifest(MAX_MANIFEST_READ, false)? != staged.manifest
+            || self.stored_manifest(MAX_MANIFEST_READ, false)?.bytes != staged.manifest
         {
             return Ok(false);
         }
@@ -3329,7 +3337,7 @@ impl Located {
         paged: bool,
     ) -> Result<(Vec<u8>, PayloadReader)> {
         let mut reader = self.take_reader(paged)?;
-        let manifest = self.read_manifest(&mut reader, max_manifest_bytes)?;
+        let manifest = &self.read_manifest(&mut reader, max_manifest_bytes)?.bytes;
         let manifest = if self.is_derived() {
             manifest[DERIVED_ID_BYTES..].to_vec()
         } else {
@@ -3532,11 +3540,8 @@ pub(crate) fn find(
                 // pinned lookup is a paged read: its manifest segment is
                 // shared with the next page of the same artifact.
                 let located = Located::new(&index, entry);
-                let full = located
-                    .stored_manifest(MAX_MANIFEST_READ, true)
-                    .and_then(|_| located.artifact_id());
-                match full {
-                    Ok(full) if full == hex(&id) => found.push(located),
+                match located.stored_manifest(MAX_MANIFEST_READ, true) {
+                    Ok(manifest) if manifest.id == id => found.push(located),
                     Ok(_) => {}
                     Err(error) => {
                         damaged.get_or_insert(error);
@@ -3620,12 +3625,12 @@ pub(crate) fn held(
                 return Ok(false);
             };
             let located = Located::new(&index, index.order[position]);
-            if located.artifact_id()? != artifact_id {
+            let manifest = located.stored_manifest(MAX_MANIFEST_READ, false)?;
+            if manifest.id != id {
                 return Ok(false);
             }
             if located.is_derived() {
-                let header =
-                    &located.stored_manifest(MAX_MANIFEST_READ, false)?[DERIVED_ID_BYTES..];
+                let header = &manifest.bytes[DERIVED_ID_BYTES..];
                 if !readable(header, located.payload_bytes()) {
                     return Ok(false);
                 }
@@ -4233,6 +4238,33 @@ mod tests {
 
     fn sha256_hex(bytes: &[u8]) -> String {
         format!("{:x}", Sha256::digest(bytes))
+    }
+
+    #[test]
+    fn cached_manifest_ids_check_the_full_pin_and_preserve_derived_recipes() -> Result<()> {
+        let scratch = Scratch::new("full-pin");
+        let mut writer = BatchWriter::new(&scratch.0, BINARY)?;
+        let bytes = b"manifest";
+        let id: [u8; 32] = Sha256::digest(bytes).into();
+        let mut other = id;
+        other[31] ^= 1;
+        writer.append(stage(1, Kind::Semantic, bytes, b"payload"))?;
+        writer.append(EntryEncoder::derived(2, Kind::Graph, other, b"recipe"))?;
+        writer.commit()?;
+        let dir = directory(&scratch.0, BINARY)?;
+        for (address, kind, pin, wrong, expected) in [
+            (1, Kind::Semantic, id, other, bytes.as_slice()),
+            (2, Kind::Graph, other, id, b"recipe".as_slice()),
+        ] {
+            assert!(find(&dir, address, kind, Some(&hex(&wrong)))?.is_empty());
+            let found = find(&dir, address, kind, Some(&hex(&pin)))?;
+            assert_eq!(found.len(), 1);
+            let located = &found[0];
+            assert_eq!(located.artifact_id()?, hex(&pin));
+            assert_eq!(located.open(64, true)?.0, expected);
+            assert_eq!(located.artifact_id()?, hex(&pin));
+        }
+        Ok(())
     }
 
     /// Read every pack back through the pinned lookup: its manifest, its

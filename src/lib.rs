@@ -86,6 +86,7 @@ pub mod cil_store;
 pub mod cil_sweep;
 pub mod clr;
 pub mod coff_obj;
+pub mod content_hash;
 pub mod cryptex;
 pub mod cryptex_agent;
 mod dalvik_calls;

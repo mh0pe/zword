@@ -20,7 +20,13 @@ exclude = [
     "tests/prototypes/benchmark_imports.tsv",
 ]
 
+[target.'cfg(all(target_os = "linux", target_arch = "x86_64"))'.dependencies]
+openssl = { version = "0.10", optional = true }
+
 [features]
+# System libcrypto for larger whole-buffer SHA-256 on Linux x86-64
+# without SHA-NI. Other targets keep the RustCrypto implementation.
+openssl-sha256 = ["dep:openssl"]
 # mimalloc as the global allocator: 10 to 17% less sweep CPU, 24 to 46% more
 # peak RSS (benchmarks/results/speed-batch7). Off by default.
 mimalloc = ["dep:mimalloc"]

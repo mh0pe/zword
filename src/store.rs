@@ -9,10 +9,10 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
+use crate::content_hash::Sha256 as FastSha256;
 use anyhow::{Context, Result, anyhow, bail, ensure};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use sha2_fast::{Digest as FastDigest, Sha256 as FastSha256};
 
 use crate::analysis::{
     AnalysisProfile, AnalysisStatus, Block, BoundaryConfidence, FunctionGraph, Limits,
@@ -5530,7 +5530,7 @@ fn encode_graph_with(
     if encoded_manifest.len() as u64 > MAX_MANIFEST_BYTES {
         bail!("manifest exceeds {MAX_MANIFEST_BYTES} bytes");
     }
-    let manifest_sha256: [u8; 32] = FastSha256::digest(&encoded_manifest).into();
+    let manifest_sha256: [u8; 32] = FastSha256::digest(&encoded_manifest);
     let manifest_digest = crate::analysis::hex(&manifest_sha256);
     Ok(EncodedGraph {
         manifest,
@@ -5685,7 +5685,7 @@ impl BlockReader {
         );
         self.file.read_exact(&mut self.encoded)?;
         self.position = Some(record_end);
-        if format!("{:x}", Sha256::digest(&self.encoded)) != location.sha256 {
+        if crate::analysis::hex(&FastSha256::digest(&self.encoded)) != location.sha256 {
             bail!("stored block failed SHA-256 verification");
         }
         if self.packed {

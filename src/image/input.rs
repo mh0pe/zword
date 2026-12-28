@@ -4,7 +4,7 @@ use std::ops::Range;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
-use sha2_fast::{Digest, Sha256};
+use crate::content_hash::Sha256;
 
 use crate::dyld_sparse::SparseSource;
 
@@ -466,7 +466,7 @@ impl PagedSnapshot {
             }
             whole.update(&buffer[..filled]);
             for page in buffer[..filled].chunks(PAGE_BYTES) {
-                digests.push(<[u8; 32]>::from(Sha256::digest(page)));
+                digests.push(Sha256::digest(page));
             }
             if filled < buffer.len() {
                 break;

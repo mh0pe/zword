@@ -6,6 +6,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use crate::content_hash::Sha256 as FastSha256;
 use anyhow::{Context, Result, ensure};
 use base64::{
     Engine,
@@ -13,7 +14,6 @@ use base64::{
 };
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use sha2::{Digest, Sha256};
-use sha2_fast::{Digest as FastDigest, Sha256 as FastSha256};
 
 use crate::analysis::{AnalysisStatus, BoundaryConfidence};
 use crate::batch_pack;
@@ -1534,9 +1534,13 @@ fn open_batch_manifest(
         "a decompilation pack is never derived"
     );
     let (bytes, payload) = located.open(MAX_MANIFEST_BYTES as u64, paged)?;
-    let artifact_id = crate::analysis::hex(&Sha256::digest(&bytes));
+    // For a non-derived entry this is the digest of the very bytes open
+    // returned, computed when the container checked the manifest prefix.
+    let artifact_id = located.artifact_id()?;
     let manifest = PACK_MANIFESTS.get_or_decode(&artifact_id, payload_bytes, bytes, |bytes| {
-        let mut manifest = decode_manifest(bytes, &artifact_id, binary_id, address)?;
+        let decoded = serde_json::from_slice(bytes)
+            .with_context(|| format!("decoding semantic JSON {artifact_id}"))?;
+        let mut manifest = validate_manifest(decoded, binary_id, address)?;
         manifest.index_pack(payload_bytes)?;
         Ok(manifest)
     })?;
@@ -1770,11 +1774,7 @@ fn verify_blobs(storage: &mut BlobStorage, manifest: &Manifest) -> Result<()> {
             hasher.update(&scratch[..bytes]);
             remaining -= bytes as u64;
         }
-        let digest: String = hasher
-            .finalize()
-            .iter()
-            .map(|byte| format!("{byte:02x}"))
-            .collect();
+        let digest = crate::analysis::hex(&hasher.finalize());
         ensure!(
             digest == blob.sha256,
             "SHA-256 verification failed for semantic blob {}",
@@ -2238,7 +2238,10 @@ fn decode_manifest(
     binary_id: &str,
     address: u64,
 ) -> Result<Manifest> {
-    let manifest: Manifest = decode_hashed_json(bytes, artifact_id)?;
+    validate_manifest(decode_hashed_json(bytes, artifact_id)?, binary_id, address)
+}
+
+fn validate_manifest(manifest: Manifest, binary_id: &str, address: u64) -> Result<Manifest> {
     validate_manifest_identity(&manifest, binary_id, address)?;
     validate_digest(&manifest.graph_artifact_id)?;
     require_fileset_ldg_schema(manifest.semantic_profile, manifest.ir_schema_version)?;
@@ -3016,7 +3019,7 @@ fn pack_path(directory: &Path, digest: &str) -> PathBuf {
 
 fn decode_hashed_json<T: DeserializeOwned>(bytes: &[u8], digest: &str) -> Result<T> {
     ensure!(
-        format!("{:x}", Sha256::digest(bytes)) == digest,
+        crate::analysis::hex(&FastSha256::digest(bytes)) == digest,
         "SHA-256 verification failed for semantic JSON {digest}"
     );
     serde_json::from_slice(bytes).with_context(|| format!("decoding semantic JSON {digest}"))

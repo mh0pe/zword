@@ -8,7 +8,6 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, Result, ensure};
 use base64::{engine::general_purpose::STANDARD, write::EncoderWriter};
 use serde::Serialize;
-use sha2::{Digest, Sha256};
 
 use super::{
     MAX_SWEEP_PAGE_ENTRIES, SEAL_BYTES, SweepResult, SweepResultStatus, inventory::InventoryIndex,
@@ -17,6 +16,7 @@ use super::{
 };
 use crate::batch_pack::{ExportPackDigest, RetainedPack};
 use crate::capsule::BoundedArchive;
+use crate::content_hash::Sha256;
 use crate::decomp_store::SavedDecompilation;
 use crate::decomp_store::visit_pseudocode_lines;
 use crate::decompile::{Coverage, DecompilationStatus, SourceLine};
@@ -702,7 +702,7 @@ impl PendingSpool {
         let row = SpilledRow {
             offset: self.bytes,
             bytes,
-            sha256: Sha256::digest(encoded).into(),
+            sha256: Sha256::digest(encoded),
         };
         self.bytes = end;
         Ok(row)
@@ -724,7 +724,7 @@ impl PendingSpool {
             sink.write_pending(chunk)?;
             remaining -= len as u64;
         }
-        let digest: [u8; 32] = verified.finalize().into();
+        let digest = verified.finalize();
         ensure!(
             digest == row.sha256,
             "fresh export spool row failed SHA-256 verification"

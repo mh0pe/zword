@@ -13,12 +13,13 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use anyhow::{Context, Result, ensure};
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use serde::{Serialize, de::DeserializeOwned};
-use sha2::{Digest, Sha256};
 
 mod dex_bundle;
 
 pub(crate) use dex_bundle::MAX_DEX_RUN_ROWS;
 
+use crate::analysis::hex;
+use crate::content_hash::Sha256;
 use crate::io_stats::{self, Op};
 use crate::store::is_redirect;
 use crate::sweep::{SweepResult, SweepResultStatus, open_lock};
@@ -396,7 +397,7 @@ pub(crate) trait BatchRecord: Serialize + DeserializeOwned {
 mod compact_row {
     use anyhow::{Context, Result, bail, ensure};
 
-    use crate::analysis::AnalysisStatus;
+    use crate::analysis::{AnalysisStatus, hex};
     use crate::decompile::DecompilationStatus;
     use crate::sweep::{SweepResult, SweepResultStatus};
 
@@ -467,20 +468,6 @@ mod compact_row {
             *byte = value(pair[0])? << 4 | value(pair[1])?;
         }
         Some(out)
-    }
-
-    fn hex(bytes: &[u8]) -> String {
-        const DIGITS: &[u8; 16] = b"0123456789abcdef";
-        bytes
-            .iter()
-            .flat_map(|byte| {
-                [
-                    DIGITS[usize::from(byte >> 4)],
-                    DIGITS[usize::from(byte & 15)],
-                ]
-            })
-            .map(char::from)
-            .collect()
     }
 
     pub(super) fn encode(
@@ -1349,7 +1336,7 @@ impl ResultIndex {
             )?;
             ensure!(
                 bytes <= MAX_COMPRESSED_BATCH_BYTES as u64
-                    && record.digest.as_deref() == Some(format!("{:x}", hash.finalize()).as_str()),
+                    && record.digest.as_deref() == Some(hex(&hash.finalize()).as_str()),
                 "fresh export result digest mismatch"
             );
         }
@@ -1713,7 +1700,7 @@ fn read_batch<R: BatchRecord>(
 }
 
 fn body_digest(bytes: &[u8]) -> String {
-    format!("{:x}", Sha256::digest(bytes))
+    hex(&Sha256::digest(bytes))
 }
 
 fn valid_result_digest(digest: &str) -> bool {
@@ -2769,6 +2756,18 @@ mod tests {
                 assert_eq!(actual.as_ptr(), allocation);
             }
         }
+    }
+
+    #[test]
+    fn batch_digest_matches_existing_filenames_and_stream_verification() {
+        use sha2::Digest;
+
+        let body = vec![0xa7; 32 * 1024 + 3];
+        let expected = format!("{:x}", sha2::Sha256::digest(&body));
+        assert_eq!(body_digest(&body), expected);
+        let mut hash = Sha256::new();
+        std::io::copy(&mut body.as_slice(), &mut hash).unwrap();
+        assert_eq!(hex(&hash.finalize()), expected);
     }
 
     /// Two rows spelled out from the documented compact encoding.

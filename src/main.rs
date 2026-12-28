@@ -930,6 +930,8 @@ impl SearchPaging {
 
 #[derive(Subcommand)]
 enum Command {
+    /// Report the content hash scheme and selected sweep backend without opening a store.
+    HashInfo,
     /// Inspect an artifact or list archive members without extracting them.
     Inspect(InspectArgs),
     /// Inspect read-only IDA database functions, names, types, records, ranges, or flags.
@@ -3061,6 +3063,7 @@ fn persisted_native_store(command: &mut Command) -> Option<&mut PathBuf> {
 
 fn run(command: Command) -> Result<()> {
     match command {
+        Command::HashInfo => println!("{}", zword::content_hash::info()),
         Command::Firmware(command) => zword::raw_firmware_cli::run(command)?,
         Command::I64Inspect {
             path,
