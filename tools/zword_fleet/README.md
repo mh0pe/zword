@@ -1,0 +1,86 @@
+# Incremental and distributed native analysis
+
+`fleet.py` is a Python 3.11+ POSIX client of the Zword native CLI. It runs whole binaries or named function groups. Each host stages local snapshots and uses short-lived local Zword stores. Only exported results, receipts and scheduling files need a shared directory. It does not execute an input binary or its pseudocode.
+
+## Run
+
+Keep this manifest and all inputs under one private directory. Every path is resolved relative to the manifest. IDs such as `math` are stable labels across releases. The example uses four independent native inputs and one dependency.
+
+```json
+{
+  "units": {
+    "math": {"path": "libmath.so"},
+    "app": {
+      "path": "release.xapk",
+      "members": ["arm64.apk", "lib/arm64-v8a/libapp.so"],
+      "depends": ["math"]
+    },
+    "display": {"path": "display.elf"},
+    "controller": {"path": "image.bin", "cortex_m_base": "0x08000000"}
+  }
+}
+```
+
+For an APK use a single literal member name in the array. An XAPK uses one APK name followed by one ELF member name. ZIP support is limited to unencrypted stored or deflated members, at most 1 GiB expanded per member, 512:1 expansion, an 8 MiB directory and no ZIP64. No archive path becomes a filesystem path. For Cortex-M provide the verified address of the vector table at file offset zero. Other inputs must be native images for which Zword analyzes the file itself, including ordinary ELF. Select a thin image before submitting a universal binary.
+
+```sh
+umask 077
+F=tools/zword_fleet/fleet.py
+Z=target/release/zword
+M=/private/project/manifest.json
+CACHE=/private/project/cache
+python3 "$F" plan "$M" --zword "$Z" --workers 2
+python3 "$F" run "$M" --zword "$Z" --cache "$CACHE" --workers 2 --jobs 2
+```
+
+The JSON report lists the requested and actual input SHA-256, output path relative to the cache, content digest, engine status and counts for each group. `seconds` is the original group's compute and publication time, including any wait inside the engine. Time the entire command separately for end-to-end comparisons. A sweep stores Zword's original TSV with provenance pins. Discovery or result status may be partial. Failed, unsupported, incomplete and inconsistent exports stop the run. The output includes the pins, but the temporary Zword store is discarded. Keep a separate persistent engine store when you need to query its underlying artifacts later.
+
+Rerun with the same cache for a new app or firmware release. The exact key binds native content, dependency closure, analysis settings, CLI executable and scheduler. A repack with an identical native library can hit even when the archive name or compression changes. Changing a unit invalidates its declared dependents transitively. Each sweep analyzes its binary independently. Declared dependencies govern invalidation and never inject data from one program into another.
+
+## Function-level updates
+
+Replace a unit's full sweep with a `functions` map to analyze a fixed selection by virtual address. Supply file offsets, byte lengths and dependencies from a build or an independently checked map. For example, here the first function depends on the second.
+
+```json
+{
+  "units": {
+    "demo": {
+      "path": "demo.elf",
+      "functions": {
+        "start": {"address": "0x401000", "offset": "0x1000", "size": 6, "depends": ["constant"]},
+        "constant": {"address": "0x401006", "offset": "0x1006", "size": 6},
+        "extra": {"address": "0x40100c", "offset": "0x100c", "size": 6}
+      }
+    }
+  }
+}
+```
+
+The runner decompiles each selected address with debug, annotation, class and saved-type overlays disabled. It retains full JSON pages in JSONL. A recursive group of mutually dependent functions shares one claim and fingerprint. All unassigned bytes, including headers, data, build IDs and layout information, are shared context. Changing the map or that context invalidates every function group.
+
+By default each result must match the entire input. For early triage add `--delta` to a subsequent run. This recomputes changed bodies and their transitive dependents. Other groups may reference complete outputs of an earlier binary under the declared dependency model. A `provisional` reference always retains its original input ID and pins. A missed direct, indirect, caller-side or global dependency can invalidate that inference. The runner cannot prove completeness of the supplied map. No cross-version reference satisfies the exact cache. Run again without `--delta` to finish the current revision before relying on it. Only selected functions are covered by this mode.
+
+## Coordinate several hosts
+
+Run `plan` first and use its `plan` value as `--expect-plan` on all hosts. Each host needs the same logical inputs, engine and runner bytes, and `--workers` setting. `--jobs` controls local concurrency. `--workers` controls the thread count inside each native sweep. Targeted decompilations use one CLI call per page. Allow enough disk for local snapshots, temporary stores and exports.
+
+* With a private shared POSIX filesystem, run the same pinned command on participating hosts. Nonblocking advisory locks distribute groups dynamically. A killed process drops its claim. A replacement worker checks the atomic receipt and hashes the payload before reuse. The filesystem must support cross-host `flock`, coherent reads and atomic rename. Use identical trusted user IDs and private 0700 cache directories.
+* Without shared locking, run a different `--shard I/N` on each host with its own cache. The deterministic partition assigns the largest remaining group by byte length to the least loaded shard. Return the private cache trees preserving their relative paths, then run `collect` on the combined directory. Never use an eventually consistent mount as a live lock service.
+
+```sh
+# Example with two offline workers. Use 1/2 on the other worker.
+python3 "$F" run "$M" --zword "$Z" --cache "$CACHE" --workers 2 --expect-plan "$PLAN" --shard 0/2
+# After combining results, check exact coverage without running the engine.
+python3 "$F" collect "$M" --zword "$Z" --cache "$CACHE" --workers 2 --expect-plan "$PLAN"
+```
+
+All peers and cache writers must be trusted. Unkeyed checksums detect corruption but cannot authenticate another writer. Keep private data, plans, outputs and receipts outside the repository. An interrupted publish can leave unreferenced files. A completed receipt with a broken binding or corrupt payload fails closed. Recover from a trusted backup or start a fresh cache.
+
+## Checks
+
+```sh
+python3 -m unittest discover -s tools/zword_fleet -v
+ZWORD=target/release/zword python3 -m unittest discover -s tools/zword_fleet -v
+```
+
+The second command includes a Linux x86-64 GCC fixture for stock or forked Zword. It changes a single immediate and checks exact, provisional and refreshed counts. Other tests use an isolated CLI double and cover nested archives, dependency cycles, long chains, partial answers, corruption, competing processes and static shards.
