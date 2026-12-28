@@ -1,0 +1,51 @@
+# Native performance fork
+
+This fork targets the upstream [v0.2.6](https://github.com/sai2fast/zword/tree/v0.2.6)
+analysis profiles. Build the CLI from this checkout with
+`cargo build --release --locked --bin zword`. Use a dedicated private store
+per build for comparisons. A release downloaded from upstream will run its
+own implementation.
+
+## Six changes
+
+| Work | When it runs | Correctness boundary |
+| --- | --- | --- |
+| Persistent tables | Supported on-demand queries reuse decoded whole-image tables in a local store. See [image_tables.rs](../src/decompile/image_tables.rs). | Lookup checks image, build, table version, fingerprint, framing and applicable trust policy. Misses and malformed tables fall back to recomputation. Coverage depends on architecture and table type. |
+| Bottom-up summaries | A [sweep](../src/sweep.rs) uses direct-call order where available. Compatible ARM32 and x86 callees can publish signatures for later callers through the existing shared cache. | Control-flow hints guide work order. Reuse still requires the selected profile, mode and budget. Recursive and unresolved calls can require fresh analysis. |
+| Compact intermediate representation | [SSA construction](../src/decompile/ssa_build.rs) packs phi definitions in one contiguous vector with 32-bit end offsets. Graph renumbering moves target lists and builds a single adjacency table. | Existing limits bound offsets. Sorted placement preserves block and variable order. Other IR structures keep their existing ownership. |
+| Concurrent serialization | For eligible grouped plans with over 512 candidates and multiple workers, [sweep-run --all and sweep-export](../src/sweep/complete.rs) can prepare packs concurrently. Three or more workers allow two preparers. | A single publisher preserves ordering and durability. Group size is capped at eight batches, with existing byte limits and fallback paths. |
+| Incremental revisions | The [POSIX runner](../tools/zword_fleet/README.md) keys exact results on native bytes, dependency closure, build and settings. It can reuse a library after a container repack. | For changed files, selected function reuse with `--delta` needs a supplied byte and dependency map and stays provisional. Exact mode refreshes it. |
+| Distributed jobs | The same runner schedules whole inputs and strongly connected groups. Use independent static shards or a trusted shared filesystem with coherent locking. | Pin a common plan on every host. Collection checks coverage and payloads. Each native CLI process uses its own local store. |
+
+## Upstream changes
+
+- [#125](https://github.com/sai2fast/zword/pull/125) contributes faster hashing,
+  alias processing and call scheduling. The merge retains 0.2.6 memory-order checks.
+- [#162](https://github.com/sai2fast/zword/pull/162) includes #125 and changes
+  analysis policy as well as execution. The main branch carries over call ordering,
+  batching, stored deflate blocks and grouped sync with 0.2.6 profile definitions.
+  The older branch assigns different meanings to profile bits 60 and 89.
+  [compat/profile-207](https://github.com/mh0pe/zword/tree/compat/profile-207)
+  preserves that alternate discovery and semantic behavior on its original base.
+  Keep its stores separate. The default benchmark targets 0.2.6.
+- [#171](https://github.com/sai2fast/zword/pull/171) adds persistent image
+  tables. Cached evidence can shorten the first analysis in a later process.
+  Reopening a completed export exercises a different path.
+- [#200](https://github.com/sai2fast/zword/pull/200) retains eligible open
+  containers during graph reads. Test stored-graph queries separately from export.
+
+## Validation
+
+Run the library tests, then check the runner against the built CLI.
+
+```sh
+cargo test --lib --locked
+ZWORD=target/release/zword python3 -B -m unittest discover -s tools/zword_fleet
+python3 -B -m unittest discover -s benchmarks/native-fork
+```
+
+The [matched benchmark](../benchmarks/native-fork/README.md) separates first export,
+reopen, individual queries, and exact scheduler replay. Compare ordered addresses,
+statuses, text and provenance before interpreting times. A match with stock can
+include partial analyses. Kernel caches, host contention and workload size affect
+these timings. Keep input manifests, stores and exported artifacts private.

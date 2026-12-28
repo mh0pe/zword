@@ -4598,7 +4598,9 @@ impl PhiArena {
 impl std::ops::Index<usize> for PhiArena {
     type Output = [(VarId, ValueId)];
     fn index(&self, block: usize) -> &Self::Output {
-        let Some(&end) = self.ends.get(block) else { return &[] };
+        let Some(&end) = self.ends.get(block) else {
+            return &[];
+        };
         let begin = if block == 0 { 0 } else { self.ends[block - 1] };
         &self.items[begin as usize..end as usize]
     }
@@ -5564,7 +5566,9 @@ impl<'a> Builder<'a> {
         }
         // Phis of a block are ordered by variable.
         phis.sort_unstable();
-        self.block_phis.items.reserve_exact(phis.len().min(MAX_VALUES));
+        self.block_phis
+            .items
+            .reserve_exact(phis.len().min(MAX_VALUES));
         for (block, var) in phis {
             let info = &self.var_list()[usize::from(var)];
             let (bits, class) = (info.bits, info.class);
