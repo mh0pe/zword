@@ -12,3 +12,7 @@ import Audit
 #print axioms ZwordAudit.multiplyByTwo
 #print axioms ZwordAudit.divideByFour
 #print axioms ZwordAudit.divideByEight
+#print axioms ZwordAudit.avrRelative
+#print axioms ZwordAudit.fullSwitchRows
+#print axioms ZwordAudit.powerWordAdvance
+#print axioms ZwordAudit.powerDescriptorAdvance

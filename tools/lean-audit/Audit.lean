@@ -89,8 +89,8 @@ open LeanNative.IR LeanNative.IR.LNIR0 LeanNative.Transform.WordPeephole
 
 namespace ZwordAudit
 
--- The source scan identifies wrapping multiplication by 2 and unsigned
--- division by 4 or 8. Check these identities for all inputs, including
+-- The original source scan identified wrapping multiplication by 2 and
+-- unsigned division by 4 or 8. Check the rewrites for all inputs, including
 -- overflow in the wrapping product. There is no claim about poison.
 theorem multiplyByTwo (x : BitVec 64) : x * 2#64 = x <<< (1 : Nat) :=
   (BitVec.shiftLeft_eq_mul_twoPow x 1).symm
@@ -100,6 +100,28 @@ theorem divideByFour (x : BitVec 64) : x / 4#64 = x >>> (2 : Nat) :=
 
 theorem divideByEight (x : BitVec 64) : x / 8#64 = x >>> (3 : Nat) :=
   BitVec.udiv_twoPow_eq_of_lt (k := 3) (by decide)
+
+-- The masked AVR relative target includes the wrapping PC increment.
+-- k is the two's-complement bit pattern after the signed-to-unsigned cast.
+theorem avrRelative (pc k : BitVec 64) :
+    ((pc + 2#64 + k * 2#64) &&& 8388607#64) =
+    ((pc + 2#64 + (k <<< (1 : Nat))) &&& 8388607#64) := by
+  rw [multiplyByTwo]
+
+theorem fullSwitchRows (bytes certain : BitVec 64) :
+    (bytes / 4#64 ≥ certain) ↔ ((bytes >>> (2 : Nat)) ≥ certain) := by
+  rw [divideByFour]
+
+-- Power scans leave a trailing partial word for the next mapped read.
+theorem powerWordAdvance (atByte n : BitVec 64) :
+    atByte + (n / 4#64) * 4#64 =
+    atByte + ((n >>> (2 : Nat)) <<< (2 : Nat)) := by
+  rw [divideByFour, BitVec.shiftLeft_eq_mul_twoPow] <;> rfl
+
+theorem powerDescriptorAdvance (atByte n : BitVec 64) :
+    atByte + (n / 8#64) * 8#64 =
+    atByte + ((n >>> (3 : Nat)) <<< (3 : Nat)) := by
+  rw [divideByEight, BitVec.shiftLeft_eq_mul_twoPow] <;> rfl
 
 def wordType : Nat → Option ScalarTy
   | 8 => some .i8

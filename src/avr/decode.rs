@@ -360,7 +360,7 @@ fn decode16(w: u16, address: u64) -> Option<Insn> {
 fn rel(address: u64, k: i64) -> u64 {
     address
         .wrapping_add(2)
-        .wrapping_add((k as u64).wrapping_mul(2))
+        .wrapping_add((k as u64).wrapping_shl(1))
         & PC_MASK
 }
 
@@ -498,6 +498,18 @@ fn misc(w: u16) -> Option<Insn> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn relative_word_offsets_preserve_wraparound() {
+        for address in [0, 1, PC_MASK - 1, PC_MASK, u64::MAX - 1, u64::MAX] {
+            for k in (-2048_i64..=2047).chain([i64::MIN, i64::MAX]) {
+                let expected = address
+                    .wrapping_add(2)
+                    .wrapping_add((k as u64).wrapping_mul(2));
+                assert_eq!(rel(address, k), expected & PC_MASK);
+            }
+        }
+    }
+
     use super::*;
 
     fn text(bytes: &[u8], address: u64) -> String {
