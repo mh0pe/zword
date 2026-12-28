@@ -10003,10 +10003,8 @@ fn analyze_candidate(
         // function instead (`pipeline::SignatureFork`). Only a caller
         // analyzed after this candidate can use the answer.
         let call_order = callee_names.and_then(SweepCalleeNames::known_call_order);
-        // AArch64 forks rely on the sweep's order for caller evidence.
-        let asked_later = call_order.map_or(image.info.architecture != "aarch64", |order| {
-            order.awaits_caller(index)
-        });
+        let arm = matches!(image.info.architecture.as_str(), "aarch64" | "arm");
+        let asked_later = call_order.map_or(!arm, |order| order.awaits_caller(index));
         let signature = callees
             .as_deref()
             .filter(|_| asked_later)
@@ -10019,6 +10017,7 @@ fn analyze_candidate(
                     profile,
                     limit_use,
                     semantic_profile,
+                    call_order.is_some(),
                 )
             });
         // A caller decompiled under another profile asks under another one:
@@ -10330,9 +10329,17 @@ fn signature_fork_profile(
     analysis: AnalysisProfile,
     used: Option<crate::analysis::limit_use::LimitUse>,
     semantic: &'static SemanticProfile,
+    ordered: bool,
 ) -> Option<&'static SemanticProfile> {
     use crate::decompile::callee_reads;
-    if !semantic.has_callee_types() || semantic.is_legacy() || arm_mode.is_some() {
+    if !semantic.has_callee_types() || semantic.is_legacy() {
+        return None;
+    }
+    // A shared summary must use the mode a standalone read would select.
+    if arm_mode.is_some()
+        && (analysis != AnalysisProfile::Current
+            || crate::analysis::observed_arm_mode_with(image, address, true) != arm_mode)
+    {
         return None;
     }
     if !used?.fits(callee_reads::SIGNATURE_LIMITS) {
@@ -10346,8 +10353,10 @@ fn signature_fork_profile(
     if reads.knows_signature(address, shadow.id) {
         return None;
     }
-    // The AArch64 sweep already checked its order for a later caller.
-    if image.info.architecture != "aarch64" && !reads.may_be_called(address)? {
+    // Without a caller index, use the direct-call order as a scheduling hint.
+    if !matches!(image.info.architecture.as_str(), "aarch64" | "arm")
+        && !reads.may_be_called(address).unwrap_or(ordered)
+    {
         return None;
     }
     Some(shadow)
