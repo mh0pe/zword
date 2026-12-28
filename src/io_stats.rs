@@ -76,13 +76,19 @@ pub(crate) enum Event {
     ContainerOpen,
     /// A batch container of which every section was read and checked.
     ContainerCheck,
-    /// A segment of a batch container read, checked and inflated.
+    /// A segment read attempt, including subsequent verified hits.
     SegmentLoad,
+    /// A decoded segment reused after comparing its stored bytes.
+    SegmentHit,
+    /// A compressed segment that required a decoder attempt.
+    SegmentInflate,
+    /// An uncompressed segment copied on a miss.
+    SegmentRaw,
     /// A stored graph decoded from a batch container.
     GraphDecode,
 }
 
-const EVENTS: [(Event, &str); 9] = [
+const EVENTS: [(Event, &str); 12] = [
     (Event::SummaryHit, "summary_hit"),
     (Event::SummaryMiss, "summary_miss"),
     (Event::SummaryUncached, "summary_uncached"),
@@ -91,6 +97,9 @@ const EVENTS: [(Event, &str); 9] = [
     (Event::ContainerOpen, "container_open"),
     (Event::ContainerCheck, "container_check"),
     (Event::SegmentLoad, "segment_load"),
+    (Event::SegmentHit, "segment_hit"),
+    (Event::SegmentInflate, "segment_inflate"),
+    (Event::SegmentRaw, "segment_raw"),
     (Event::GraphDecode, "graph_decode"),
 ];
 

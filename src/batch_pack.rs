@@ -2799,11 +2799,104 @@ fn cache_index(
 struct CachedSegment {
     container: PathBuf,
     segment: usize,
+    section: Section,
+    raw_len: usize,
     stored: Vec<u8>,
     raw: Arc<Vec<u8>>,
 }
 
 static SEGMENTS: Mutex<VecDeque<CachedSegment>> = Mutex::new(VecDeque::new());
+
+// A dedicated export reader lives only for one sweep. Its recent
+// segment bytes and decoded prefixes are freed when the worker exits.
+// Ordinary paged requests keep the shared cache across calls.
+const EXPORT_WINDOW_BYTES: usize = 2 << 20;
+#[derive(Default)]
+struct ExportWindow {
+    entries: VecDeque<CachedSegment>,
+    bytes: usize,
+}
+
+impl CachedSegment {
+    fn weight(&self) -> usize {
+        self.raw.capacity() + self.stored.capacity()
+    }
+
+    fn matches(&self, section: Section, raw_len: usize, stored: &[u8], target: usize) -> bool {
+        self.section.code == section.code
+            && self.section.check == section.check
+            && self.raw_len == raw_len
+            && self.raw.len() >= target
+            && self.stored == stored
+    }
+}
+
+impl ExportWindow {
+    fn remember(&mut self, row: CachedSegment) {
+        let weight = row.weight();
+        if weight > EXPORT_WINDOW_BYTES {
+            return;
+        }
+        if let Some(i) = self
+            .entries
+            .iter()
+            .position(|e| e.segment == row.segment && e.container == row.container)
+            && let Some(prior) = self.entries.remove(i)
+        {
+            self.bytes -= prior.weight();
+        }
+        while self.bytes + weight > EXPORT_WINDOW_BYTES || self.entries.len() >= MAX_CACHED_SEGMENTS
+        {
+            let Some(removed) = self.entries.pop_front() else {
+                break;
+            };
+            self.bytes -= removed.weight();
+        }
+        self.bytes += weight;
+        self.entries.push_back(row);
+    }
+}
+
+thread_local! {
+    static EXPORT_WINDOW: std::cell::RefCell<Option<ExportWindow>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// Only call at the start of a dedicated, scoped export worker.
+pub(crate) fn start_export_window() {
+    EXPORT_WINDOW.with_borrow_mut(|slot| *slot = Some(ExportWindow::default()));
+}
+
+#[test]
+fn worker_window_bounds_memory_and_checks_source_bytes() {
+    let mut window = ExportWindow::default();
+    let section = Section::raw(&[2, 3]);
+    let segment = |id: usize| CachedSegment {
+        container: PathBuf::from("test"),
+        segment: id,
+        section,
+        raw_len: 2,
+        stored: vec![2, 3],
+        raw: Arc::new(vec![2, 3]),
+    };
+    let row = segment(1);
+    assert!(row.matches(section, 2, &[2, 3], 2));
+    assert!(!row.matches(section, 2, &[2, 4], 2));
+    assert!(!row.matches(section, 2, &[2, 3], 3));
+    assert!(!row.matches(Section::raw(&[2, 4]), 2, &[2, 3], 2));
+    assert!(!row.matches(section, 3, &[2, 3], 2));
+    for id in 0..MAX_CACHED_SEGMENTS + 2 {
+        window.remember(segment(id));
+    }
+    assert_eq!(window.entries.len(), MAX_CACHED_SEGMENTS);
+    window.remember(segment(3));
+    assert_eq!(window.entries.len(), MAX_CACHED_SEGMENTS);
+    let mut big = segment(1);
+    big.raw = Arc::new(vec![0; EXPORT_WINDOW_BYTES - 2]);
+    window.remember(big);
+    assert_eq!(window.entries.len(), 1);
+    assert_eq!(window.bytes, EXPORT_WINDOW_BYTES);
+}
 
 type ColumnWindows = [Option<(usize, Arc<Vec<u8>>)>; COLUMNS];
 
@@ -2944,21 +3037,38 @@ impl SegmentReader {
         let same = |cached: &CachedSegment| {
             cached.segment == segment && cached.container == self.index.path
         };
-        let hit = self
-            .paged
-            .then(|| SEGMENTS.lock().ok())
-            .flatten()
-            .and_then(|cache| {
-                cache
-                    .iter()
-                    .find(|cached| {
-                        same(cached) && cached.raw.len() >= target && cached.stored == self.stored
-                    })
-                    .map(|cached| Arc::clone(&cached.raw))
-            });
+        // Compare the actual stored bytes on every hit. Never reuse a
+        // segment on the strength of an index or path alone.
+        let lookup = |cache: &VecDeque<CachedSegment>| {
+            cache
+                .iter()
+                .rev()
+                .find(|cached| {
+                    same(cached) && cached.matches(section, raw_len, &self.stored, target)
+                })
+                .map(|cached| Arc::clone(&cached.raw))
+        };
+        let local = if self.paged {
+            EXPORT_WINDOW.with_borrow(|slot| slot.as_ref().map(|w| lookup(&w.entries)))
+        } else {
+            None
+        };
+        let worker = local.is_some();
+        let hit = local.unwrap_or_else(|| {
+            self.paged
+                .then(|| SEGMENTS.lock().ok())
+                .flatten()
+                .and_then(|cache| lookup(&cache))
+        });
         if let Some(raw) = hit {
+            io_stats::count(io_stats::Event::SegmentHit);
             self.raw = raw;
         } else {
+            if section.code & RAW_FLAG == 0 {
+                io_stats::count(io_stats::Event::SegmentInflate);
+            } else {
+                io_stats::count(io_stats::Event::SegmentRaw);
+            }
             let mut raw = match Arc::get_mut(&mut self.raw) {
                 Some(raw) => std::mem::take(raw),
                 None => Vec::new(),
@@ -2972,19 +3082,28 @@ impl SegmentReader {
             };
             loaded.inspect_err(|_| release_container(&self.index.path))?;
             self.raw = Arc::new(raw);
-            if self.paged
-                && let Ok(mut cache) = SEGMENTS.lock()
-            {
-                cache.retain(|cached| !same(cached));
-                if cache.len() >= MAX_CACHED_SEGMENTS {
-                    cache.pop_front();
-                }
-                cache.push_back(CachedSegment {
+            if self.paged {
+                let entry = CachedSegment {
                     container: self.index.path.clone(),
                     segment,
+                    section,
+                    raw_len,
                     stored: self.stored.clone(),
                     raw: Arc::clone(&self.raw),
-                });
+                };
+                if worker {
+                    EXPORT_WINDOW.with_borrow_mut(|slot| {
+                        if let Some(window) = slot {
+                            window.remember(entry);
+                        }
+                    });
+                } else if let Ok(mut cache) = SEGMENTS.lock() {
+                    cache.retain(|cached| !same(cached));
+                    if cache.len() >= MAX_CACHED_SEGMENTS {
+                        cache.pop_front();
+                    }
+                    cache.push_back(entry);
+                }
             }
         }
         if let Some(windows) = &mut self.column_windows {

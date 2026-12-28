@@ -83,6 +83,7 @@ pub use complete::{
 };
 pub use export::{
     ExportProgress, StagedPseudocodeExport, export_pseudocode, export_pseudocode_with_progress,
+    export_pseudocode_with_workers,
 };
 
 pub const MAX_SWEEP_SLICE_CANDIDATES: usize = sweep_results::MAX_BATCH_ROWS;
@@ -10815,14 +10816,49 @@ fn sync_staged_batches(batches: &[sweep_results::StagedBatch], inline: bool) -> 
     #[cfg(target_os = "macos")]
     return sweep_results::StagedBatch::sync_group(batches);
     #[cfg(not(target_os = "macos"))]
-    match batches {
-        [] => Ok(()),
-        [batch] => batch.sync(),
-        [batch, remaining @ ..] => sync_private_file_with(
-            false,
-            || sync_staged_batches(remaining, false),
-            || batch.sync(),
-        ),
+    sync_file_group(batches, 4, &sweep_results::StagedBatch::sync)
+}
+
+/// Split a publication group into at most four lanes. Eight files now
+/// need three scoped helpers rather than a chain of seven. Every lane
+/// must join successfully before a caller can link any result.
+#[cfg(not(target_os = "macos"))]
+fn sync_file_group<T: Sync>(
+    files: &[T],
+    lanes: usize,
+    sync: &(impl Fn(&T) -> Result<()> + Sync),
+) -> Result<()> {
+    if lanes <= 1 || files.len() <= 1 {
+        return files.iter().try_for_each(sync);
+    }
+    let (first, rest) = files.split_at(files.len().div_ceil(2));
+    sync_private_file_with(
+        false,
+        || sync_file_group(rest, lanes / 2, sync),
+        || sync_file_group(first, lanes - lanes / 2, sync),
+    )
+}
+
+#[cfg(all(test, not(target_os = "macos")))]
+#[test]
+fn grouped_sync_joins_each_file_and_propagates_failures() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    for count in 0..=MAX_PACK_GROUP_BATCHES {
+        let seen = (0..count).map(|_| AtomicUsize::new(0)).collect::<Vec<_>>();
+        sync_file_group(&seen, 4, &|file| {
+            file.fetch_add(1, Ordering::Relaxed);
+            Ok(())
+        })
+        .unwrap();
+        assert!(seen.iter().all(|file| file.load(Ordering::Relaxed) == 1));
+    }
+    let files: Vec<_> = (0..MAX_PACK_GROUP_BATCHES).collect();
+    for failed in &files {
+        let result = sync_file_group(&files, 4, &|file| {
+            anyhow::ensure!(file != failed, "injected file sync failure");
+            Ok(())
+        });
+        assert!(result.is_err());
     }
 }
 

@@ -2373,6 +2373,33 @@ fn is_import_thunk(code: &mut crate::analysis::CalleeCode) -> bool {
             .all(|insn| matches!(insn.text.as_str(), "endbr64" | "endbr32" | "nop"))
 }
 
+/// A whole forwarding walk, including the caller's view of the body. The
+/// image and budgets are fixed by StoredReads and MAX_DEPTH/MAX_BODIES.
+/// A subwalk has a different remaining budget and recursion chain, so only
+/// a top-level query may use this cache.
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+struct ArgumentQuery {
+    entry: u64,
+    convention: Discriminant<CallConvention>,
+    analysis: crate::analysis::AnalysisProfile,
+    through_stubs: bool,
+    thumb: bool,
+    taken: bool,
+}
+
+impl ArgumentQuery {
+    fn new(entry: u64, convention: CallConvention, through_stubs: bool) -> Self {
+        Self {
+            entry,
+            convention: std::mem::discriminant(&convention),
+            analysis: question_analysis_profile(),
+            through_stubs,
+            thumb: THUMB_COPROCESSORS.with(std::cell::Cell::get),
+            taken: takes_reads(),
+        }
+    }
+}
+
 /// The argument registers the functions of one stored binary read, opened
 /// lazily from the store and remembered for the process.
 pub struct StoredReads {
@@ -2381,6 +2408,7 @@ pub struct StoredReads {
     snapshot: Option<OwnedSnapshot>,
     image: OnceLock<Option<Box<Image>>>,
     bodies: Mutex<HashMap<(u64, Discriminant<CallConvention>), Option<BodyReads>>>,
+    argument_masks: Mutex<HashMap<ArgumentQuery, u32>>,
     /// Callee signatures (the callee-types layer), by entry and profile,
     /// apart for each analyzer they were read under
     /// ([`signature_partition`]).
@@ -2658,6 +2686,7 @@ impl StoredReads {
             snapshot: None,
             image: OnceLock::new(),
             bodies: Mutex::new(HashMap::new()),
+            argument_masks: Mutex::default(),
             signatures: Mutex::new(Partitions::default()),
             callers: Mutex::new(None),
             unread: Mutex::new(HashMap::new()),
@@ -2918,6 +2947,20 @@ impl StoredReads {
         profiles: &[ProfileId],
         signature: Option<Arc<BodySignature>>,
     ) {
+        // The usual single-profile fork needs neither of the grouping vectors.
+        if let [profile] = profiles {
+            let partition = signature_partition(*profile);
+            let keyed = [(*profile, self.profile_bit(*profile))];
+            let mut signatures = self
+                .signatures
+                .lock()
+                .unwrap_or_else(|error| error.into_inner());
+            signatures.make_room();
+            signatures
+                .entry(partition)
+                .insert(entry, &keyed, &signature);
+            return;
+        }
         let mut partitions: Vec<(SignaturePartition, Vec<(ProfileId, Option<u64>)>)> = Vec::new();
         for &profile in profiles {
             let partition = signature_partition(profile);
@@ -4315,19 +4358,46 @@ impl StoredReads {
         built
     }
 
+    /// Reuse positive root answers (including a proven zero). No lock spans
+    /// the walk. Do not cache a failed, cancelled or unbacked read.
+    fn argument_mask(
+        &self,
+        query: ArgumentQuery,
+        compute: impl FnOnce() -> Option<u32>,
+    ) -> Option<u32> {
+        let masks = || {
+            self.argument_masks
+                .lock()
+                .unwrap_or_else(|error| error.into_inner())
+        };
+        if let Some(&mask) = masks().get(&query) {
+            return Some(mask);
+        }
+        let mask = compute()?;
+        if !super::cancel::requested()
+            && let Some(Some(image)) = self.image.get()
+            && image.capture_failure().is_none()
+        {
+            keep(&mut masks(), MAX_CACHED / 16, query, mask);
+        }
+        Some(mask)
+    }
+
     /// The argument registers of `convention` that the function at `entry`
     /// reads, as a mask over [`argument_registers`]; see
     /// [`resolve_reads`]. Under AAPCS32 (IR schema 61) an empty answer is
     /// given only when it is exact ([`BodyReads::exact`], nothing handed
     /// on): the caller then passes no argument at all.
     pub fn argument_reads(&self, entry: u64, convention: CallConvention) -> Option<u32> {
-        let mask = resolve_reads(entry, |address| self.body(address, convention))?;
-        if mask == 0 && convention == CallConvention::Aapcs32 {
-            return (resolve_exact_reads(entry, |address| self.body(address, convention))
-                == Some(0))
-            .then_some(0);
-        }
-        Some(mask)
+        self.argument_mask(ArgumentQuery::new(entry, convention, false), || {
+            let mask = resolve_reads(entry, |address| self.body(address, convention))?;
+            if mask == 0 && convention == CallConvention::Aapcs32 {
+                return (resolve_exact_reads(entry, |address| self.body(address, convention))
+                    == Some(0))
+                .then_some(0);
+            }
+            Some(mask)
+        })
     }
 
     /// Whether the function at `entry` reads the argument register at `place`
@@ -4366,9 +4436,11 @@ impl StoredReads {
     /// definition of the symbol. For questions that came with semantic bit 60.
     fn argument_reads_through_stubs(&self, entry: u64, convention: CallConvention) -> Option<u32> {
         let image = self.image()?;
-        let reads = resolve_reads(entry, |address| {
-            let definition = crate::analysis::plt_export_definition(image, address);
-            self.body(definition.unwrap_or(address), convention)
+        let reads = self.argument_mask(ArgumentQuery::new(entry, convention, true), || {
+            resolve_reads(entry, |address| {
+                let definition = crate::analysis::plt_export_definition(image, address);
+                self.body(definition.unwrap_or(address), convention)
+            })
         })?;
         image.capture_failure().is_none().then_some(reads)
     }
@@ -4785,6 +4857,40 @@ pub fn resolve_exact_reads(
         Some(mask)
     }
     visit(entry, &mut Vec::new(), &mut budget, &mut body)
+}
+
+#[test]
+fn root_argument_masks_reuse_only_the_same_caller_view() {
+    use crate::analysis::AnalysisProfile;
+    let reader = StoredReads::new(PathBuf::new(), String::new());
+    let image = Image::open_snapshot_bytes(
+        std::path::Path::new("fixture.elf"),
+        crate::strings::fixtures::elf32().into(),
+    )
+    .unwrap();
+    assert!(reader.image.set(Some(Box::new(image))).is_ok());
+    let convention = CallConvention::SysvAmd64;
+    let root = || ArgumentQuery::new(7, convention, false);
+    assert_eq!(reader.argument_mask(root(), || None), None);
+    assert_eq!(reader.argument_mask(root(), || Some(0)), Some(0));
+    assert_eq!(reader.argument_mask(root(), || unreachable!()), Some(0));
+    let miss = |query| assert_eq!(reader.argument_mask(query, || Some(1)), Some(1));
+    miss(ArgumentQuery::new(7, convention, true));
+    miss(ArgumentQuery::new(7, CallConvention::MicrosoftX64, false));
+    miss(ArgumentQuery::new(8, convention, false));
+    {
+        let _layer = thumb_coprocessor_reads(true);
+        miss(root());
+    }
+    {
+        let _layer = taken_reads(true);
+        miss(root());
+    }
+    {
+        let _plan = plan_analysis(AnalysisProfile::PreOutputs026);
+        miss(root());
+    }
+    assert_eq!(reader.argument_mask(root(), || unreachable!()), Some(0));
 }
 
 #[cfg(test)]

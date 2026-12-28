@@ -4418,7 +4418,13 @@ fn run(command: Command) -> Result<()> {
                         if prepared.pending > 0 {
                             report_export_from_store(&runner, &prepared);
                         }
-                        export_from_store(&store, &binary_id, &prepared.sweep_id, &output)?
+                        export_from_store(
+                            &store,
+                            &binary_id,
+                            &prepared.sweep_id,
+                            &output,
+                            report.workers,
+                        )?
                     }
                 })
             } else {
@@ -5577,7 +5583,13 @@ fn replay_finalized_export(
         elapsed_ms: 0,
     });
     let exporting = std::time::Instant::now();
-    let exported = export_from_store(root, &prepared.binary_id, &prepared.sweep_id, output)?;
+    let exported = export_from_store(
+        root,
+        &prepared.binary_id,
+        &prepared.sweep_id,
+        output,
+        report.workers,
+    )?;
     print_sweep_export(
         prepared,
         &report,
@@ -5691,22 +5703,35 @@ fn report_export_from_store(runner: &sweep::SweepRunner, prepared: &sweep::Sweep
 }
 
 /// [`sweep::export_pseudocode`] with a progress line about once a second.
-fn export_from_store(root: &Path, binary_id: &str, sweep_id: &str, output: &Path) -> Result<usize> {
+fn export_from_store(
+    root: &Path,
+    binary_id: &str,
+    sweep_id: &str,
+    output: &Path,
+    workers: usize,
+) -> Result<usize> {
     const INTERVAL: std::time::Duration = std::time::Duration::from_secs(1);
     let started = std::time::Instant::now();
     let mut last = started;
-    sweep::export_pseudocode_with_progress(root, binary_id, sweep_id, output, &mut |progress| {
-        if last.elapsed() < INTERVAL {
-            return;
-        }
-        last = std::time::Instant::now();
-        report_event(&serde_json::json!({
-            "event": "export_progress",
-            "written": progress.written,
-            "candidate_count": progress.candidate_count,
-            "elapsed_ms": started.elapsed().as_millis(),
-        }));
-    })
+    sweep::export_pseudocode_with_workers(
+        root,
+        binary_id,
+        sweep_id,
+        output,
+        workers,
+        &mut |progress| {
+            if last.elapsed() < INTERVAL {
+                return;
+            }
+            last = std::time::Instant::now();
+            report_event(&serde_json::json!({
+                "event": "export_progress",
+                "written": progress.written,
+                "candidate_count": progress.candidate_count,
+                "elapsed_ms": started.elapsed().as_millis(),
+            }));
+        },
+    )
 }
 
 /// One JSON line on standard error.

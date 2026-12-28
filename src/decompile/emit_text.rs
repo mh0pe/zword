@@ -10245,10 +10245,15 @@ const WRAP_COLUMNS: usize = 100;
 /// `structure_check` reads it. A recorded line's run stays with its first
 /// line; a continuation runs nothing.
 fn wrap_headers(lines: &mut Vec<SourceLine>, mut runs: Option<&mut Vec<Vec<Piece>>>) {
+    // A closing bracket at WRAP_COLUMNS requires at least one more byte.
+    // Leave both buffers intact when all lines fit.
+    if lines.iter().all(|line| line.text.len() <= WRAP_COLUMNS) {
+        return;
+    }
     let mut out = Vec::with_capacity(lines.len());
-    let mut out_runs = Vec::new();
-    for (index, line) in std::mem::take(lines).into_iter().enumerate() {
-        let run = runs.as_mut().map(|runs| std::mem::take(&mut runs[index]));
+    let mut out_runs = Vec::with_capacity(runs.as_ref().map_or(0, |runs| runs.len()));
+    for (index, mut line) in std::mem::take(lines).into_iter().enumerate() {
+        let mut run = runs.as_mut().map(|runs| std::mem::take(&mut runs[index]));
         let breaks = header_breaks(&line.text);
         if breaks.is_empty() {
             out.push(line);
@@ -10262,7 +10267,8 @@ fn wrap_headers(lines: &mut Vec<SourceLine>, mut runs: Option<&mut Vec<Vec<Piece
             let end = starts
                 .get(number + 1)
                 .map_or(line.text.len(), |&(next, _)| next - 1);
-            let mut text = " ".repeat(column);
+            let mut text = String::with_capacity(column + (end - start));
+            text.extend(std::iter::repeat_n(' ', column));
             text.push_str(&line.text[start..end]);
             let tokens = line
                 .tokens
@@ -10274,24 +10280,17 @@ fn wrap_headers(lines: &mut Vec<SourceLine>, mut runs: Option<&mut Vec<Vec<Piece
                     token
                 })
                 .collect();
-            let first = number == 0;
+            // Move the evidence and recorded run to the first line.
+            // Subsequent continuations receive the emptied containers.
             out.push(SourceLine {
                 text,
-                source: if first { line.source.clone() } else { None },
-                call_sites: if first {
-                    line.call_sites.clone()
-                } else {
-                    Vec::new()
-                },
-                stack_accesses: if first {
-                    line.stack_accesses.clone()
-                } else {
-                    Vec::new()
-                },
+                source: line.source.take(),
+                call_sites: std::mem::take(&mut line.call_sites),
+                stack_accesses: std::mem::take(&mut line.stack_accesses),
                 tokens,
             });
-            if let Some(run) = &run {
-                out_runs.push(if first { run.clone() } else { Vec::new() });
+            if let Some(run) = &mut run {
+                out_runs.push(std::mem::take(run));
             }
         }
     }
@@ -12356,6 +12355,18 @@ mod tests {
     }
 
     #[test]
+    fn short_headers_keep_the_original_line_and_run_buffers() {
+        let mut lines = vec![plain_line("if (a || b) {"), plain_line("    return;")];
+        let mut runs = vec![vec![Piece::Comma { start: 0, end: 1 }], Vec::new()];
+        let buffers = (lines.as_ptr(), runs.as_ptr());
+        wrap_headers(&mut lines, Some(&mut runs));
+        assert_eq!(buffers, (lines.as_ptr(), runs.as_ptr()));
+        assert_eq!(lines.len(), runs.len());
+        assert_eq!(runs[0].len(), 1);
+        assert!(runs[1].is_empty());
+    }
+
+    #[test]
     fn a_long_header_breaks_before_its_top_level_operators() {
         let header = concat!(
             "    if (strcmp(name, \"a && b || c\") == 0 || (count > 0 && pointer_to_something == 0)",
@@ -12376,6 +12387,7 @@ mod tests {
         );
         assert_eq!(joined(&lines), [header]);
         assert_eq!(runs.len(), 4);
+        assert_eq!(runs[0].len(), 1);
         assert!(runs[1..].iter().all(Vec::is_empty));
     }
 

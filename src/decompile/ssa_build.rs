@@ -1094,11 +1094,6 @@ fn returns_through_argument(instruction: &InstructionIr) -> bool {
 }
 
 /// Distinct successors in terminator order.
-fn exit_successors(exit: &NodeExit) -> Vec<u32> {
-    exit_edges(exit).to_vec()
-}
-
-/// [`exit_successors`], inline.
 fn exit_edges(exit: &NodeExit) -> dom::Edges {
     let mut result = dom::Edges::new();
     let mut add = |node: u32| {
@@ -4706,7 +4701,7 @@ impl<'a> Builder<'a> {
             budget,
             vars: Vars::default(),
             plans: Vec::new(),
-            block_first: Vec::with_capacity(blocks),
+            block_first: Vec::with_capacity(blocks + 1),
             insns: Vec::new(),
             go_calls: Vec::new(),
             fences: Vec::new(),
@@ -6150,9 +6145,10 @@ impl<'a> Builder<'a> {
         } else {
             self.origin = EMPTY_ORIGIN;
         }
-        let node_exit = self.cfg.nodes[block].exit.clone();
         let address = instructions.last().map(|instruction| instruction.address);
-        let term = match node_exit {
+        // The CFG already computed distinct successors in terminator order.
+        // Use that list without cloning and deduplicating the raw targets.
+        let term = match self.cfg.nodes[block].exit {
             NodeExit::Jump {
                 node: Some(target), ..
             } => Terminator::Jump(target),
@@ -6182,19 +6178,19 @@ impl<'a> Builder<'a> {
                     self.add_issue(IssueKind::UnresolvedContinuation, address);
                     Terminator::Unrecovered {
                         target: None,
-                        targets: exit_successors(&NodeExit::Conditional { taken, fall }),
+                        targets: self.cfg.successors[block].to_vec(),
                         values: Vec::new(),
                     }
                 }
             },
-            NodeExit::Indirect { targets } => match control.indirect {
+            NodeExit::Indirect { .. } => match control.indirect {
                 Some(target) if !control_failed => {
-                    if targets.is_empty() {
+                    if self.cfg.successors[block].is_empty() {
                         self.add_issue(IssueKind::UnresolvedContinuation, address);
                     }
                     Terminator::IndirectJump {
                         target: target.id,
-                        targets: exit_successors(&NodeExit::Indirect { targets }),
+                        targets: self.cfg.successors[block].to_vec(),
                         values: self.observed(block)?,
                     }
                 }
@@ -6202,16 +6198,16 @@ impl<'a> Builder<'a> {
                     self.add_issue(IssueKind::UnresolvedContinuation, address);
                     Terminator::Unrecovered {
                         target: None,
-                        targets: exit_successors(&NodeExit::Indirect { targets }),
+                        targets: self.cfg.successors[block].to_vec(),
                         values: self.observed(block)?,
                     }
                 }
             },
-            NodeExit::Unresolved { targets } => {
+            NodeExit::Unresolved { .. } => {
                 self.add_issue(IssueKind::UnresolvedContinuation, address);
                 Terminator::Unrecovered {
                     target: None,
-                    targets: exit_successors(&NodeExit::Unresolved { targets }),
+                    targets: self.cfg.successors[block].to_vec(),
                     values: self.observed(block)?,
                 }
             }
@@ -6895,7 +6891,8 @@ impl<'a> Builder<'a> {
         if self.cfg.missing_successor {
             self.add_issue(IssueKind::MissingSuccessor, None);
         }
-        for &start in &self.cfg.unreachable.clone() {
+        for index in 0..self.cfg.unreachable.len() {
+            let start = self.cfg.unreachable[index];
             self.add_issue(IssueKind::UnreachableBlock, Some(start));
         }
         self.function

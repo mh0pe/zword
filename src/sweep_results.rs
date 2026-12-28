@@ -489,10 +489,14 @@ mod compact_row {
         out: &mut Vec<u8>,
     ) -> bool {
         let pins = [&row.graph_artifact_id, &row.decompilation_artifact_id];
-        let mut digests = Vec::with_capacity(2);
+        let mut digests = [[0u8; 32]; 2];
+        let mut count = 0;
         for pin in pins.into_iter().flatten() {
             match digest(pin) {
-                Some(digest) => digests.push(digest),
+                Some(digest) => {
+                    digests[count] = digest;
+                    count += 1;
+                }
                 None => return false,
             }
         }
@@ -529,8 +533,8 @@ mod compact_row {
             presence |= ASSUMPTIONS;
         }
         out.push(presence);
-        for digest in digests {
-            out.extend_from_slice(&digest);
+        for digest in &digests[..count] {
+            out.extend_from_slice(digest);
         }
         if let Some(error) = &row.error {
             push_varint(out, error.len() as u64);
@@ -1943,6 +1947,11 @@ pub(crate) fn stage_compressed_batches<'a, R: BatchRecord + 'a>(
 }
 
 fn encode_compact_rows<R: BatchRecord>(rows: &[(usize, R)], out: &mut Vec<u8>) -> bool {
+    // A native row without an error has at most 10 address bytes, two
+    // flags, two 32-byte pins and five bytes of assumptions. Leave space
+    // for the first stored-block header so common batches need no copy.
+    out.reserve_exact(5 + rows.len() * 81);
+    out.extend_from_slice(&[0; 5]);
     rows.iter().enumerate().all(|(ordinal, (_, row))| {
         let previous = ordinal.checked_sub(1).map(|index| &rows[index].1);
         let start = out.len();
@@ -1982,20 +1991,27 @@ impl EncodedBatch {
     }
 }
 
-/// `data` as a deflate stream of stored blocks, made without a compressor.
-fn stored_deflate(data: &[u8]) -> Vec<u8> {
+/// Finish the stored blocks of a compact batch with a reserved first header.
+fn stored_deflate(mut framed: Vec<u8>) -> Vec<u8> {
     const BLOCK: usize = u16::MAX as usize;
-    let blocks = data.len().div_ceil(BLOCK).max(1);
-    let mut out = Vec::with_capacity(data.len() + 5 * blocks);
-    for index in 0..blocks {
-        let block = &data[index * BLOCK..data.len().min((index + 1) * BLOCK)];
-        let len = block.len() as u16;
-        out.push(u8::from(index + 1 == blocks));
-        out.extend_from_slice(&len.to_le_bytes());
-        out.extend_from_slice(&(!len).to_le_bytes());
-        out.extend_from_slice(block);
+    let size = framed.len() - 5;
+    let blocks = size.div_ceil(BLOCK).max(1);
+    // Only long diagnostics need more blocks. Move the last one first
+    // so each extra header can occupy the space its block vacated.
+    framed.resize(size + 5 * blocks, 0);
+    for index in (0..blocks).rev() {
+        let begin = index * BLOCK;
+        let len = (size - begin).min(BLOCK);
+        let header = begin + 5 * index;
+        if index != 0 {
+            framed.copy_within(5 + begin..5 + begin + len, header + 5);
+        }
+        let len = len as u16;
+        framed[header] = u8::from(index + 1 == blocks);
+        framed[header + 1..header + 3].copy_from_slice(&len.to_le_bytes());
+        framed[header + 3..header + 5].copy_from_slice(&(!len).to_le_bytes());
     }
-    out
+    framed
 }
 
 pub(crate) fn encode_batch(
@@ -2014,7 +2030,7 @@ pub(crate) fn encode_batch(
     if !bounded_compact {
         body.push(b'[');
     }
-    let mut entries = Vec::with_capacity(rows.len() * 3);
+    let mut entries = [0u8; MAX_BATCH_ROWS * 3];
     for (ordinal, (index, row)) in rows.iter().enumerate() {
         ensure!(
             *index <= MAX_INDEX,
@@ -2031,7 +2047,7 @@ pub(crate) fn encode_batch(
         }
         let status = u32::from(status_code(row.status()));
         let packed = ((*index as u32) << 2) | status;
-        entries.extend_from_slice(&packed.to_le_bytes()[..3]);
+        entries[ordinal * 3..ordinal * 3 + 3].copy_from_slice(&packed.to_le_bytes()[..3]);
     }
     if !bounded_compact {
         body.push(b']');
@@ -2040,7 +2056,7 @@ pub(crate) fn encode_batch(
             "sweep batch exceeds {MAX_BATCH_BYTES} bytes"
         );
     }
-    let encoded = URL_SAFE_NO_PAD.encode(entries);
+    let encoded = URL_SAFE_NO_PAD.encode(&entries[..rows.len() * 3]);
     // Other compact rows must first pass the normal JSON checks. If the
     // first attempt rejected a bounded row, use the JSON just written.
     let compact = bounded_compact
@@ -2048,8 +2064,8 @@ pub(crate) fn encode_batch(
     let (destination, sha256) = if compact {
         // Compact rows are mostly raw SHA-256 pins, which deflate does not
         // shrink: level 9 left them at 100.2% of their size. Stored deflate
-        // blocks keep the format and every reader, and cost a copy.
-        body = stored_deflate(&compact_rows);
+        // blocks keep the format and every reader.
+        body = stored_deflate(compact_rows);
         let digest = body_digest(&body);
         (
             results.join(format!("batch-{encoded}-{digest}{COMPACT_SUFFIX}")),
@@ -2719,6 +2735,40 @@ mod tests {
             .context("expected the JSON row limit to reject the batch")?;
         assert!(error.to_string().contains("sweep batch row exceeds"));
         Ok(())
+    }
+
+    #[test]
+    fn compact_framing_matches_stored_blocks_at_every_boundary() {
+        let block = usize::from(u16::MAX);
+        for size in [
+            0,
+            1,
+            2100,
+            block - 1,
+            block,
+            block + 1,
+            2 * block,
+            2 * block + 1,
+        ] {
+            let data: Vec<u8> = (0..size).map(|i| (i % 251) as u8).collect();
+            let mut expected = Vec::new();
+            for i in 0..size.div_ceil(block).max(1) {
+                let chunk = &data[i * block..size.min((i + 1) * block)];
+                let n = chunk.len() as u16;
+                expected.push(u8::from((i + 1) * block >= size));
+                expected.extend_from_slice(&n.to_le_bytes());
+                expected.extend_from_slice(&(!n).to_le_bytes());
+                expected.extend_from_slice(chunk);
+            }
+            let mut framed = vec![0; 5];
+            framed.extend_from_slice(&data);
+            let allocation = framed.as_ptr();
+            let actual = stored_deflate(framed);
+            assert_eq!(actual, expected);
+            if size <= block {
+                assert_eq!(actual.as_ptr(), allocation);
+            }
+        }
     }
 
     /// Two rows spelled out from the documented compact encoding.

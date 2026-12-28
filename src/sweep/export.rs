@@ -306,8 +306,28 @@ pub fn export_pseudocode_with_progress(
     output: &Path,
     on_progress: &mut dyn FnMut(ExportProgress),
 ) -> Result<usize> {
+    export_pseudocode_with_workers(root, binary_id, sweep_id, output, 1, on_progress)
+}
+
+/// Export a completed sweep with a bounded number of concurrent decoders.
+/// The calling thread remains the sole output writer and progress reporter.
+pub fn export_pseudocode_with_workers(
+    root: &Path,
+    binary_id: &str,
+    sweep_id: &str,
+    output: &Path,
+    workers: usize,
+    on_progress: &mut dyn FnMut(ExportProgress),
+) -> Result<usize> {
     let mut archive = ExportFile::open(output)?;
-    let rows = write_sweep(archive.writer(), root, binary_id, sweep_id, on_progress)?;
+    let rows = write_sweep(
+        archive.writer(),
+        root,
+        binary_id,
+        sweep_id,
+        workers,
+        on_progress,
+    )?;
     archive.publish(|| true)?;
     Ok(rows)
 }
@@ -1110,11 +1130,90 @@ impl FreshText {
     }
 }
 
+// At most one in-flight chunk per decoder. A large row is streamed by
+// the coordinator with the original verifier, without a new row-size limit.
+const CHUNK_BYTES: usize = 1 << 20;
+const MAX_READERS: usize = 8;
+
+#[derive(Default)]
+struct Chunk {
+    rows: Vec<SweepResult>,
+    bytes: Vec<u8>,
+    full: bool,
+    encoded: usize,
+}
+
+struct Limited<'a> {
+    bytes: &'a mut Vec<u8>,
+    full: &'a mut bool,
+}
+
+impl Write for Limited<'_> {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        if bytes.len() > CHUNK_BYTES - self.bytes.len() {
+            *self.full = true;
+            return Err(std::io::Error::other("stream oversized export row"));
+        }
+        self.bytes.extend_from_slice(bytes);
+        Ok(bytes.len())
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+impl Chunk {
+    fn decode(mut self, root: &Path, binary_id: &str) -> Result<Self> {
+        self.encoded = 0;
+        self.full = false;
+        self.bytes.clear();
+        for row in &self.rows {
+            let start = self.bytes.len();
+            let mut target = Limited {
+                bytes: &mut self.bytes,
+                full: &mut self.full,
+            };
+            let answer = write_row(&mut target, root, binary_id, row);
+            if self.full {
+                self.bytes.truncate(start);
+                break;
+            }
+            answer.with_context(|| format!("exporting candidate {:#x}", row.address))?;
+            self.encoded += 1;
+        }
+        Ok(self)
+    }
+    fn emit(&mut self, writer: &mut impl Write, root: &Path, binary_id: &str) -> Result<()> {
+        writer.write_all(&self.bytes)?;
+        for row in &self.rows[self.encoded..] {
+            write_row(writer, root, binary_id, row)
+                .with_context(|| format!("exporting candidate {:#x}", row.address))?;
+        }
+        self.rows.clear();
+        Ok(())
+    }
+}
+
+#[test]
+fn oversized_export_chunk_signals_streaming_without_a_partial_append() {
+    let mut bytes = vec![3; CHUNK_BYTES - 1];
+    let mut full = false;
+    let mut limit = Limited {
+        bytes: &mut bytes,
+        full: &mut full,
+    };
+    assert!(limit.write_all(&[1, 2]).is_err());
+    assert!(full);
+    assert_eq!(bytes.len(), CHUNK_BYTES - 1);
+    assert_eq!(bytes.last(), Some(&3));
+}
+
 fn write_sweep(
     writer: &mut impl Write,
     root: &Path,
     binary_id: &str,
     sweep_id: &str,
+    workers: usize,
     on_progress: &mut dyn FnMut(ExportProgress),
 ) -> Result<usize> {
     // Each row's text is read from a batch container.
@@ -1134,35 +1233,78 @@ fn write_sweep(
         .has_batch_results()
         .then(|| sweep_results::scan_for_store(root, &results, count))
         .transpose()?;
-    let mut previous = None;
-    for offset in (0..count).step_by(MAX_SWEEP_PAGE_ENTRIES) {
-        let end = (offset + MAX_SWEEP_PAGE_ENTRIES).min(count);
-        let entries = read_sweep_entries(
-            root,
-            &directory,
-            &manifest,
-            &results,
-            offset..end,
-            index.as_ref(),
-        )?;
-        for entry in entries {
-            let address = entry.candidate.address;
-            ensure!(
-                previous.is_none_or(|prior| prior < address),
-                "sweep addresses are not unique and ordered at {address:#x}"
-            );
-            previous = Some(address);
-            let result = entry
-                .result
-                .with_context(|| format!("sweep result at {address:#x} is still pending"))?;
-            write_row(writer, root, binary_id, &result)
-                .with_context(|| format!("exporting candidate {address:#x}"))?;
+    let readers = if count < MAX_SWEEP_PAGE_ENTRIES {
+        1
+    } else {
+        workers.clamp(1, MAX_READERS)
+    };
+    // Scoped workers own the transient verified segment windows. The input
+    // page is checked before dispatch. A worker never waits on another worker.
+    std::thread::scope(|scope| -> Result<()> {
+        let mut lanes = Vec::new();
+        if readers > 1 {
+            for _ in 0..readers {
+                let (tx, work) = std::sync::mpsc::sync_channel::<Chunk>(1);
+                let (done, rx) = std::sync::mpsc::sync_channel(1);
+                let worker = std::thread::Builder::new().spawn_scoped(scope, move || {
+                    crate::batch_pack::start_export_window();
+                    for chunk in work {
+                        if done.send(chunk.decode(root, binary_id)).is_err() {
+                            break;
+                        }
+                    }
+                });
+                if worker.is_err() {
+                    break;
+                }
+                lanes.push((tx, rx, Chunk::default()));
+            }
         }
-        on_progress(ExportProgress {
-            written: end,
-            candidate_count: count,
-        });
-    }
+        let mut previous = None;
+        for offset in (0..count).step_by(MAX_SWEEP_PAGE_ENTRIES) {
+            let end = (offset + MAX_SWEEP_PAGE_ENTRIES).min(count);
+            let entries = read_sweep_entries(
+                root,
+                &directory,
+                &manifest,
+                &results,
+                offset..end,
+                index.as_ref(),
+            )?;
+            let width = entries.len().div_ceil(lanes.len().max(1)).max(1);
+            let used = entries.len().div_ceil(width).min(lanes.len());
+            for (slot, entry) in entries.into_iter().enumerate() {
+                let address = entry.candidate.address;
+                ensure!(
+                    previous.is_none_or(|prior| prior < address),
+                    "sweep addresses are not unique and ordered at {address:#x}"
+                );
+                previous = Some(address);
+                let result = entry
+                    .result
+                    .with_context(|| format!("sweep result at {address:#x} is still pending"))?;
+                if lanes.is_empty() {
+                    write_row(writer, root, binary_id, &result)
+                        .with_context(|| format!("exporting candidate {address:#x}"))?;
+                } else {
+                    lanes[slot / width].2.rows.push(result);
+                }
+            }
+            for (tx, _, chunk) in &mut lanes[..used] {
+                tx.send(std::mem::take(chunk))
+                    .map_err(|_| anyhow::anyhow!("export reader exited"))?;
+            }
+            for (_, rx, chunk) in &mut lanes[..used] {
+                *chunk = rx.recv().context("receiving a decoded export chunk")??;
+                chunk.emit(writer, root, binary_id)?;
+            }
+            on_progress(ExportProgress {
+                written: end,
+                candidate_count: count,
+            });
+        }
+        Ok(())
+    })?;
     crate::io_stats::flush("sweep_export", count);
     Ok(count)
 }

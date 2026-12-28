@@ -2642,21 +2642,21 @@ struct Builder<'a> {
     reserved: Vec<u32>,
     label_used: Vec<bool>,
     /// Blocks that print nothing but a return or a trap.
-    bare_exit: Vec<bool>,
+    bare_exit: &'a [bool],
     /// Starts of short tails that are copied wherever they are reached
     /// from more than one place.
-    tail: Vec<bool>,
+    tail: &'a [bool],
     /// The successor of each short block that only jumps on, which is
     /// copied where a `goto` to it would be.
-    passing: Vec<Option<BlockId>>,
+    passing: &'a [Option<BlockId>],
     /// Blocks copied at least once.
     copied: Vec<bool>,
     /// Blocks from which every path leaves the function, as `tails` finds.
-    leaving: Vec<bool>,
+    leaving: &'a [bool],
     /// Post-dominators within one iteration of each loop.
-    iteration: Vec<u32>,
+    iteration: &'a [u32],
     /// The header of the innermost loop of each block, or `NONE`.
-    innermost: Vec<u32>,
+    innermost: &'a [u32],
     loops: Vec<LoopCtx>,
     /// Two-test conditions may be laid out as one `if` (`compound`).
     compound_ok: bool,
@@ -2691,7 +2691,7 @@ struct Builder<'a> {
     structured: bool,
     /// Plain post-dominators (`NONE` for the virtual exit), under the
     /// readable-structure layer only.
-    joins: Vec<u32>,
+    joins: &'a [u32],
     /// The source-structure layer (`build_shaped`).
     source: bool,
     /// The source-returns layer found an unoptimized frame
@@ -2703,12 +2703,12 @@ struct Builder<'a> {
     lane_loads: bool,
     /// Under that layer, the arm each two-way branch falls through to
     /// (`NONE` where unknown).
-    fall: Vec<u32>,
+    fall: &'a [u32],
     /// Under that layer, the short tails and passing blocks as they are
     /// without it: where the only other way to reach one is a `goto`, it
     /// is printed again instead (`transfer`, `goto`).
-    fallback_tail: Vec<bool>,
-    fallback_passing: Vec<Option<BlockId>>,
+    fallback_tail: &'a [bool],
+    fallback_passing: &'a [Option<BlockId>],
 }
 
 /// Whether a pending tree must be written out before `store` runs: it
@@ -6029,8 +6029,6 @@ fn build_inner(
             });
         }
     }
-    let rpo = readable.then(|| graph.dom.rpo.clone());
-    let order = rpo.as_deref();
     graph.ipdom = post_dominators(function, None, &leaving, &sealed, order, &mut budget)?;
     let mut iteration = if by_size.is_empty() {
         graph.ipdom.clone()
@@ -6087,13 +6085,13 @@ fn build_inner(
             emitted: vec![false; blocks],
             reserved: vec![0; blocks],
             label_used: vec![false; blocks],
-            bare_exit: bare_exit.clone(),
-            tail: tail.clone(),
-            passing: passing.clone(),
+            bare_exit: &bare_exit,
+            tail: &tail,
+            passing: &passing,
             copied: vec![false; blocks],
-            leaving: leaving.clone(),
-            iteration: iteration.clone(),
-            innermost: innermost.clone(),
+            leaving: &leaving,
+            iteration: &iteration,
+            innermost: &innermost,
             loops: Vec::new(),
             compound_ok,
             compound_copied: 0,
@@ -6110,17 +6108,13 @@ fn build_inner(
             extra_copy_budget,
             copy_path: Vec::new(),
             structured,
-            joins: if structured {
-                joins.clone()
-            } else {
-                Vec::new()
-            },
+            joins: if structured { &joins } else { &[] },
             source,
             source_returns,
             lane_loads,
-            fall: fall.clone(),
-            fallback_tail: fallback_tail.clone(),
-            fallback_passing: fallback_passing.clone(),
+            fall: &fall,
+            fallback_tail: &fallback_tail,
+            fallback_passing: &fallback_passing,
         };
         let nodes = builder.layout(&graph)?;
         if compound_ok && (builder.compound_overflow || labels_repeat(&nodes, &builder.label_used))
@@ -6139,7 +6133,7 @@ fn build_inner(
         let merged = super::structure_merge::merge_tails(
             &mut nodes,
             &mut label_used,
-            &builder.tail,
+            builder.tail,
             &builder.copied,
         );
         goto_causes.extend(std::iter::repeat_n(GotoCause::SharedTail, merged as usize));
