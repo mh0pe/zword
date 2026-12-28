@@ -1684,6 +1684,9 @@ impl CallerIndex {
             && let Some(code) = Self::held_code(image)
         {
             index.code = Code::Held(code);
+            // As in finish_build, gate floating-point evidence on the image.
+            // The persisted rows do not include this derived flag.
+            index.no_go = image.holds_no_go();
             return Some(index);
         }
         let index = Self::build(image)?;
