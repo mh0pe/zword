@@ -1649,7 +1649,7 @@ fn a_function_that_does_not_touch_the_register_keeps_it_on_each_cpu() {
         let bytes: Arc<[u8]> = bytes.into();
         let open = || Image::open_snapshot_bytes(file.as_ref(), bytes.clone()).unwrap();
         let tables = Some(CalleeTables::Compact(&bytes));
-        let mut names = CalleeNames::build_with_tables(&open(), tables);
+        let mut names = CalleeNames::build_with_tables(&open(), tables, None);
         names.reads = Some(StoredReads::of_image(open()));
         let left = |name: &str| {
             let mut functions = names.functions.iter();
@@ -1695,7 +1695,7 @@ fn a_function_that_calls_free_last_leaves_nothing_on_each_cpu() {
         let bytes: Arc<[u8]> = bytes.into();
         let open = || Image::open_snapshot_bytes(file.as_ref(), bytes.clone()).unwrap();
         let tables = Some(CalleeTables::Compact(&bytes));
-        let mut names = CalleeNames::build_with_tables(&open(), tables);
+        let mut names = CalleeNames::build_with_tables(&open(), tables, None);
         names.reads = Some(StoredReads::of_image(open()));
         let left = |name: &str| {
             let mut functions = names.functions.iter();
