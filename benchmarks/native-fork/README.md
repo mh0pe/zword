@@ -179,9 +179,10 @@ memory-constrained worker.
 
 ## Compare SHA-256 implementations
 
-For an x86-64 Linux host with a C compiler, the optional native backend
+On a [supported host](../../docs/native-performance.md#sha-256-v1-and-hardware-acceleration), the optional native backend
 can be built independently of the allocator and profile-guided optimization.
-Use one checkout and leave the two target directories separate.
+The example uses Linux CPU affinity and process accounting. Use one checkout
+and leave the two target directories separate.
 
 ```sh
 cargo build --release --locked --bin zword --target-dir target/portable
@@ -209,3 +210,23 @@ Distribution notices for feature builds should use the same features as the
 build. For native SHA-256, the repository notice generator includes ring's
 LICENSE, LICENSE-BoringSSL, LICENSE-other-bits and untrusted's LICENSE.txt.
 The ISC allowances in deny.toml apply only to those pinned packages.
+
+
+## Check the native backend on another host
+
+Use the same feature on each host. The two library tests exercise standard
+digest vectors plus streamed, cloned and one-shot states over boundary
+sizes. Cross-compilation checks code generation or types depending on the
+command. Only execution on the target gives a native performance result.
+
+```sh
+cargo test --lib --locked content_hash::
+cargo test --lib --locked --features native-sha256 content_hash::
+cargo build --locked --release --bin zword --features native-sha256
+target/release/zword hash-info
+```
+
+For a cross build, install the Rust target and its SDK, set the target C
+compiler, then add `--target <triple>` to the build. The executable lands
+under `target/<triple>/release` and uses the target's filename convention.
+The profile-guided helper above remains specific to Linux x86-64.

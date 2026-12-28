@@ -133,12 +133,35 @@ version, pack framing version and hash scheme are separate. The scheme and
 backend report live outside the hashed bytes. Old stores therefore need no
 rewriting. Existing versioned checksum formats retain their original readers.
 
-The default bulk path uses RustCrypto, which detects supported SHA instructions
-on x86 and AArch64. The opt-in `native-sha256` feature uses ring for selected
-large-volume paths on x86-64 Linux, including section checks, result batches,
-spools and page hashing. ring dispatches its own SHA-256 implementation at
-runtime. The build needs a native compiler. Other targets keep RustCrypto.
-Existing APIs with typed digest outputs can still use their original crates.
+The default bulk path uses RustCrypto. The optional `native-sha256`
+feature uses ring on the little-endian targets below for section checks,
+result batches, spools and page hashing. It also covers streaming and
+whole-buffer calls in these paths. Other targets keep RustCrypto. APIs
+with typed digest outputs can still use their original implementation.
+
+| Host | Native SHA-256 options |
+| --- | --- |
+| x86-64 Linux, macOS, Windows and Android | SHA extensions when available, with Intel AVX, SSSE3 and generic fallbacks selected by ring |
+| ARM64 Linux and Android | ARMv8 SHA2 when advertised by the operating system, with a portable fallback |
+| ARM64 macOS and iOS | Apple Silicon SHA2 |
+| ARM64 Windows | ARMv8 crypto capability check through Windows, with a portable fallback |
+| 32-bit ARM Linux and Android | NEON when available, with a portable fallback |
+
+These are backend targets. Platform support for the rest of Zword,
+particularly the CLI and store, is a separate check. A feature-detection
+result in `hash-info` is the host capability exposed by Rust. It does not
+instrument the backend to identify an individual instruction. A null
+value means this probe has no detector for that architecture.
+
+Use the platform’s Rust target, C toolchain and SDK. See the upstream
+[ring build notes](https://github.com/briansmith/ring/blob/2723abbca9e83347d82b056d5b239c6604f786df/BUILDING.md).
+For Windows ARM64 use the ARM64 C++ tools and Clang. For Apple targets use
+the applicable Xcode SDK. For Android use the appropriate NDK compiler.
+Leave the CPU baseline generic for distributable artifacts. Do not force
+SHA instructions globally. The backend will choose a supported path.
+
+Compare on the target machine. Small inputs are sensitive to startup
+cost, and a machine already using SHA instructions may see little gain.
 
 When a batch manifest is first read, the reader retains the full 32-byte
 digest alongside its immutable bytes. Subsequent full-pin comparisons

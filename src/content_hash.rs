@@ -6,7 +6,25 @@
 //! reader for old artifacts. The CPU and backend are diagnostic metadata only.
 use std::io;
 
-#[cfg(all(feature = "native-sha256", target_os = "linux", target_arch = "x86_64"))]
+#[cfg(all(
+    feature = "native-sha256",
+    all(
+        target_endian = "little",
+        any(
+            all(
+                any(target_arch = "x86_64", target_arch = "aarch64"),
+                any(
+                    target_os = "linux",
+                    target_os = "macos",
+                    target_os = "windows",
+                    target_os = "android",
+                    target_os = "ios"
+                )
+            ),
+            all(target_arch = "arm", any(target_os = "linux", target_os = "android"))
+        )
+    )
+))]
 mod backend {
     use ring::digest::{Context, SHA256};
     pub(super) const NAME: &str = "ring";
@@ -29,7 +47,25 @@ mod backend {
     }
 }
 
-#[cfg(not(all(feature = "native-sha256", target_os = "linux", target_arch = "x86_64")))]
+#[cfg(not(all(
+    feature = "native-sha256",
+    all(
+        target_endian = "little",
+        any(
+            all(
+                any(target_arch = "x86_64", target_arch = "aarch64"),
+                any(
+                    target_os = "linux",
+                    target_os = "macos",
+                    target_os = "windows",
+                    target_os = "android",
+                    target_os = "ios"
+                )
+            ),
+            all(target_arch = "arm", any(target_os = "linux", target_os = "android"))
+        )
+    )
+)))]
 mod backend {
     use sha2_fast::Digest;
     pub(super) const NAME: &str = "rustcrypto";
