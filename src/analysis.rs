@@ -2820,6 +2820,11 @@ pub(crate) enum AnalysisProfile {
 }
 
 impl AnalysisProfile {
+    /// Group claims and amortize durable publication for current i386 profiles too.
+    pub(crate) fn groups_results(self) -> bool {
+        self.recovers_function_bounds() || self.tells_i386_caller_cleanup()
+    }
+
     /// Whether a PE i386 graph of this profile tells caller cleanup from a
     /// conditional plain return (`x86_32_abi`).
     pub(crate) fn tells_i386_caller_cleanup(self) -> bool {

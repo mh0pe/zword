@@ -7951,8 +7951,13 @@ impl SweepCalleeNames {
                 if image.info.architecture == "aarch64" {
                     return super::return_uses::CallOrder::for_aarch64_image(image, entries);
                 }
-                let index = reads.caller_index()?;
-                Some(index.call_order(entries))
+                if image.info.architecture == "arm" {
+                    return super::return_uses::CallOrder::for_arm32_image(image, entries);
+                }
+                match reads.caller_index() {
+                    Some(index) => Some(index.call_order(entries)),
+                    None => super::return_uses::CallOrder::for_x86_image(image, entries),
+                }
             })
             .as_ref()
     }

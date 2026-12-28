@@ -87,7 +87,7 @@ pub use export::{
 
 pub const MAX_SWEEP_SLICE_CANDIDATES: usize = sweep_results::MAX_BATCH_ROWS;
 /// Maximum number of result batches that can share a pack and directory barrier.
-const MAX_PACK_GROUP_BATCHES: usize = 4;
+const MAX_PACK_GROUP_BATCHES: usize = 8;
 pub const MAX_SWEEP_PAGE_ENTRIES: usize = 128;
 const MAX_MANIFEST_BYTES: u64 = 32 * 1024 * 1024;
 const MAX_RESULT_BYTES: u64 = 4096;
@@ -8901,7 +8901,7 @@ impl SweepRunner {
 
     /// Whether this sweep's claims use claim chunks; see [`Claim`].
     fn chunked_claims(&self) -> bool {
-        self.batched && self.context.analysis_profile.recovers_function_bounds()
+        self.batched && self.context.analysis_profile.groups_results()
     }
 
     fn chunk_path(&self, chunk: usize) -> PathBuf {
@@ -9243,7 +9243,7 @@ impl SweepRunner {
         let make_packs_durable = || self.make_packs_durable(rows, packs);
         if self.batched {
             // Sealed-plan sweeps (v46 and later) store their batches deflated.
-            if self.context.analysis_profile.recovers_function_bounds() {
+            if self.context.analysis_profile.groups_results() {
                 if pending_packs || archive.is_some() {
                     // A private result file may be synced while its packs
                     // are committed. Link the result only after both finish.
@@ -10803,6 +10803,9 @@ fn sync_staged_batches(batches: &[sweep_results::StagedBatch], inline: bool) -> 
             .iter()
             .try_for_each(sweep_results::StagedBatch::sync);
     }
+    #[cfg(target_os = "macos")]
+    return sweep_results::StagedBatch::sync_group(batches);
+    #[cfg(not(target_os = "macos"))]
     match batches {
         [] => Ok(()),
         [batch] => batch.sync(),
