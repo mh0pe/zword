@@ -130,6 +130,7 @@ mod guard_registers_tests;
 #[cfg(test)]
 mod handed_on_tests;
 pub mod hir;
+pub(crate) mod image_tables;
 pub(crate) mod i386_pushes;
 #[cfg(test)]
 mod i386_pushes_tests;

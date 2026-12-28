@@ -1,4 +1,10 @@
 # Changelog
+## Unreleased
+
+### Changed
+
+- **The first new decompilation of a process no longer reads the whole image again.** The tables a decompilation needs of the whole image (the caller index and the call evidence of x86-64 images, the recognised library routines, vtable functions and stack-cookie routines of PE images, and the landing addresses) are kept in the store, in `objects/<aa>/<binary id>/tables/v1/`, like the function and reference indexes. They are found by the SHA-256 of the input and the build that wrote them; a file that is missing, damaged or of another build is ignored and built again, and a new table removes the one another build wrote. The pseudocode is the same.
+
 
 ## 0.2.6 · 2026-12-26
 
