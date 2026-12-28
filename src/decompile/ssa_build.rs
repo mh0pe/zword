@@ -6380,10 +6380,10 @@ impl<'a> Builder<'a> {
     fn resolve_phis(&mut self) -> Result<(), LimitHit> {
         // Placement follows (block, variable) order, the same order as
         // scanning the output blocks and their phi lists.
-        let phis: Vec<ValueId> = (0..self.phi_inputs.len() as ValueId).collect();
+        let mut open: Vec<ValueId> = (0..self.phi_inputs.len() as ValueId).collect();
         // A straight-line function has no joins. Keep the zero-cost
         // cancellation check of the empty fixed point where it applies.
-        if phis.is_empty() {
+        if open.is_empty() {
             if self.options.win64_xmm0_joins
                 && self.vars.lookup_register("xmm0").is_none()
                 && self.float_sites.left_behind.is_empty()
@@ -6395,9 +6395,7 @@ impl<'a> Builder<'a> {
         // Greatest fixed point: assume every phi merges only unknowns and
         // withdraw the assumption wherever another value flows in.
         let mut merged = vec![false; self.function.values.len()];
-        merged[..phis.len()].fill(true);
-        // The phis still assumed so, in order.
-        let mut open = phis.clone();
+        merged[..open.len()].fill(true);
         // The work of the last round, which looked at what stays merged.
         let mut round;
         loop {
@@ -6433,7 +6431,7 @@ impl<'a> Builder<'a> {
         // that never names XMM0 none does.
         let floats = self.options.win64_xmm0_joins && self.vars.lookup_register("xmm0").is_some();
         if floats || !self.float_sites.left_behind.is_empty() {
-            self.keep_result_joins(&phis, &open, &mut merged)?;
+            self.keep_result_joins(&open, &mut merged)?;
         } else if self.options.win64_xmm0_joins {
             // What it spends to find that there is none.
             self.budget.spend(round)?;
@@ -6560,13 +6558,8 @@ impl<'a> Builder<'a> {
     /// value stays with its input, so no value is credited to another
     /// call, and a path that wrote the register brings what it wrote. A
     /// join with an unknown on some path is still one unknown. `open` are
-    /// the phis of `phis` that `merged` holds.
-    fn keep_result_joins(
-        &mut self,
-        phis: &[ValueId],
-        open: &[ValueId],
-        merged: &mut [bool],
-    ) -> Result<(), LimitHit> {
+    /// the phis that `merged` holds.
+    fn keep_result_joins(&mut self, open: &[ValueId], merged: &mut [bool]) -> Result<(), LimitHit> {
         // The one call an input is such a result of.
         let result_of = |builder: &Self, reach: Reach| {
             let (cause, var) = match reach {
@@ -6683,7 +6676,7 @@ impl<'a> Builder<'a> {
             super::call_results::really_read(&self.function, self.float_sites.moved_results);
         // A round costs the inputs of every phi read so far; those of an
         // earlier round have nothing left to mark.
-        let mut unread = phis.to_vec();
+        let mut unread: Vec<ValueId> = (0..self.phi_inputs.len() as ValueId).collect();
         let mut marked = 0;
         loop {
             let mut changed = false;
@@ -6727,12 +6720,21 @@ impl<'a> Builder<'a> {
     /// is a real read even when its value is unknown, and so is a register
     /// a callee is known to read (`Self::handed_by_jump`).
     fn drop_unread_unknowns(&mut self) -> Result<(), LimitHit> {
-        let unknown: Vec<bool> = self
-            .function
-            .values
+        // Without unknowns neither a speculative argument nor an exit
+        // register can be dropped. Keep the original value-count charge.
+        let values = &self.function.values;
+        let Some(first) = values
             .iter()
-            .map(|value| matches!(value.op, Op::Unknown { .. }))
-            .collect();
+            .position(|value| matches!(value.op, Op::Unknown { .. }))
+        else {
+            self.budget.spend(values.len() as u64)?;
+            return Ok(());
+        };
+        let mut unknown = vec![false; values.len()];
+        unknown[first] = true;
+        for (slot, value) in unknown[first + 1..].iter_mut().zip(&values[first + 1..]) {
+            *slot = matches!(value.op, Op::Unknown { .. });
+        }
         // What a call left in its second result register: where the function
         // moved it to another one for a later call, or reads it itself, that
         // call may take it (`Self::holds_second_result`).
@@ -6750,10 +6752,12 @@ impl<'a> Builder<'a> {
             second == Some(register) && left[arg.value as usize]
         };
         let mut read = Vec::new();
-        if self.function.values.iter().any(|value| match &value.op {
-            Op::Call(site) => site.args.iter().any(stays),
-            _ => false,
-        }) {
+        if second.is_some()
+            && self.function.values.iter().any(|value| match &value.op {
+                Op::Call(site) => site.args.iter().any(stays),
+                _ => false,
+            })
+        {
             self.budget.spend(self.function.values.len() as u64)?;
             read = super::call_results::really_read(&self.function, true);
         }

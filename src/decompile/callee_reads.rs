@@ -2910,6 +2910,13 @@ impl StoredReads {
             .clone()
     }
 
+    /// Snapshot under the lock, then release it before consulting graph
+    /// facts. Usually only one profile has been requested in a sweep.
+    pub(crate) fn sweep_profiles(&self) -> smallvec::SmallVec<[ProfileId; 4]> {
+        let asked = self.asked.lock().unwrap_or_else(|error| error.into_inner());
+        smallvec::SmallVec::from_slice(&asked)
+    }
+
     /// Forget the signatures of the functions for which `settled` holds,
     /// under every profile, once the reader holds more than `kept`
     /// functions and profiles: answers no caller still to be analyzed asks

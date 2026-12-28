@@ -51,7 +51,10 @@ that stage. Use untraced A/B runs to establish a change in latency.
 
 | Stages | Work included |
 | --- | --- |
+| Prepare | Sweep runner preparation after selecting the target, excluding automatic capsule paths |
 | Analyze | Candidate handling outside the nested probes |
+| GraphStore, TextStore | Staging the graph and decompilation for a batch, including fresh text capture |
+| ResultIndex, ResultPage | Scanning the batch results directory for ordered export and reading one page of candidates with its verified result records |
 | Whole, Refine, Mips | Whole-function analysis, refinement traversals and incremental AArch64 cuts, MIPS delay-slot analysis |
 | Decompile, TypedText, Emit, Ssa, Signature | Lifted decompilation pipeline, typed rendering, text emission, SSA construction and callee body signatures |
 | Pack, Publish, Sync | Publication preparation, publication groups and prepared waves, instrumented file and directory syncs |

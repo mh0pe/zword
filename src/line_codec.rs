@@ -439,6 +439,20 @@ impl<'a> Reader<'a> {
         self.varint_tail(first)
     }
 
+    // Two short deltas and the head byte are by far the common case.
+    // Check the three bytes once. Longer or truncated deltas retain the
+    // scalar decoder's full bounds and overflow checks.
+    #[inline]
+    fn token_head(&mut self) -> Result<(u64, u64, u8)> {
+        if let [start, len, head, rest @ ..] = self.0
+            && (*start | *len) < 0x80
+        {
+            self.0 = rest;
+            return Ok((u64::from(*start), u64::from(*len), *head));
+        }
+        Ok((self.varint()?, self.varint()?, self.byte()?))
+    }
+
     fn varint_tail(&mut self, first: u8) -> Result<u64> {
         let mut value = u64::from(first & 0x7f);
         for shift in (7..64).step_by(7) {
@@ -621,12 +635,11 @@ fn decode_rows<'a, const MATERIALIZE: bool, T>(
             let mut previous_token_end = 0_u64;
             for _ in 0..count {
                 let structure = &mut streams[STRUCTURE];
+                let (start_delta, len_delta, head) = structure.token_head()?;
                 let predicted = next_lexeme(text.as_bytes(), previous_token_end);
-                let start = predicted.wrapping_add(unzigzag(structure.varint()?));
-                let len =
-                    lexeme_len(text.as_bytes(), start).wrapping_add(unzigzag(structure.varint()?));
+                let start = predicted.wrapping_add(unzigzag(start_delta));
+                let len = lexeme_len(text.as_bytes(), start).wrapping_add(unzigzag(len_delta));
                 previous_token_end = start.wrapping_add(len);
-                let head = structure.byte()?;
                 let (kind, basis) = match head & !HEAD_FLAGGED {
                     HEAD_WIDE => (structure.varint()?, structure.varint()?),
                     packed if packed < HEAD_FLAGGED => {
@@ -715,6 +728,25 @@ fn decode_rows<'a, const MATERIALIZE: bool, T>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn short_and_wide_token_headers_consume_exactly_their_bytes() {
+        for start in [0, 1, 127, 128, 129, u64::MAX] {
+            for len in [0, 1, 127, 128, 129, u64::MAX] {
+                let mut bytes = Vec::new();
+                push_varint(&mut bytes, start);
+                push_varint(&mut bytes, len);
+                bytes.extend_from_slice(&[0xc0, 19]);
+                let mut reader = Reader(&bytes);
+                assert_eq!(reader.token_head().unwrap(), (start, len, 0xc0));
+                assert_eq!(reader.0, [19]);
+                for cut in 0..bytes.len() - 1 {
+                    assert!(Reader(&bytes[..cut]).token_head().is_err());
+                }
+            }
+        }
+        assert!(Reader(&[0xff; 12]).token_head().is_err());
+    }
 
     #[test]
     fn prediction_preserves_all_byte_classes_and_the_scan_limit() {

@@ -697,7 +697,9 @@ struct Printer<'a> {
     declared_in: Vec<u32>,
     /// Variables named outside the block that declares them.
     escaped: Vec<bool>,
-    cited: Vec<bool>,
+    /// An uncited instruction starts out as forwarded. Citing it clears
+    /// the slot. Reuse these slots to refine the reason after printing.
+    eliminations: Vec<Option<Elimination>>,
     unknown_seen: Vec<bool>,
     /// A variable printed as the value a dropped statement put into it.
     substitute: Option<Returned>,
@@ -1216,8 +1218,8 @@ impl Printer<'_> {
             }
             previous = Some(token.origin);
             for &instruction in self.function.origins.members(token.origin) {
-                if let Some(cited) = self.cited.get_mut(instruction as usize) {
-                    *cited = true;
+                if let Some(slot) = self.eliminations.get_mut(instruction as usize) {
+                    *slot = None;
                 }
                 if let Some(insn) = self.function.insns.get(instruction as usize)
                     && lowest.is_none_or(|(address, _)| insn.address < address)
@@ -11523,7 +11525,14 @@ fn emit_with(
             open_blocks: vec![0],
             declared_in: vec![0; tree.vars.len()],
             escaped: vec![false; tree.vars.len()],
-            cited: vec![false; function.insns.len()],
+            eliminations: function
+                .insns
+                .iter()
+                .map(|insn| {
+                    matches!(insn.fate, Fate::Lowered | Fate::Opaque)
+                        .then_some(Elimination::Forwarded)
+                })
+                .collect(),
             // What a callee without a result left on a path that returns none
             // is no gap of the text.
             unknown_seen: super::void_callees::only_returned(function),
@@ -11725,7 +11734,7 @@ fn emit_with(
         mut lines,
         scalar_inputs,
         limited,
-        cited,
+        mut eliminations,
         stats,
         mut runs,
         hidden,
@@ -12160,39 +12169,41 @@ fn emit_with(
     result.lines = lines;
 
     // What became of every instruction no token cites.
-    let mut by_value = vec![false; function.insns.len()];
-    for value in &function.values {
-        for &instruction in function.origins.members(value.origin) {
-            if let Some(slot) = by_value.get_mut(instruction as usize) {
-                *slot = true;
+    // A value takes precedence over a structured branch. With a
+    // truncated listing the output limit explains every missing token.
+    if !limited && eliminations.iter().any(Option::is_some) {
+        for block in &function.blocks {
+            if block.insn_count > 0
+                && matches!(block.term, Terminator::Jump(_) | Terminator::Branch { .. })
+                && let Some(Some(reason)) =
+                    eliminations.get_mut((block.first_insn + block.insn_count - 1) as usize)
+            {
+                *reason = Elimination::Structured;
+            }
+        }
+        let mut previous = None;
+        for value in &function.values {
+            if previous == Some(value.origin) {
+                continue;
+            }
+            previous = Some(value.origin);
+            for &instruction in function.origins.members(value.origin) {
+                if let Some(Some(reason)) = eliminations.get_mut(instruction as usize) {
+                    *reason = Elimination::Unobserved;
+                }
             }
         }
     }
-    let mut ends_block = vec![false; function.insns.len()];
-    for block in &function.blocks {
-        if block.insn_count > 0
-            && matches!(block.term, Terminator::Jump(_) | Terminator::Branch { .. })
-            && let Some(slot) =
-                ends_block.get_mut((block.first_insn + block.insn_count - 1) as usize)
-        {
-            *slot = true;
-        }
-    }
     let mut elided = Vec::new();
-    for (index, insn) in function.insns.iter().enumerate() {
-        if cited[index] || !matches!(insn.fate, Fate::Lowered | Fate::Opaque) {
-            continue;
+    for (index, slot) in eliminations.into_iter().enumerate() {
+        if let Some(reason) = slot {
+            let reason = if limited {
+                Elimination::OutputLimit
+            } else {
+                reason
+            };
+            elided.push((index as InsnIx, reason));
         }
-        let reason = if limited {
-            Elimination::OutputLimit
-        } else if by_value[index] {
-            Elimination::Unobserved
-        } else if ends_block[index] {
-            Elimination::Structured
-        } else {
-            Elimination::Forwarded
-        };
-        elided.push((index as InsnIx, reason));
     }
     Ok((
         Emitted {

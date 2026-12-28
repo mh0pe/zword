@@ -4416,12 +4416,12 @@ fn run(command: Command) -> Result<()> {
             }
             let (target, selection) = sweep_target(&store, &binary_id)?;
             let binary_id = target.binary_id;
-            let (runner, prepared) = match target.snapshot.as_deref() {
+            let (runner, prepared) = zword::wall::preparing(|| match target.snapshot.as_deref() {
                 Some(path) => {
-                    sweep::SweepRunner::prepare_with_snapshot(&store, &binary_id, limits, path)?
+                    sweep::SweepRunner::prepare_with_snapshot(&store, &binary_id, limits, path)
                 }
-                None => sweep::SweepRunner::prepare(&store, &binary_id, limits)?,
-            };
+                None => sweep::SweepRunner::prepare(&store, &binary_id, limits),
+            })?;
             let prepare_ms = started.elapsed().as_millis();
             let stage = std::time::Instant::now();
             let (report, staged) = if prepared.pending > 0

@@ -19,8 +19,32 @@ macro_rules! stages {
     }
 }
 stages!(
-    Idle, Analyze, Whole, Refine, Mips, Decompile, TypedText, Emit, Ssa, Signature, Pack, Publish,
-    Sync, Replay, Manifest, Lookup, Index, Inflate, Decode, Write, Sha256
+    Idle,
+    Analyze,
+    Whole,
+    Refine,
+    Mips,
+    Decompile,
+    TypedText,
+    Emit,
+    Ssa,
+    Signature,
+    Pack,
+    Publish,
+    Sync,
+    Replay,
+    Manifest,
+    Lookup,
+    Index,
+    Inflate,
+    Decode,
+    Write,
+    Sha256,
+    GraphStore,
+    TextStore,
+    ResultPage,
+    ResultIndex,
+    Prepare
 );
 
 struct Sink {
@@ -81,6 +105,14 @@ pub(crate) fn enter(stage: Stage) -> Guard {
     if !ENABLED.load(Ordering::Relaxed) {
         return Guard(None, PhantomData);
     }
+    enter_recording(stage)
+}
+
+// Keep TLS access, unwinding and the slow path out of the compiler's
+// inlining budget for the untraced analysis and digest loops.
+#[cold]
+#[inline(never)]
+fn enter_recording(stage: Stage) -> Guard {
     Guard(
         LANE.with_borrow_mut(|lane| {
             let parent = lane.stage;
@@ -106,12 +138,25 @@ impl Drop for Guard {
     #[inline]
     fn drop(&mut self) {
         if let Some(parent) = self.0 {
-            LANE.with_borrow_mut(|lane| lane.switch(parent));
-            if parent == Stage::Idle {
-                ACTIVE.fetch_sub(1, Ordering::SeqCst);
-            }
+            leave_recording(parent);
         }
     }
+}
+
+#[cold]
+#[inline(never)]
+fn leave_recording(parent: Stage) {
+    LANE.with_borrow_mut(|lane| lane.switch(parent));
+    if parent == Stage::Idle {
+        ACTIVE.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
+/// Time preparation on the command thread, before dispatching any workers.
+#[doc(hidden)]
+pub fn preparing<T>(run: impl FnOnce() -> T) -> T {
+    let _stage = enter(Stage::Prepare);
+    run()
 }
 
 /// Profile a single sweep-export command. A pre-existing destination is

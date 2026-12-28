@@ -2162,10 +2162,14 @@ fn read_manifest(
     // Every pinned read of a semantic artifact comes through here.
     crate::store::trust::require(root, artifact_id, "decompilation")?;
     let directory = function_dir(root, binary_id, address)?;
-    // An artifact's own files are read first. Sweep output has none and is
-    // read from the batch container that holds it.
-    if let Some(found) =
-        read_function_dir_manifest(root, &directory, binary_id, address, artifact_id)?
+    // Recheck the function directory on every streaming lookup. If it
+    // does not exist neither local name can resolve. All other outcomes,
+    // including permission failures, retain the regular local precedence.
+    let missing = batch_pack::is_export_worker()
+        && fs::metadata(&directory).is_err_and(|e| e.kind() == io::ErrorKind::NotFound);
+    if !missing
+        && let Some(found) =
+            read_function_dir_manifest(root, &directory, binary_id, address, artifact_id)?
     {
         return Ok(found);
     }

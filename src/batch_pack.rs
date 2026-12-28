@@ -738,9 +738,15 @@ fn parse_digest(text: &str) -> Option<[u8; 32]> {
 
 pub(crate) fn directory(root: &Path, binary_id: &str) -> Result<PathBuf> {
     crate::store::validate_binary_id(binary_id)?;
-    Ok(directory_in(
-        &root.join("objects").join(&binary_id[..2]).join(binary_id),
-    ))
+    let mut path = PathBuf::with_capacity(
+        root.as_os_str().len() + "objects".len() + 2 + binary_id.len() + DIRECTORY.len() + 4,
+    );
+    path.push(root);
+    path.push("objects");
+    path.push(&binary_id[..2]);
+    path.push(binary_id);
+    path.push(DIRECTORY);
+    Ok(path)
 }
 
 /// The container directory inside one binary's object directory.
@@ -860,6 +866,8 @@ pub(crate) struct BatchWriter {
     entries: Vec<WrittenEntry>,
     /// Largest key accepted so far, including entries before an out-of-order append.
     greatest_key: Option<(u64, Kind)>,
+    /// Allocated lazily only if a larger batch receives out-of-order rows.
+    pins: Option<std::collections::HashSet<(u64, Kind, [u8; 32])>>,
     state: WriterState,
     destination: Option<PathBuf>,
 }
@@ -886,6 +894,7 @@ impl BatchWriter {
             scratch: Vec::new(),
             entries: Vec::new(),
             greatest_key: None,
+            pins: None,
             state: WriterState::Open,
             destination: None,
         })
@@ -957,17 +966,24 @@ impl BatchWriter {
             self.state == WriterState::Open,
             "batch container is already sealed"
         );
-        // Increasing graph/semantic pairs skip the scan of preceding entries.
-        // Other orders still deduplicate by the full artifact ID.
+        // Sorted batches need no index. For an unordered batch, bound the
+        // linear search to a small prefix, then use the complete artifact ID.
         let key = (staged.address, staged.kind);
-        if self.greatest_key.is_some_and(|greatest| key <= greatest)
-            && self.entries.iter().rev().any(|entry| {
-                entry.address == staged.address
-                    && entry.kind == staged.kind
-                    && entry.artifact_id == staged.artifact_id
-            })
-        {
-            return Ok(());
+        let pin = (staged.address, staged.kind, staged.artifact_id);
+        if self.greatest_key.is_some_and(|greatest| key <= greatest) {
+            let entries = &self.entries;
+            let key_of = |entry: &WrittenEntry| (entry.address, entry.kind, entry.artifact_id);
+            let duplicate = if entries.len() < 32 {
+                entries.iter().rev().any(|entry| key_of(entry) == pin)
+            } else {
+                let pins = self
+                    .pins
+                    .get_or_insert_with(|| entries.iter().map(key_of).collect());
+                pins.contains(&pin)
+            };
+            if duplicate {
+                return Ok(());
+            }
         }
         ensure!(
             self.entries.len() < MAX_ENTRIES,
@@ -986,6 +1002,9 @@ impl BatchWriter {
             // entry describes. It cannot be continued.
             self.discard(error.downcast_ref::<io::Error>().map(io::Error::kind));
             return Err(error).context("writing a batch container");
+        }
+        if let Some(pins) = self.pins.as_mut() {
+            pins.insert(pin);
         }
         self.greatest_key = self.greatest_key.max(Some(key));
         self.entries.push(WrittenEntry {
@@ -2412,10 +2431,10 @@ fn list(directory: &Path, fresh: bool) -> Result<Arc<Listing>> {
 /// store that several releases swept has containers with other packs of the
 /// same address; a lookup by ID passes over those as well.
 ///
-/// The addresses of a folder's containers are kept in one sorted list, each
-/// with the number of the container that holds it, so the containers that
-/// hold an address are found by one search instead of one per container
-/// ([`covering`]). A container's addresses never change once remembered.
+/// The addresses stay in sorted runs. A writer appends a new run and
+/// merges runs of similar size. Random publication order no longer shifts
+/// the whole table on each insertion. Runs are in order of holder number,
+/// so concatenating their matches keeps the original lookup order.
 struct HeldAddresses {
     /// Tells this table from every other one this process has made: the
     /// numbers of one mean nothing in another.
@@ -2423,15 +2442,10 @@ struct HeldAddresses {
     /// The number of each remembered container, by its digest: the order
     /// they were remembered in.
     numbers: std::collections::HashMap<[u8; 32], u32>,
-    /// Every address a remembered container holds, as
-    /// [`short_address`] has it, ascending; an address several containers
-    /// hold is there once for each.
-    addresses: Vec<u32>,
-    /// The number of the container that holds `addresses[i]`; ascending
-    /// among equal addresses.
-    holders: Vec<u32>,
-    /// What that container holds there.
-    marks: Vec<Marks>,
+    /// (short address, holder number, marks), 12 bytes per occurrence.
+    addresses: Vec<(u32, u32, Marks)>,
+    /// Start of each nonempty run, oldest first.
+    runs: Vec<usize>,
     /// Whether a container was left out because of the bound.
     full: bool,
 }
@@ -2523,8 +2537,7 @@ impl Default for HeldAddresses {
             id: IDS.fetch_add(1, Ordering::Relaxed),
             numbers: std::collections::HashMap::new(),
             addresses: Vec::new(),
-            holders: Vec::new(),
-            marks: Vec::new(),
+            runs: Vec::new(),
             full: false,
         }
     }
@@ -2535,14 +2548,20 @@ impl HeldAddresses {
     /// ascending.
     fn holders_of(&self, sought: Sought) -> impl Iterator<Item = u32> + '_ {
         let address = short_address(sought.address);
-        let start = self.addresses.partition_point(|&held| held < address);
-        self.addresses[start..]
-            .iter()
-            .take_while(move |&&held| held == address)
-            .zip(&self.holders[start..])
-            .zip(&self.marks[start..])
-            .filter(move |&(_, marks)| marks.may_hold(sought))
-            .map(|((_, &number), _)| number)
+        self.runs.iter().enumerate().flat_map(move |(i, &start)| {
+            let end = self
+                .runs
+                .get(i + 1)
+                .copied()
+                .unwrap_or(self.addresses.len());
+            let run = &self.addresses[start..end];
+            let at = run.partition_point(|row| row.0 < address);
+            run[at..]
+                .iter()
+                .take_while(move |row| row.0 == address)
+                .filter(move |row| row.2.may_hold(sought))
+                .map(|row| row.1)
+        })
     }
 
     /// Whether the remembered container `number` may hold what is `sought`.
@@ -2582,34 +2601,35 @@ impl HeldAddresses {
         self.full = false;
         let number = self.numbers.len() as u32;
         self.numbers.insert(digest, number);
-        // The lists grow by an eighth at a time, not by doubling: they hold
-        // a few bytes for every function of the binaries swept.
+        if addresses.is_empty() {
+            return;
+        }
         let wanted = kept + addresses.len();
         if self.addresses.capacity() < wanted {
-            let more = wanted - kept + wanted / 8;
-            self.addresses.reserve_exact(more);
-            self.holders.reserve_exact(more);
-            self.marks.reserve_exact(more);
+            self.addresses.reserve_exact(addresses.len() + wanted / 8);
         }
-        self.addresses.resize(wanted, 0);
-        self.holders.resize(wanted, 0);
-        self.marks.resize(wanted, Marks::default());
-        // Merge from the top. An equal address already kept stays below
-        // the new one: its container has the smaller number.
-        let (mut read, mut write) = (kept, wanted);
-        for &(address, marks) in addresses.iter().rev() {
-            let stay = self.addresses[..read].partition_point(|&held| held <= address);
-            let moved = read - stay;
-            self.addresses.copy_within(stay..read, write - moved);
-            self.holders.copy_within(stay..read, write - moved);
-            self.marks.copy_within(stay..read, write - moved);
-            write -= moved + 1;
-            read = stay;
-            self.addresses[write] = address;
-            self.holders[write] = number;
-            self.marks[write] = marks;
+        self.addresses.extend(
+            addresses
+                .into_iter()
+                .map(|(address, marks)| (address, number, marks)),
+        );
+        // Runs are chronological. Only merge a suffix, with equal addresses
+        // ordered by holder number. The older run left behind is more than
+        // twice the size of its successor, bounding the number of searches.
+        let mut start = kept;
+        while let Some(&older) = self.runs.last() {
+            let old_size = start - older;
+            let new_size = wanted - start;
+            if old_size > 2 * new_size && old_size > 128 {
+                break;
+            }
+            self.runs.pop();
+            start = older;
         }
-        debug_assert_eq!(read, write);
+        if start != kept {
+            self.addresses[start..].sort_unstable_by_key(|row| (row.0, row.1));
+        }
+        self.runs.push(start);
     }
 }
 
@@ -2683,6 +2703,14 @@ impl Places {
     // would keep walking the listing, even after all packs are indexed.
     fn promote(&mut self, containers: &[ContainerName], held: &HeldAddresses) {
         if self.of_number.len() == held.numbers.len() || self.others.is_empty() {
+            return;
+        }
+        // Amortize listing scans over newly admitted indexes. Unpromoted
+        // names still take the exact lookup path in covering_by_address.
+        let new = held.numbers.len() - self.of_number.len();
+        // Most listings are small. Avoid delaying a promotion for these,
+        // where many pin lookups follow each admission.
+        if new < self.others.len() / 256 {
             return;
         }
         self.of_number.resize(held.numbers.len(), NO_PLACE);
@@ -3229,20 +3257,27 @@ impl SegmentReader {
         };
         self.loaded = None;
         io_stats::count(io_stats::Event::SegmentLoad);
-        self.stored.resize(section.stored_len(), 0);
+        // On hits, retain the initialized scratch length across differently
+        // sized columns. Only the newly read prefix participates in a hit,
+        // digest check, inflation or cache insertion.
+        let size = section.stored_len();
+        if self.stored.len() < size {
+            self.stored.resize(size, 0);
+        }
         self.file.seek(SeekFrom::Start(info.file_offset))?;
         self.file
-            .read_exact(&mut self.stored)
+            .read_exact(&mut self.stored[..size])
             .context("reading a batch container segment")?;
         // A cached segment is reused only for the same stored bytes, read
         // from the file again by this call, inflated at least as far.
+        let stored = &self.stored[..size];
         let same = |cached: &CachedSegment| {
             cached.segment == segment && cached.container.as_os_str() == self.index.path.as_os_str()
         };
         // Every caller re-reads the stored bytes. Even a perfectly matching
         // name and digest cannot stand in for this comparison.
         let matches = |cached: &CachedSegment| {
-            same(cached) && cached.matches(section, raw_len, &self.stored, target)
+            same(cached) && cached.matches(section, raw_len, stored, target)
         };
         let lookup = |cache: &VecDeque<Arc<CachedSegment>>| {
             cache
@@ -3303,25 +3338,34 @@ impl SegmentReader {
             raw.resize(if full { raw_len } else { target }, 0);
             let inflater = self.inflater.as_mut().expect("reader owns an inflater");
             let loaded = if full {
-                match load_bytes(inflater, section, &self.stored, &mut raw) {
+                match load_bytes(inflater, section, stored, &mut raw) {
                     Err(_) if target < raw_len => {
                         raw.truncate(target);
-                        load_prefix(inflater, section, &self.stored, &mut raw)
+                        load_prefix(inflater, section, stored, &mut raw)
                     }
                     result => result,
                 }
             } else {
-                load_prefix(inflater, section, &self.stored, &mut raw)
+                load_prefix(inflater, section, stored, &mut raw)
             };
             loaded.inspect_err(|_| release_container(&self.index.path))?;
             self.raw = Arc::new(raw);
             if self.paged {
+                // A small column can follow a large one. Keep the large
+                // scratch for reuse rather than charging its spare capacity
+                // to a tiny cache entry and evicting a hot decoded segment.
+                let checked = if self.stored.capacity() > size + 4096 {
+                    stored.to_vec()
+                } else {
+                    self.stored.truncate(size);
+                    std::mem::take(&mut self.stored)
+                };
                 let entry = Arc::new(CachedSegment {
                     container: self.index.path.clone(),
                     segment,
                     section,
                     raw_len,
-                    stored: std::mem::take(&mut self.stored),
+                    stored: checked,
                     raw: Arc::clone(&self.raw),
                 });
                 if let Some(mut slot) = shared {
@@ -4509,6 +4553,7 @@ mod tests {
                 writer.append(stage(address, kind, b"same", b"payload"))?;
             }
         }
+        assert!(writer.pins.is_none());
         // A new pin at a lower key must not lower the bound. Otherwise a
         // subsequent duplicate above that key would escape the full check.
         writer.append(stage(1, Kind::Graph, b"other", b"payload"))?;
@@ -4517,6 +4562,14 @@ mod tests {
         writer.append(stage(1, Kind::Graph, b"other", b"payload"))?;
         assert_eq!(writer.entries.len(), 129);
         assert_eq!(writer.greatest_key, Some((63, Kind::Semantic)));
+        assert_eq!(writer.pins.as_ref().unwrap().len(), 129);
+        for address in (64..1024).rev() {
+            for _ in 0..2 {
+                writer.append(stage(address, Kind::Graph, b"same", b"payload"))?;
+            }
+        }
+        assert_eq!(writer.entries.len(), 129 + 960);
+        assert_eq!(writer.pins.as_ref().unwrap().len(), writer.entries.len());
         Ok(())
     }
 
@@ -4816,7 +4869,11 @@ mod tests {
                 .spawn(|| {
                     start_export_window();
                     let mut later = SegmentReader::open(&index, true).unwrap();
+                    // This compressed section is shorter than the scratch.
+                    // Bytes after it cannot change a hit or a later digest.
+                    later.stored = vec![0xee; SEGMENT_BYTES];
                     later.load(id, SEGMENT_BYTES).unwrap();
+                    assert_eq!(later.stored.last(), Some(&0xee));
                     assert!(Arc::ptr_eq(&first.raw, &later.raw));
                     let scratch_ptr = later.stored.as_ptr();
                     assert!(!later.stored.is_empty());
@@ -6392,9 +6449,8 @@ mod tests {
     fn fill_held_addresses(directory: &Path, count: usize) {
         *held_addresses(directory).lock().unwrap() = HeldAddresses {
             numbers: [([0xaa; 32], 0)].into(),
-            addresses: vec![0; count],
-            holders: vec![0; count],
-            marks: vec![Marks::default(); count],
+            addresses: vec![(0, 0, Marks::default()); count],
+            runs: vec![0],
             ..HeldAddresses::default()
         };
     }
@@ -6885,7 +6941,7 @@ mod tests {
         *state
     }
 
-    /// The remembered addresses are one sorted list with the container of
+    /// The remembered addresses are in sorted runs with the container of
     /// each: whatever order the containers arrive in, an address finds
     /// exactly the containers that hold it, a container is remembered once,
     /// and nothing is remembered past the bound.
@@ -6919,9 +6975,14 @@ mod tests {
                     fits.then(|| model.len() as u32 - 1)
                 );
             }
-            assert!(held.addresses.is_sorted());
-            assert_eq!(held.addresses.len(), held.holders.len());
-            assert_eq!(held.addresses.len(), held.marks.len());
+            for (i, &start) in held.runs.iter().enumerate() {
+                let end = held
+                    .runs
+                    .get(i + 1)
+                    .copied()
+                    .unwrap_or(held.addresses.len());
+                assert!(held.addresses[start..end].is_sorted_by_key(|row| (row.0, row.1)));
+            }
             assert_eq!(
                 held.addresses.len(),
                 model.iter().map(Vec::len).sum::<usize>()
@@ -6940,6 +7001,24 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn reverse_arrivals_keep_holder_order_across_run_merges() {
+        let mut held = HeldAddresses::default();
+        let mut many = false;
+        for id in 0..1024u32 {
+            let mut digest = [0; 32];
+            digest[..4].copy_from_slice(&id.to_le_bytes());
+            let keys = [5, 4096 - u64::from(id), 5];
+            held.remember(digest, graphs(&keys), 2048);
+            many |= held.runs.len() > 1;
+            assert!(held.runs.len() <= 12);
+            assert!(held.holders_of(any_graph(5)).eq(0..=id));
+            assert!(held.holders_of(any_graph(keys[1])).eq([id]));
+        }
+        assert!(many);
+        assert_eq!(held.addresses.len(), 2048);
     }
 
     /// The lookup by address returns the containers the walk over the whole

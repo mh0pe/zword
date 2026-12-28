@@ -9600,6 +9600,7 @@ fn read_sweep_entries(
     range: std::ops::Range<usize>,
     index: Option<&sweep_results::ResultIndex>,
 ) -> Result<Vec<SweepEntry>> {
+    let _stage = crate::wall::enter(crate::wall::Stage::ResultPage);
     let offset = range.start;
     let mut entries: Vec<_> = manifest
         .candidates(root, directory, range.clone())?
@@ -9910,6 +9911,7 @@ fn analyze_candidate(
                     } else {
                         Published::Files
                     };
+                    let _stage = crate::wall::enter(crate::wall::Stage::GraphStore);
                     let (artifact_id, staged) = stage_function_in_batch(
                         root,
                         binary_id,
@@ -10025,24 +10027,26 @@ fn analyze_candidate(
         // A caller decompiled under another profile asks under another one:
         // its read makes the same text when this graph selects the same
         // profile from it.
-        let also: Vec<semantic_profiles::ProfileId> = match (signature, callees.as_deref()) {
-            (Some(shadow), Some(names)) => names
-                .stored_reads()
-                .map(|reads| reads.asked_profiles())
-                .unwrap_or_default()
-                .into_iter()
-                .filter(|&asked| asked != shadow.id)
-                .filter(|&asked| {
-                    // The read answers nothing for an incomplete graph,
-                    // whatever the profile.
-                    graph.status != AnalysisStatus::Complete
-                        || semantic_profiles::profile(asked).is_some_and(|asked| {
-                            facts.select_with_callees(asked, &graph, names).id == shadow.id
-                        })
-                })
-                .collect(),
-            _ => Vec::new(),
-        };
+        let also: smallvec::SmallVec<[semantic_profiles::ProfileId; 4]> =
+            match (signature, callees.as_deref()) {
+                (Some(shadow), Some(names)) => names
+                    .stored_reads()
+                    .map(|reads| reads.sweep_profiles())
+                    .unwrap_or_default()
+                    .into_iter()
+                    .filter(|&asked| asked != shadow.id)
+                    .filter(|&asked| {
+                        // The read answers nothing for an incomplete graph,
+                        // whatever the profile.
+                        graph.status != AnalysisStatus::Complete
+                            || semantic_profiles::profile(asked).is_some_and(|asked| {
+                                facts.select_with_callees(asked, &graph, names).id == shadow.id
+                            })
+                    })
+                    .chain([shadow.id])
+                    .collect(),
+                _ => smallvec::SmallVec::new(),
+            };
         let publish_signature =
             |names: &callees::CalleeNames,
              shadow: &'static SemanticProfile,
@@ -10054,9 +10058,8 @@ fn analyze_candidate(
                     && let Some(reads) = names.stored_reads()
                 {
                     // One answer for every profile it answers under.
-                    let profiles: Vec<semantic_profiles::ProfileId> =
-                        also.iter().copied().chain([shadow.id]).collect();
-                    reads.publish_signature(address, &profiles, answer.map(Arc::new));
+                    debug_assert_eq!(also.last(), Some(&shadow.id));
+                    reads.publish_signature(address, &also, answer.map(Arc::new));
                 }
             };
         // The read answers nothing for an incomplete graph.
@@ -10163,6 +10166,7 @@ fn analyze_candidate(
                     ensure!(!abandoned(), ABANDONED_ANALYSIS);
                     let answers = answers.as_ref();
                     if let Some(packs) = staging.as_deref_mut() {
+                        let _stage = crate::wall::enter(crate::wall::Stage::TextStore);
                         let (saved, staged) = stage_output_in_batch(
                             root,
                             binary_id,

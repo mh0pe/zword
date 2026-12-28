@@ -1354,7 +1354,10 @@ fn write_sweep(
     let results = directory.join("results");
     let index = manifest
         .has_batch_results()
-        .then(|| sweep_results::scan_for_store(root, &results, count))
+        .then(|| {
+            let _stage = crate::wall::enter(crate::wall::Stage::ResultIndex);
+            sweep_results::scan_for_store(root, &results, count)
+        })
         .transpose()?;
     let readers = if count < MAX_SWEEP_PAGE_ENTRIES {
         1
@@ -1495,7 +1498,7 @@ struct RowDetails<'a> {
 struct TextDetails<'a> {
     status: DecompilationStatus,
     // Match the coverage object exposed by MCP's JSON value serialization.
-    coverage: serde_json::Value,
+    coverage: ExportCoverage,
     line_count: usize,
     decompilation_artifact_id: &'a str,
     /// Counts of the library types the text prints (`decompile::library_types`).
@@ -1506,6 +1509,51 @@ struct TextDetails<'a> {
     /// from the text, and why.
     #[serde(skip_serializing_if = "Option::is_none")]
     return_value: Option<DroppedReturn>,
+}
+
+/// Serialize the fixed coverage object without allocating a map and ten
+/// owned keys per candidate. serde_json::Value orders keys alphabetically
+/// unless a consumer enables preserve_order elsewhere in the dependency graph.
+struct ExportCoverage(Coverage);
+
+impl Serialize for ExportCoverage {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        static INSERTION_ORDER: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        if *INSERTION_ORDER.get_or_init(|| {
+            let mut map = serde_json::Map::new();
+            map.insert("b".to_owned(), serde_json::Value::Null);
+            map.insert("a".to_owned(), serde_json::Value::Null);
+            map.keys().next().is_some_and(|first| first == "b")
+        }) {
+            return self.0.serialize(serializer);
+        }
+        // Exhaustive destructuring catches added fields at compile time.
+        let Coverage {
+            blocks,
+            output_limited,
+            recorded_instructions,
+            rendered_exact,
+            rendered_instructions,
+            rendered_opaque,
+            rendered_partial,
+            stack_accesses,
+            structured_diamonds,
+            structured_loops,
+        } = self.0;
+        use serde::ser::SerializeStruct;
+        let mut map = serializer.serialize_struct("Coverage", 10)?;
+        map.serialize_field("blocks", &blocks)?;
+        map.serialize_field("output_limited", &output_limited)?;
+        map.serialize_field("recorded_instructions", &recorded_instructions)?;
+        map.serialize_field("rendered_exact", &rendered_exact)?;
+        map.serialize_field("rendered_instructions", &rendered_instructions)?;
+        map.serialize_field("rendered_opaque", &rendered_opaque)?;
+        map.serialize_field("rendered_partial", &rendered_partial)?;
+        map.serialize_field("stack_accesses", &stack_accesses)?;
+        map.serialize_field("structured_diamonds", &structured_diamonds)?;
+        map.serialize_field("structured_loops", &structured_loops)?;
+        map.end()
+    }
 }
 
 /// The return-types layer's `void`, with the call sites that ignore the
@@ -1570,26 +1618,53 @@ pub(crate) fn write_capsule_row(
     })
 }
 
+/// Combine short lines before feeding the streaming Base64 encoder. A
+/// single long line can still stream without growing the scratch buffer.
+fn encode_lines<T>(
+    writer: &mut impl Write,
+    load: impl FnOnce(&mut dyn FnMut(&str) -> Result<()>) -> Result<T>,
+) -> Result<T> {
+    let mut encoded = EncoderWriter::new(writer, &STANDARD);
+    let mut pending = [0u8; 3072];
+    let mut used = 0;
+    let mut first = true;
+    let artifact = load(&mut |line| {
+        if !first {
+            if used == pending.len() {
+                encoded.write_all(&pending)?;
+                used = 0;
+            }
+            pending[used] = b'\n';
+            used += 1;
+        }
+        first = false;
+        if line.len() > pending.len() - used {
+            encoded.write_all(&pending[..used])?;
+            used = 0;
+        }
+        if line.len() > pending.len() {
+            encoded.write_all(line.as_bytes())?;
+        } else {
+            pending[used..used + line.len()].copy_from_slice(line.as_bytes());
+            used += line.len();
+        }
+        Ok(())
+    })?;
+    encoded.write_all(&pending[..used])?;
+    encoded.finish()?;
+    Ok(artifact)
+}
+
 fn write_verified_row<'a>(
     writer: &mut impl Write,
     result: &'a SweepResult,
     load: impl FnOnce(&'a str, &mut dyn FnMut(&str) -> Result<()>) -> Result<SavedDecompilation>,
 ) -> Result<()> {
     write_row_fields(writer, result, |writer, pin| {
-        let mut encoded = EncoderWriter::new(writer, &STANDARD);
-        let mut first = true;
-        let artifact = load(pin, &mut |line| {
-            if !first {
-                encoded.write_all(b"\n")?;
-            }
-            first = false;
-            encoded.write_all(line.as_bytes())?;
-            Ok(())
-        })?;
-        encoded.finish()?;
+        let artifact = encode_lines(writer, |visit| load(pin, visit))?;
         Ok(TextDetails {
             status: artifact.status,
-            coverage: serde_json::to_value(&artifact.coverage)?,
+            coverage: ExportCoverage(artifact.coverage),
             line_count: artifact.line_count,
             decompilation_artifact_id: pin,
             library_types: artifact.library_types.as_ref().map(|types| types.counts),
@@ -1609,7 +1684,7 @@ fn write_fresh_row(writer: &mut impl Write, result: &SweepResult, text: &FreshTe
         encoded.finish()?;
         Ok(TextDetails {
             status: text.status,
-            coverage: serde_json::to_value(&text.coverage)?,
+            coverage: ExportCoverage(text.coverage.clone()),
             line_count: text.line_count,
             decompilation_artifact_id: pin,
             library_types: text.library_types,
@@ -1647,6 +1722,43 @@ fn write_row_fields<'a, W: Write>(
 mod tests {
     use super::*;
     use crate::strings::fixtures::Scratch;
+
+    #[test]
+    fn compact_coverage_matches_mcp_json_bytes() -> Result<()> {
+        let coverage = Coverage {
+            blocks: 1,
+            recorded_instructions: 2,
+            rendered_instructions: 3,
+            rendered_exact: 4,
+            rendered_partial: 5,
+            rendered_opaque: 6,
+            structured_diamonds: 7,
+            structured_loops: 8,
+            stack_accesses: 9,
+            output_limited: true,
+        };
+        let expected = serde_json::to_vec(&serde_json::to_value(&coverage)?)?;
+        assert_eq!(serde_json::to_vec(&ExportCoverage(coverage))?, expected);
+        Ok(())
+    }
+
+    #[test]
+    fn coalesced_lines_preserve_empty_lines_and_base64_tails() -> Result<()> {
+        use base64::Engine;
+        for size in [0, 1, 2, 3070, 3071, 3072, 3073, 16_384] {
+            let large = "a".repeat(size);
+            let pieces = [large.as_str(), "", "é", "", large.as_str(), "z", ""];
+            let mut actual = Vec::new();
+            encode_lines(&mut actual, |visit| {
+                for line in pieces {
+                    visit(line)?;
+                }
+                Ok(())
+            })?;
+            assert_eq!(actual, STANDARD.encode(pieces.join("\n")).as_bytes());
+        }
+        Ok(())
+    }
 
     #[test]
     fn fresh_text_capture_keeps_a_checked_pin_over_the_body_limit() {

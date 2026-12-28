@@ -16,7 +16,7 @@ def check_replay(result, sweep_id):
         raise ValueError("expected a completed sweep without recomputation")
 
 
-def run(binary, row, folder, workers, control):
+def run(binary, row, folder, workers, control, *, timer=timed, io_stats=True):
     state = folder / "state"
     state.mkdir(mode=0o700)
     os.environ["ZWORD_STATE_DIR"] = str(state)
@@ -24,9 +24,12 @@ def run(binary, row, folder, workers, control):
 
     def command(name, *args):
         path = folder / f"{name}.events"
-        os.environ["ZWORD_IO_STATS"] = str(path)
-        reply, stats = timed([binary, *args, "--store", store], folder, name)
-        stats["events"] = counters(path)
+        if io_stats:
+            os.environ["ZWORD_IO_STATS"] = str(path)
+        else:
+            os.environ.pop("ZWORD_IO_STATS", None)
+        reply, stats = timer([binary, *args, "--store", store], folder, name)
+        stats["events"] = counters(path) if io_stats else None
         return reply, stats
 
     if "base" in row:

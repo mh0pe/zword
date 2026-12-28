@@ -391,7 +391,9 @@ impl<'a> Cx<'a> {
         let mut previous = vec![NONE; count];
         let mut next = vec![NONE; count];
         let mut head = vec![NONE; blocks];
+        let mut placed = 0usize;
         for (index, block) in function.blocks.iter().enumerate() {
+            placed += block.phis.len() + block.body.len();
             let mut last = NONE;
             for (position, &id) in block.phis.iter().chain(&block.body).enumerate() {
                 block_of[id as usize] = index as u32;
@@ -412,31 +414,32 @@ impl<'a> Cx<'a> {
             (index > 0 && (block.idom as usize) < blocks && block.idom as usize != index)
                 .then_some(block.idom as usize)
         };
+        // Count at the row itself. Inclusive prefix sums are end offsets.
+        // Fill from the back in reverse block order to get stable child
+        // order and the start offsets, without a second cursor array.
         let mut child_start = vec![0u32; blocks + 1];
         for (index, block) in function.blocks.iter().enumerate() {
             if let Some(parent) = parent(index, block) {
-                child_start[parent + 1] += 1;
+                child_start[parent] += 1;
             }
         }
         for index in 0..blocks {
             child_start[index + 1] += child_start[index];
         }
         let mut child_list = vec![0u32; child_start[blocks] as usize];
-        let mut child_cursor = child_start.clone();
-        for (index, block) in function.blocks.iter().enumerate() {
+        for (index, block) in function.blocks.iter().enumerate().rev() {
             if let Some(parent) = parent(index, block) {
-                child_list[child_cursor[parent] as usize] = index as u32;
-                child_cursor[parent] += 1;
+                child_start[parent] -= 1;
+                child_list[child_start[parent] as usize] = index as u32;
             }
         }
-        drop(child_cursor);
         let children = |block: usize| {
             &child_list[child_start[block] as usize..child_start[block + 1] as usize]
         };
         let mut dom_enter = vec![NONE; blocks];
         let mut dom_leave = vec![0u32; blocks];
         let mut clock = 0u32;
-        let mut stack: Vec<(u32, usize)> = Vec::new();
+        let mut stack = smallvec::SmallVec::<[(u32, usize); 8]>::new();
         if blocks > 0 {
             dom_enter[0] = 0;
             stack.push((0, 0));
@@ -456,7 +459,7 @@ impl<'a> Cx<'a> {
         for value in &function.values {
             value
                 .op
-                .for_each_operand(|operand| user_offsets[operand as usize + 1] += 1);
+                .for_each_operand(|operand| user_offsets[operand as usize] += 1);
         }
         for index in 0..count {
             user_offsets[index + 1] += user_offsets[index];
@@ -465,11 +468,13 @@ impl<'a> Cx<'a> {
             return Err((budget, limit));
         }
         let mut users = vec![0u32; user_offsets[count] as usize];
-        let mut cursor = user_offsets.clone();
-        for (index, value) in function.values.iter().enumerate() {
+        // As above, turn ends into starts in place. Repeated reads
+        // by one operation must still appear with their full multiplicity.
+        for (index, value) in function.values.iter().enumerate().rev() {
             value.op.for_each_operand(|operand| {
-                users[cursor[operand as usize] as usize] = index as u32;
-                cursor[operand as usize] += 1;
+                let end = &mut user_offsets[operand as usize];
+                *end -= 1;
+                users[*end as usize] = index as u32;
             });
         }
         Ok(Self {
@@ -489,7 +494,7 @@ impl<'a> Cx<'a> {
             users,
             extra_users: IdMap::default(),
             found_users: Vec::new(),
-            queue: VecDeque::new(),
+            queue: VecDeque::with_capacity(placed),
             queued: vec![false; count],
             rewrites: vec![0; count],
             // Numbering lists a key for about three values in ten, and
@@ -1183,6 +1188,15 @@ impl<'a> Cx<'a> {
     /// that value. Tarjan's algorithm over the phis finds the groups, each
     /// after the groups it reads from.
     fn collapse_phi_cycles(&mut self) {
+        // No budget is charged until a phi is visited.
+        if self
+            .function
+            .blocks
+            .iter()
+            .all(|block| block.phis.is_empty())
+        {
+            return;
+        }
         let count = self.function.values.len();
         let mut index = vec![NONE; count];
         let mut low = vec![0u32; count];
@@ -1306,14 +1320,14 @@ impl<'a> Cx<'a> {
 
     fn run(&mut self) {
         self.collapse_phi_cycles();
-        let order: Vec<ValueId> = self
-            .function
-            .blocks
-            .iter()
-            .flat_map(|block| block.phis.iter().chain(&block.body).copied())
-            .collect();
-        for id in order {
-            self.enqueue(id);
+        // Keep users queued by phi collapsing at the front, then append
+        // the remaining values directly in their original block order.
+        for block in &self.function.blocks {
+            for &id in block.phis.iter().chain(&block.body) {
+                if !std::mem::replace(&mut self.queued[id as usize], true) {
+                    self.queue.push_back(id);
+                }
+            }
         }
         while let Some(id) = self.queue.pop_front() {
             self.queued[id as usize] = false;
@@ -1340,36 +1354,23 @@ impl<'a> Cx<'a> {
             self.function.blocks[block]
                 .term
                 .map_operands(|operand| find_in(forward, operand));
-            // Counted first, so each list is made once at its size.
-            let (mut phi_count, mut body_count) = (0, 0);
+            // Rebuild in the original allocation. The linked order and
+            // value arena own everything needed to reconstruct both lists.
+            let row = &mut self.function.blocks[block];
+            row.phis.clear();
+            row.body.clear();
             let mut id = self.head[block];
             while id != NONE {
                 let op = &self.function.values[id as usize].op;
                 if self.forward[id as usize] == id && !op.is_leaf() {
                     if matches!(op, Op::Phi { .. }) {
-                        phi_count += 1;
+                        row.phis.push(id);
                     } else {
-                        body_count += 1;
+                        row.body.push(id);
                     }
                 }
                 id = self.next[id as usize];
             }
-            let mut phis = Vec::with_capacity(phi_count);
-            let mut body = Vec::with_capacity(body_count);
-            let mut id = self.head[block];
-            while id != NONE {
-                let op = &self.function.values[id as usize].op;
-                if self.forward[id as usize] == id && !op.is_leaf() {
-                    if matches!(op, Op::Phi { .. }) {
-                        phis.push(id);
-                    } else {
-                        body.push(id);
-                    }
-                }
-                id = self.next[id as usize];
-            }
-            self.function.blocks[block].phis = phis;
-            self.function.blocks[block].body = body;
         }
         (self.budget, self.limit)
     }
@@ -1532,6 +1533,39 @@ pub fn run(function: &mut Function, options: &Options) -> Stats {
 #[cfg(test)]
 #[path = "simplify_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[test]
+fn operand_users_preserve_duplicates_and_empty_rows() {
+    use crate::decompile::rules::tests::Sketch;
+
+    let mut sketch = Sketch::new();
+    let a = sketch.int(64);
+    let b = sketch.int(64);
+    let sum = sketch.bin(BinaryOp::Add, a, a, 64);
+    let next = sketch.bin(BinaryOp::Add, b, a, 64);
+    sketch.returns(0, &[sum, next]);
+    let mut function = sketch.finish();
+    let mut stats = Stats::default();
+    let mut records = Records::default();
+    let options = Options::default();
+    let cx = Cx::new(
+        &mut function,
+        &options,
+        Budget::new(WORK_BUDGET),
+        &mut records,
+        &mut stats,
+    )
+    .unwrap();
+    let readers = |id: ValueId| {
+        let index = id as usize;
+        &cx.users[cx.user_offsets[index] as usize..cx.user_offsets[index + 1] as usize]
+    };
+    assert_eq!(readers(a), &[sum, sum, next]);
+    assert_eq!(readers(b), &[next]);
+    assert!(readers(sum).is_empty());
+    assert!(readers(next).is_empty());
+}
 
 #[cfg(test)]
 #[test]

@@ -1040,12 +1040,12 @@ const N64_NAMES: [&str; 32] = [
     "$k0", "$k1", "$gp", "$sp", "$fp", "$ra",
 ];
 
-fn hex(v: i64) -> String {
+fn push_hex(out: &mut String, v: i64) {
+    use std::fmt::Write as _;
     if v < 0 {
-        format!("-{:#x}", v.unsigned_abs())
-    } else {
-        format!("{v:#x}")
+        out.push('-');
     }
+    let _ = write!(out, "{:#x}", v.unsigned_abs());
 }
 
 impl Insn {
@@ -1059,12 +1059,18 @@ impl Insn {
             Names::N64 => &N64_NAMES,
         };
         let reg = |g: u8| table[usize::from(g & 31)];
-        let ops: Vec<Op> = self
-            .ops
-            .iter()
-            .copied()
-            .filter(|o| *o != Op::None)
-            .collect();
+        // Up to four operands. Compact holes in place, keeping a separate
+        // three-place array only for aliases that reorder or add operands.
+        let mut slots = [Op::None; 4];
+        let mut count = 0;
+        for op in self.ops {
+            if op != Op::None {
+                slots[count] = op;
+                count += 1;
+            }
+        }
+        let ops = &slots[..count];
+        let alias;
         let g = |i: usize| match ops.get(i) {
             Some(Op::Gpr(r)) => Some(*r),
             _ => None,
@@ -1073,16 +1079,16 @@ impl Insn {
             Some(Op::Imm(v)) => Some(*v),
             _ => None,
         };
-        let (name, shown): (&str, Vec<Op>) = match self.name {
+        let (name, shown): (&str, &[Op]) = match self.name {
             "sll"
                 if g(0) == Some(0) && g(1) == Some(0) && matches!(imm(2), Some(0 | 1 | 3 | 5)) =>
             {
                 (
                     ["nop", "ssnop", "", "ehb", "", "pause"][imm(2).unwrap_or(0) as usize],
-                    vec![],
+                    &[],
                 )
             }
-            "addu" | "or" | "daddu" if g(2) == Some(0) => ("move", ops[..2].to_vec()),
+            "addu" | "or" | "daddu" if g(2) == Some(0) => ("move", &ops[..2]),
             "sub" | "subu" | "dsub" | "dsubu" if g(1) == Some(0) => {
                 let n = match self.name {
                     "sub" => "neg",
@@ -1090,10 +1096,11 @@ impl Insn {
                     "dsub" => "dneg",
                     _ => "dnegu",
                 };
-                (n, vec![ops[0], ops[2]])
+                alias = [ops[0], ops[2], Op::None];
+                (n, &alias[..2])
             }
-            "nor" if g(2) == Some(0) => ("not", ops[..2].to_vec()),
-            "beq" if g(0) == Some(0) && g(1) == Some(0) => ("b", vec![ops[2]]),
+            "nor" if g(2) == Some(0) => ("not", &ops[..2]),
+            "beq" if g(0) == Some(0) && g(1) == Some(0) => ("b", &ops[2..3]),
             "beq" | "bne" | "beql" | "bnel" if g(1) == Some(0) => {
                 let n = match self.name {
                     "beq" => "beqz",
@@ -1101,54 +1108,78 @@ impl Insn {
                     "beql" => "beqzl",
                     _ => "bnezl",
                 };
-                (n, vec![ops[0], ops[2]])
+                alias = [ops[0], ops[2], Op::None];
+                (n, &alias[..2])
             }
-            "bgezal" if g(0) == Some(0) => ("bal", vec![ops[1]]),
-            "jalr" | "jalr.hb" if g(0) == Some(31) => (self.name, vec![ops[1]]),
-            "jalr" if g(0) == Some(0) => ("jr", vec![ops[1]]),
-            "div" | "divu" | "ddiv" | "ddivu" => (self.name, vec![Op::Gpr(0), ops[0], ops[1]]),
-            "sync" | "syscall" | "sdbbp" if imm(0) == Some(0) => (self.name, vec![]),
-            "di" | "ei" if g(0) == Some(0) => (self.name, vec![]),
-            "bc2f" | "bc2t" | "bc2fl" | "bc2tl" if imm(0) == Some(0) => (self.name, vec![ops[1]]),
+            "bgezal" if g(0) == Some(0) => ("bal", &ops[1..2]),
+            "jalr" | "jalr.hb" if g(0) == Some(31) => (self.name, &ops[1..2]),
+            "jalr" if g(0) == Some(0) => ("jr", &ops[1..2]),
+            "div" | "divu" | "ddiv" | "ddivu" => {
+                alias = [Op::Gpr(0), ops[0], ops[1]];
+                (self.name, &alias)
+            }
+            "sync" | "syscall" | "sdbbp" if imm(0) == Some(0) => (self.name, &[]),
+            "di" | "ei" if g(0) == Some(0) => (self.name, &[]),
+            "bc2f" | "bc2t" | "bc2fl" | "bc2tl" if imm(0) == Some(0) => (self.name, &ops[1..2]),
             "tge" | "tgeu" | "tlt" | "tltu" | "teq" | "tne" if imm(2) == Some(0) => {
-                (self.name, ops[..2].to_vec())
+                (self.name, &ops[..2])
             }
             "break" => match (imm(0), imm(1)) {
-                (Some(0), Some(0)) => ("break", vec![]),
-                (_, Some(0)) => ("break", vec![ops[0]]),
-                _ => ("break", ops.clone()),
+                (Some(0), Some(0)) => ("break", &[]),
+                (_, Some(0)) => ("break", &ops[0..1]),
+                _ => ("break", ops),
             },
-            "dextm" | "dextu" => ("dext", ops.clone()),
-            "dinsm" | "dinsu" => ("dins", ops.clone()),
+            "dextm" | "dextu" => ("dext", ops),
+            "dinsm" | "dinsu" => ("dins", ops),
             n if (n.starts_with("c.") || n.starts_with("bc1"))
                 && ops.first() == Some(&Op::Fcc(0)) =>
             {
-                (n, ops[1..].to_vec())
+                (n, &ops[1..])
             }
-            n => (n, ops.clone()),
+            n => (n, ops),
         };
-        let mut out = String::from(name);
+        use std::fmt::Write as _;
+        let mut out = String::with_capacity(name.len() + 8 * shown.len());
+        out.push_str(name);
         let size_mask = matches!(self.name, "ins" | "dins" | "dinsm" | "dinsu");
         for (i, op) in shown.iter().enumerate() {
             out.push_str(if i == 0 { " " } else { ", " });
-            let s = match *op {
-                Op::None => String::new(),
-                Op::Gpr(r) => reg(r).to_string(),
-                Op::Fpr(r) => format!("$f{r}"),
-                Op::Fcc(c) => format!("$fcc{c}"),
-                Op::Cop(_, r) | Op::Hwr(r) => format!("${r}"),
-                Op::Imm(v) if size_mask && i == 3 => hex(v & 63),
-                // llvm prints the rdhwr select in decimal.
-                Op::Imm(v) if self.name == "rdhwr" => v.to_string(),
-                Op::Imm(v) => hex(v),
-                Op::Mem { base, offset } if matches!(self.name, "saa" | "saad") && offset == 0 => {
-                    format!("({})", reg(base))
+            match *op {
+                Op::None => {}
+                Op::Gpr(r) => out.push_str(reg(r)),
+                Op::Fpr(r) => {
+                    let _ = write!(out, "$f{r}");
                 }
-                Op::Mem { base, offset } => format!("{}({})", hex(i64::from(offset)), reg(base)),
-                Op::Index { base, index } => format!("{}({})", reg(index), reg(base)),
-                Op::Target(t) => format!("{t:#x}"),
-            };
-            out.push_str(&s);
+                Op::Fcc(c) => {
+                    let _ = write!(out, "$fcc{c}");
+                }
+                Op::Cop(_, r) | Op::Hwr(r) => {
+                    let _ = write!(out, "${r}");
+                }
+                Op::Imm(v) if size_mask && i == 3 => push_hex(&mut out, v & 63),
+                // llvm prints the rdhwr select in decimal.
+                Op::Imm(v) if self.name == "rdhwr" => {
+                    let _ = write!(out, "{v}");
+                }
+                Op::Imm(v) => push_hex(&mut out, v),
+                Op::Mem { base, offset } => {
+                    if offset != 0 || !matches!(self.name, "saa" | "saad") {
+                        push_hex(&mut out, i64::from(offset));
+                    }
+                    out.push('(');
+                    out.push_str(reg(base));
+                    out.push(')');
+                }
+                Op::Index { base, index } => {
+                    out.push_str(reg(index));
+                    out.push('(');
+                    out.push_str(reg(base));
+                    out.push(')');
+                }
+                Op::Target(t) => {
+                    let _ = write!(out, "{t:#x}");
+                }
+            }
         }
         out
     }
@@ -1392,6 +1423,16 @@ mod tests {
         assert_eq!(i.text(Names::N64), "addu $a6, $a4, $a5");
         assert_eq!(i.text(Names::Numeric), "addu $10, $8, $9");
         assert_eq!(d(0x27bd_ffe0).text(Names::O32), "addiu $sp, $sp, -0x20");
+    }
+
+    #[test]
+    fn rendering_compacts_holes_before_aliases_and_keeps_full_width_operands() {
+        let neg = Insn::new("subu", &[Op::Gpr(4), Op::None, Op::Gpr(0), Op::Gpr(8)]);
+        assert_eq!(neg.text(Names::N64), "negu $a0, $a4");
+        let word = Insn::new("bne", &[Op::Gpr(8), Op::Gpr(0), Op::Target(u64::MAX - 3)]);
+        assert_eq!(word.text(Names::O32), "bnez $t0, 0xfffffffffffffffc");
+        let imm = Insn::new("li", &[Op::Gpr(3), Op::Imm(i64::MIN)]);
+        assert_eq!(imm.text(Names::Numeric), "li $3, -0x8000000000000000");
     }
 
     #[test]

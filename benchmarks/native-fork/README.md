@@ -248,3 +248,56 @@ The profile-guided helper above remains specific to Linux x86-64.
 See [the timing guide](../../docs/wall-timing.md) to trace a single export,
 or use `trace_sweep.py` for the complete manifest. Use `wall_trace.py` to
 summarize a trace. Keep the performance trials separate from trace collection.
+
+## Dedicated Linux runtime comparison
+
+Use a machine reserved for the comparison. Build and test first. Avoid background
+compilation, training, file transfers or other benchmark programs on the same VM.
+The runner executes one CLI process at a time and chooses one logical CPU per
+reported core. The guest topology alone cannot establish physical host isolation.
+
+Use an existing stock `replay.py` observations file as the reference. The script
+checks the input fingerprints and the full ordered TSV digest on both exports.
+Use three distinct build labels. Rotate the builds within each input, so every
+build sees each position once over the three rounds. Input order reverses for
+even rounds. Use `--reverse` for the opposite ordering on a second runtime.
+
+```sh
+python3 -B benchmarks/native-fork/isolated.py "$MANIFEST" "$REFERENCE" "$OUTPUT" \
+  --build stock "$STOCK" --build current "$CURRENT" --build revised "$REVISED" \
+  --workers 4 --rounds 3
+```
+
+The default number of rounds equals the number of builds. A round uses a new store
+for each build and input, followed by its zero-work replay. Each measured command
+starts after import or selection and ends before output verification. Trace and
+I/O counters are off. The operating system page cache stays warm. For speed
+comparisons use the median of complete round totals. Report first export and
+cached replay separately. Compare the two local builds with identical compiler
+options and disclose any additional tuning separately.
+
+### Activity checks
+
+The harness records an idle sample before timing and reads Linux CPU ticks at
+each command boundary. It rejects excess busy time on the selected CPUs after
+deducting child CPU time, busy time on other CPUs, and time stolen by the
+hypervisor. The first two limits are each 2% of selected CPU capacity, the last
+is 1%. All three include two clock ticks per guest CPU for rounding at the
+boundaries. Short measurements have limited sensitivity to interference.
+The process wall time itself is never adjusted. A rejected first export or replay
+causes a retry of the entire pair in a fresh store. Retain rejected rows and
+filter on `accepted` for results. The harness stops after six unsuccessful
+attempts. Inspect runtime sessions and the recorded activity before attributing
+a timing change to the implementation.
+
+The optional `--lane-guard` mode is for a dedicated guest where other logical
+CPUs show activity when an export runs. It also requires a quiet sample on
+all guest CPUs before every input group. During each command it applies
+the busy-time and steal-time thresholds to the selected CPUs. Both modes
+check CPU time of other visible processes present at both boundaries against
+the 2% threshold, with the same tick margin. The lane mode records activity
+on the remaining logical CPUs for disclosure. Such activity can include
+storage and system services or unrelated work. It can affect shared execution
+resources. These checks cannot identify short-lived tasks between samples,
+measure hypervisor scheduling precisely or establish exclusive physical
+cores. Keep runs from different protocols separate.

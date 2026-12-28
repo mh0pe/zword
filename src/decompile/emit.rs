@@ -1205,38 +1205,47 @@ fn post_dominators(
             Ok(())
         }
         spread(&mut work, &mut reached, &reversed_succs, budget)?;
-        let mut position = vec![u32::MAX; count];
-        for (index, &block) in order.iter().enumerate() {
-            if let Some(slot) = position.get_mut(block as usize) {
-                *slot = index as u32;
-            }
-        }
-        // The head of a cycle that does not reach the exit: the target of a
-        // kept edge that goes back in reverse postorder, latest first, so
-        // that a cycle every other one leads into is joined first.
-        let mut heads: Vec<u32> = Vec::new();
-        for (index, preds) in reversed_preds.iter().enumerate().take(count) {
-            for &target in preds {
-                budget.spend(1)?;
-                if target != exit
-                    && !reached[index]
-                    && position[target as usize] <= position[index]
-                    && position[target as usize] != u32::MAX
-                {
-                    heads.push(target);
+        if reached.contains(&false) {
+            let mut position = vec![u32::MAX; count];
+            for (index, &block) in order.iter().enumerate() {
+                if let Some(slot) = position.get_mut(block as usize) {
+                    *slot = index as u32;
                 }
             }
-        }
-        heads.sort_unstable_by_key(|&head| std::cmp::Reverse(position[head as usize]));
-        heads.dedup();
-        let rest: Vec<u32> = order.to_vec();
-        for block in heads.into_iter().chain(rest) {
-            if (block as usize) < count && !reached[block as usize] {
-                reversed_succs[count].push(block);
-                reversed_preds[block as usize].push(exit);
-                reached[block as usize] = true;
-                work.push(block);
-                spread(&mut work, &mut reached, &reversed_succs, budget)?;
+            // The head of a cycle that does not reach the exit: the target of a
+            // kept edge that goes back in reverse postorder, latest first, so
+            // that a cycle every other one leads into is joined first.
+            let mut heads: Vec<u32> = Vec::new();
+            for (index, preds) in reversed_preds.iter().enumerate().take(count) {
+                for &target in preds {
+                    budget.spend(1)?;
+                    if target != exit
+                        && !reached[index]
+                        && position[target as usize] <= position[index]
+                        && position[target as usize] != u32::MAX
+                    {
+                        heads.push(target);
+                    }
+                }
+            }
+            heads.sort_unstable_by_key(|&head| std::cmp::Reverse(position[head as usize]));
+            heads.dedup();
+            for block in heads.into_iter().chain(order.iter().copied()) {
+                if (block as usize) < count && !reached[block as usize] {
+                    reversed_succs[count].push(block);
+                    reversed_preds[block as usize].push(exit);
+                    reached[block as usize] = true;
+                    work.push(block);
+                    spread(&mut work, &mut reached, &reversed_succs, budget)?;
+                }
+            }
+        } else {
+            // No reverse-order index or cycle search is needed. Charge
+            // the same edge visits as the scan for cycle heads above.
+            for preds in reversed_preds.iter().take(count) {
+                for _ in preds {
+                    budget.spend(1)?;
+                }
             }
         }
     }

@@ -3402,7 +3402,8 @@ pub(crate) fn analyze_function_with_profile(
 /// but for two things the lifter does not look at: its records have no
 /// assembly text, and its warnings say nothing about its own callees (which
 /// registers they keep, write or overwrite, and which calls go through a slot
-/// of the image).
+/// of the image). ELF MIPS32/64 also omits the text, retaining every
+/// warning. Its lifter reads only the instruction bytes and graph metadata.
 ///
 /// Such a graph is never stored or shown, and no cache holds one. It is a
 /// type of its own, lent and never handed over, so that it cannot stand for a
@@ -3416,11 +3417,14 @@ impl CalleeCode {
     }
 
     /// The block of a graph with one block, with its text. `None` for
-    /// AArch64, whose text nobody asks for.
+    /// AArch64 and MIPS32/64, whose text nobody asks for.
     pub(crate) fn only_block(&mut self) -> Option<&Block> {
         let graph = &mut self.0;
-        (graph.blocks.len() == 1 && graph.architecture != "aarch64" && render_text(graph))
-            .then(|| &self.0.blocks[0])
+        (graph.blocks.len() == 1
+            && graph.architecture != "aarch64"
+            && crate::mips64::Variant::for_architecture(&graph.architecture).is_none()
+            && render_text(graph))
+        .then(|| &self.0.blocks[0])
     }
 }
 
@@ -4455,7 +4459,10 @@ fn analyze_function_as(
     let code_only = code_only
         && matches!(
             isa,
-            InstructionSet::X86 | InstructionSet::X86_32 | InstructionSet::Aarch64
+            InstructionSet::X86
+                | InstructionSet::X86_32
+                | InstructionSet::Aarch64
+                | InstructionSet::Mips(_)
         );
     if matches!(
         isa,
@@ -4464,7 +4471,11 @@ fn analyze_function_as(
         limit_use::untracked();
     }
     if let InstructionSet::Mips(variant) = isa {
-        let mut graph = mips_delay::analyze_mips(image, entry, limits, variant)?;
+        let mut graph = if code_only && image.info.format == "elf" {
+            mips_delay::analyze_mips_callee(image, entry, limits, variant)?
+        } else {
+            mips_delay::analyze_mips(image, entry, limits, variant)?
+        };
         graph.format = image.info.format.clone();
         graph.architecture = image.info.architecture.clone();
         graph.boundary_confidence = boundary_confidence(image, &graph);
@@ -5799,13 +5810,20 @@ fn refine(
     let withdraw = |graph: &FunctionGraph,
                     noreturn: &mut BTreeMap<u64, String>,
                     withdrawn: &mut BTreeSet<u64>| {
+        if noreturn.is_empty() {
+            return false;
+        }
         let ends = noreturn
             .iter()
             .map(|(&address, evidence)| (address, &**evidence));
         let found = ends_without_ground(image, graph, isa, ends);
-        noreturn.retain(|address, _| !found.contains(address));
+        // Only visit the withdrawn calls. A scan of every remaining call
+        // against the list of withdrawals was quadratic in large cuts.
         let any = !found.is_empty();
-        withdrawn.extend(found);
+        for address in found {
+            noreturn.remove(&address);
+            withdrawn.insert(address);
+        }
         any
     };
     let mut tables: Vec<crate::jump_table::Dispatch> = Vec::new();
@@ -6720,6 +6738,17 @@ fn record_bytes<'a>(record: &InstructionRecord, buffer: &'a mut [u8; 15]) -> Opt
 fn direct_record_target(isa: InstructionSet, record: &InstructionRecord) -> Option<u64> {
     let mut buffer = [0; 15];
     let bytes = record_bytes(record, &mut buffer)?;
+    // In refinement most direct A64 targets are B or BL. Both use the
+    // same signed imm26 scaled by four relative to this instruction.
+    if isa == InstructionSet::Aarch64
+        && let Ok(raw) = <[u8; 4]>::try_from(bytes)
+    {
+        let word = u32::from_le_bytes(raw);
+        if word & 0x7c00_0000 == 0x1400_0000 {
+            let offset = ((word << 6) as i32) >> 4;
+            return Some(record.address.wrapping_add_signed(i64::from(offset)));
+        }
+    }
     InstructionDecoder::new(isa, bytes, record.address)
         .decode()
         .direct_target(record.address)
@@ -8549,11 +8578,11 @@ fn analyze_seeded(
     )
 }
 
-/// Slot indexes up to which [`Slots`] keeps a sorted vector: below it an
-/// insertion shifts a few cache lines, cheaper than allocating tree nodes;
-/// above it out-of-order insertions would shift too much, so it moves to a
-/// tree.
+/// Limit both the sorted index size and the total number of entries
+/// displaced by insertion. Reverse-ordered blocks otherwise repeatedly
+/// move the entire tail of a medium-sized function.
 const SORTED_SLOTS_LIMIT: usize = 2048;
+const SORTED_SHIFT_LIMIT: usize = 32 * SORTED_SLOTS_LIMIT;
 /// Records and sorted slots one thread keeps between traversals. A larger
 /// buffer left by a large function is shrunk back to this.
 const POOLED_RECORDS: usize = 1024;
@@ -8596,7 +8625,13 @@ impl Slots {
 
     /// Adds `address` at `slot`, or returns the slot it already has. `near` is
     /// where the one added last is, or anything.
-    fn insert_new(&mut self, address: u64, slot: usize, near: &mut usize) -> Option<usize> {
+    fn insert_new(
+        &mut self,
+        address: u64,
+        slot: usize,
+        near: &mut usize,
+        shifted: &mut usize,
+    ) -> Option<usize> {
         match self {
             Self::Sorted(sorted) => {
                 // Decoding mostly goes on behind the last one.
@@ -8614,7 +8649,8 @@ impl Slots {
                     },
                 };
                 *near = at;
-                if sorted.len() < SORTED_SLOTS_LIMIT {
+                *shifted += sorted.len() - at;
+                if sorted.len() < SORTED_SLOTS_LIMIT && *shifted <= SORTED_SHIFT_LIMIT {
                     sorted.insert(at, (address, slot));
                     return None;
                 }
@@ -8637,6 +8673,9 @@ impl Slots {
     fn first_in(&self, start: u64, end: u64) -> Option<u64> {
         match self {
             Self::Sorted(sorted) => {
+                if sorted.last().is_none_or(|&(key, _)| key < start) {
+                    return None;
+                }
                 let index = sorted.partition_point(|&(key, _)| key < start);
                 sorted
                     .get(index)
@@ -8687,6 +8726,7 @@ struct DecodedInstructions {
     records: Vec<Option<InstructionRecord>>,
     /// See [`Slots::insert_new`].
     near: usize,
+    shifted: usize,
 }
 
 impl Default for DecodedInstructions {
@@ -8696,6 +8736,7 @@ impl Default for DecodedInstructions {
             slots: Slots::Sorted(sorted),
             records,
             near: 0,
+            shifted: 0,
         }
     }
 }
@@ -8740,7 +8781,10 @@ impl DecodedInstructions {
     #[inline]
     fn insert(&mut self, record: InstructionRecord) {
         let slot = self.records.len();
-        match self.slots.insert_new(record.address, slot, &mut self.near) {
+        match self
+            .slots
+            .insert_new(record.address, slot, &mut self.near, &mut self.shifted)
+        {
             Some(slot) => self.records[slot] = Some(record),
             None => self.records.push(Some(record)),
         }
@@ -10004,8 +10048,8 @@ fn finalize(
 fn block_lengths<'a>(
     records: impl Iterator<Item = (u64, &'a InstructionRecord)>,
     leaders: &BTreeSet<u64>,
-) -> Vec<u32> {
-    let mut lengths = Vec::new();
+) -> smallvec::SmallVec<[u32; 16]> {
+    let mut lengths = smallvec::SmallVec::new();
     let mut current = 0_u32;
     let mut expected_next = None;
     // The leaders are in the order of the records.
@@ -11870,6 +11914,47 @@ mod tests {
             graph.limits,
         );
         assert_eq!(finished.call_targets, [0x300, 0x500]);
+    }
+
+    #[test]
+    fn aarch64_record_targets_match_the_decoder_at_sign_and_address_boundaries() {
+        let graph = test_x64_graph(&[0xc3], 0x1000, 0x1000);
+        let mut row = graph.blocks[0].instructions[0].clone();
+        row.size = 4;
+        for pc in [0, 0x1000, 0x0800_0000, u64::MAX - 3] {
+            row.address = pc;
+            for opcode in [0x1400_0000u32, 0x9400_0000, 0xb400_0000, 0xd65f_03c0] {
+                for bits in [0, 1, 0x01ff_ffff, 0x0200_0000, 0x03ff_ffff] {
+                    let bytes = (opcode | bits).to_le_bytes();
+                    row.bytes = RecordBytes::new(&bytes);
+                    let isa = InstructionSet::Aarch64;
+                    let expected = InstructionDecoder::new(isa, &bytes, pc)
+                        .decode()
+                        .direct_target(pc);
+                    assert_eq!(
+                        direct_record_target(isa, &row),
+                        expected,
+                        "{pc:#x} {bytes:x?}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn reversed_slot_insertions_promote_early_and_preserve_replacements() {
+        let mut slots = Slots::Sorted(Vec::new());
+        let (mut near, mut shifted) = (0, 0);
+        for slot in 0..512 {
+            let key = 4 * (511 - slot as u64);
+            assert_eq!(slots.insert_new(key, slot, &mut near, &mut shifted), None);
+        }
+        assert!(matches!(slots, Slots::Tree(_)));
+        assert_eq!(slots.insert_new(4, 999, &mut near, &mut shifted), Some(510));
+        assert_eq!(slots.len(), 512);
+        for (index, (key, slot)) in slots.iter().enumerate() {
+            assert_eq!((key, slot), (4 * index as u64, 511 - index));
+        }
     }
 
     #[test]

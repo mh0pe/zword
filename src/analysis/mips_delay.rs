@@ -20,9 +20,14 @@ pub(crate) const SLOT_END: &str = "mips_delay_end";
 
 #[derive(Clone, Copy)]
 enum Profile {
-    MipsI { local_call_evidence: bool },
+    MipsI {
+        local_call_evidence: bool,
+    },
     R5900,
-    Mips(crate::mips64::Variant),
+    Mips {
+        variant: crate::mips64::Variant,
+        render_text: bool,
+    },
 }
 
 impl Profile {
@@ -30,7 +35,7 @@ impl Profile {
         match self {
             Self::MipsI { .. } => "MIPS-I",
             Self::R5900 => "R5900",
-            Self::Mips(variant) => variant.architecture(),
+            Self::Mips { variant, .. } => variant.architecture(),
         }
     }
 
@@ -44,35 +49,42 @@ impl Profile {
                     && crate::r5900::is_branch_likely(u32::from_le_bytes(*raw));
                 (i, likely)
             }),
-            Self::Mips(variant) => crate::mips64::decode(variant, address, raw)
-                .map(|insn| (crate::mips64::traversal_view(variant, &insn), insn.likely)),
+            Self::Mips {
+                variant,
+                render_text,
+            } => crate::mips64::decode(variant, address, raw).map(|insn| {
+                (
+                    crate::mips64::traversal_view(variant, &insn, render_text),
+                    insn.likely,
+                )
+            }),
         }
     }
 
     /// The word in the image's byte order.
     fn word(self, raw: [u8; 4]) -> u32 {
         match self {
-            Self::Mips(variant) => variant.word(raw),
+            Self::Mips { variant, .. } => variant.word(raw),
             _ => u32::from_le_bytes(raw),
         }
     }
 
     fn advance(self, address: u64) -> u64 {
         match self {
-            Self::Mips(variant) => variant.advance(address, 4),
+            Self::Mips { variant, .. } => variant.advance(address, 4),
             _ => u64::from((address as u32).wrapping_add(4)),
         }
     }
 
     fn address_space_end(self) -> u64 {
         match self {
-            Self::Mips(variant) => variant.address_space_end(),
+            Self::Mips { variant, .. } => variant.address_space_end(),
             _ => 1 << 32,
         }
     }
 
     fn conditional_call(self, instruction: &mips::Decoded) -> Option<u64> {
-        if matches!(self, Self::R5900 | Self::Mips(_))
+        if matches!(self, Self::R5900 | Self::Mips { .. })
             && matches!(
                 instruction.control,
                 Some(mips::Control::Conditional { link: Some(_), .. })
@@ -123,7 +135,33 @@ pub(super) fn analyze_mips(
     limits: Limits,
     variant: crate::mips64::Variant,
 ) -> Result<FunctionGraph> {
-    analyze_profile(source, entry, limits, Profile::Mips(variant))
+    analyze_profile(
+        source,
+        entry,
+        limits,
+        Profile::Mips {
+            variant,
+            render_text: true,
+        },
+    )
+}
+
+/// Only for the private graph handed to the MIPS32/64 lifter.
+pub(super) fn analyze_mips_callee(
+    source: &impl CodeSource,
+    entry: u64,
+    limits: Limits,
+    variant: crate::mips64::Variant,
+) -> Result<FunctionGraph> {
+    analyze_profile(
+        source,
+        entry,
+        limits,
+        Profile::Mips {
+            variant,
+            render_text: false,
+        },
+    )
 }
 
 pub(super) fn analyze_r5900(
@@ -175,7 +213,7 @@ fn analyze_profile(
         profile,
     };
     walk.run()?;
-    if matches!(profile, Profile::Mips(_)) {
+    if matches!(profile, Profile::Mips { .. }) {
         // Both sets grow monotonically. A two-word delay pair reserves two
         // slots but records at least the transfer even on failure. The
         // strict instruction bound in LimitUse::fits therefore leaves room
@@ -255,7 +293,12 @@ impl<S: CodeSource> Traversal<'_, S> {
             size: 4,
             bytes: crate::analysis::RecordBytes::new(&raw),
             text: decoded.map_or_else(
-                || format!(".word 0x{:08x}", self.profile.word(raw)),
+                || match self.profile {
+                    Profile::Mips {
+                        render_text: false, ..
+                    } => String::new(),
+                    _ => format!(".word 0x{:08x}", self.profile.word(raw)),
+                },
                 |i| i.text,
             ),
             flow: crate::analysis::Flow::from_static(flow),
@@ -276,14 +319,27 @@ impl<S: CodeSource> Traversal<'_, S> {
                 break;
             }
             let mut previous = None;
+            // A sequential path only inserts behind its cursor. Every
+            // delay slot is also a record by the time another path runs.
+            // Find the next occupied address once, and renew on wrap.
+            let mut until = 0;
             loop {
-                if self.slots.contains(&pc) {
-                    self.warn(format!(
-                        "control enters {architecture} delay slot 0x{pc:x} directly"
-                    ));
-                    break;
+                if pc >= until {
+                    until = self
+                        .records
+                        .slots
+                        .first_in(pc, u64::MAX)
+                        .unwrap_or(u64::MAX);
+                    if pc == until {
+                        if self.slots.contains(&pc) {
+                            self.warn(format!(
+                                "control enters {architecture} delay slot 0x{pc:x} directly"
+                            ));
+                        }
+                        break;
+                    }
                 }
-                if self.records.slots.contains_key(&pc) || !self.room(1) {
+                if !self.room(1) {
                     break;
                 }
                 let Some(raw) = self.word(pc)? else {
@@ -329,13 +385,16 @@ impl<S: CodeSource> Traversal<'_, S> {
                             one_successor(next),
                         );
                         previous = None;
+                        if next < pc {
+                            until = 0;
+                        }
                         pc = next;
                         continue;
                     }
                     // A MIPS32/64 trap (`break`, `sdbbp`, `eret`) ends the
                     // path on purpose; MIPS-I and R5900 exceptions stay
                     // unresolved.
-                    if !matches!(self.profile, Profile::Mips(_)) {
+                    if !matches!(self.profile, Profile::Mips { .. }) {
                         self.warn(format!("unresolved {architecture} exception at 0x{pc:x}"));
                     }
                     self.record(pc, raw, Some(decoded), "trap", Successors::new());
@@ -344,6 +403,9 @@ impl<S: CodeSource> Traversal<'_, S> {
                 let next = self.profile.advance(pc);
                 self.record(pc, raw, Some(decoded), "next", one_successor(next));
                 previous = (next > pc).then_some(u32::from_le_bytes(raw));
+                if next < pc {
+                    until = 0;
+                }
                 pc = next;
             }
         }
@@ -676,6 +738,84 @@ mod tests {
             max_blocks: 16,
         };
         analyze_mips(&Based(base, bytes), base, limits, variant).unwrap()
+    }
+
+    #[test]
+    fn mips_callee_matches_rendered_graph_and_lift_across_abis() {
+        let limits = Limits {
+            max_instructions: 64,
+            max_blocks: 16,
+        };
+        for variant in crate::mips64::Variant::ALL {
+            // A diamond with a shared return, a likely slot, and an
+            // unsupported delay word (the .word rendering path).
+            for words in [
+                &[0x1480_0003, 0, 0x2402_0001, 0, JR_RA, 0][..],
+                &[0x5080_0003, 0x2402_0001, JR_RA, 0, JR_RA, 0],
+                &[JR_RA, 0x0000_0005],
+            ] {
+                let source = Fixture(
+                    words
+                        .iter()
+                        .flat_map(|word| {
+                            if variant.big_endian {
+                                word.to_be_bytes()
+                            } else {
+                                word.to_le_bytes()
+                            }
+                        })
+                        .collect(),
+                );
+                let mut full = analyze_mips(&source, ENTRY, limits, variant).unwrap();
+                let mut callee = analyze_mips_callee(&source, ENTRY, limits, variant).unwrap();
+                for graph in [&mut full, &mut callee] {
+                    graph.format = "elf".into();
+                    graph.architecture = variant.architecture().into();
+                }
+                assert_eq!(
+                    serde_json::to_value(crate::ir::lift_function(&full)).unwrap(),
+                    serde_json::to_value(crate::ir::lift_function(&callee)).unwrap()
+                );
+                assert_eq!(full.instruction_count, words.len());
+                for row in full.blocks.iter_mut().flat_map(|b| &mut b.instructions) {
+                    assert!(!row.text.is_empty());
+                    row.text.clear();
+                }
+                assert_eq!(
+                    serde_json::to_value(full).unwrap(),
+                    serde_json::to_value(callee).unwrap()
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn mips_linear_run_refreshes_the_next_record_after_a_32_bit_wrap() {
+        use crate::mips64::{Abi, Variant};
+        struct Wrapped;
+        impl CodeSource for Wrapped {
+            fn is_executable_address(&self, address: u64) -> bool {
+                matches!(address, 0 | 4 | 8 | 0xffff_fffc)
+            }
+
+            fn read_code(&self, address: u64, _: usize) -> Result<Vec<u8>> {
+                let word: u32 = match address {
+                    0 => 0x1480_fffe,     // bnez $a0, 0xfffffffc
+                    4 | 0xffff_fffc => 0, // nop
+                    8 => 0x0000_000d,     // break
+                    _ => panic!("unexpected fetch at {address:#x}"),
+                };
+                Ok(word.to_le_bytes().to_vec())
+            }
+        }
+        let limits = Limits {
+            max_instructions: 16,
+            max_blocks: 8,
+        };
+        let graph = analyze_mips(&Wrapped, 0, limits, Variant::new(Abi::O32, false)).unwrap();
+        assert_eq!(graph.status, AnalysisStatus::Complete);
+        assert_eq!(graph.instruction_count, 4);
+        assert_eq!(graph.blocks.last().unwrap().successors[..], [0]);
     }
 
     #[test]
