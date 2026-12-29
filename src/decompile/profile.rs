@@ -4715,12 +4715,25 @@ fn without_outputs_026(base: &'static SemanticProfile) -> &'static SemanticProfi
 }
 
 /// Whether a layer of 0.2.7 applies to this graph. ARM32 ELF already takes
-/// the layer for strings. Raw ARM32 firmware takes it only for Thumb guards.
+/// the layer for strings. Raw ARM32 firmware takes it for Thumb guards
+/// and direct Thumb calls that may compose a fixed flash helper.
 fn takes_outputs_027(graph: &crate::analysis::FunctionGraph) -> bool {
     let architecture = graph.architecture.as_str();
     match (graph.format.as_str(), architecture) {
         (_, "x86_64") | ("elf" | "pe", "i386") | ("elf", "arm") => true,
-        ("raw_firmware", "arm") => crate::ir::needs_thumb_guard_pass(graph),
+        ("raw_firmware", "arm") => {
+            use crate::arm32::{ArmMode, direct_call};
+            crate::ir::needs_thumb_guard_pass(graph)
+                || graph.arm_mode == Some(ArmMode::Thumb)
+                    && graph.blocks.iter().flat_map(|b| &b.instructions).any(|r| {
+                        r.flow == "call"
+                            && r.thumb_it.is_none()
+                            && matches!(
+                                direct_call(ArmMode::Thumb, r.bytes.as_slice(), r.address),
+                                Some((_, ArmMode::Thumb))
+                            )
+                    })
+        }
         ("elf" | crate::psx::FORMAT, "mipsel") => true,
         (
             "elf",

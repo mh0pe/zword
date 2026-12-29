@@ -5275,11 +5275,11 @@ fn macho_sections(tables: CalleeTables<'_>) -> (Vec<(u64, u64)>, Vec<(u64, u64)>
     (cf_strings, data)
 }
 
-// Retain only finalized immutable code from small linked images.
-// The dispatch reader rejects ambiguous mappings, zero-fill, and
+// Retain only finalized immutable code from linked images or Cortex-M flash.
+// The code reader rejects ambiguous mappings, zero-fill, and
 // aliases into writable segments. Never infer RAM contents here.
 fn fixed_arm_segments(image: &Image) -> Vec<(u64, Vec<u8>)> {
-    if !image.is_arm32_static_executable()
+    if !(image.is_arm32_static_executable() || image.is_cortex_m_flash())
         || image.info.encryption.is_some()
         || image.info.segments.len() > 128
         || image.arm32_modes_status().is_err()
@@ -5305,7 +5305,7 @@ fn fixed_arm_segments(image: &Image) -> Vec<(u64, Vec<u8>)> {
         let mut bytes = vec![0; size];
         let mut pc = seg.address;
         if bytes.chunks_mut(4096).all(|chunk| {
-            let ok = image.read_static_arm32_dispatch(pc, chunk).is_some();
+            let ok = image.read_fixed_arm32_code(pc, chunk).is_some();
             pc += chunk.len() as u64;
             ok
         }) {

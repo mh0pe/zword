@@ -22,7 +22,7 @@ pub(crate) fn lift(
 ) -> FunctionIr {
     let mut ir = super::lift_function_for_profile(graph, profile);
     if graph.architecture != "arm"
-        || graph.format != "elf"
+        || !matches!(graph.format.as_str(), "elf" | "raw_firmware")
         || graph.arm_mode != Some(ArmMode::Thumb)
         || !profile.has_outputs_027()
         || !profile.has_arm32_predicated_effects()

@@ -1137,7 +1137,7 @@ fn derives_documents(output: &Output) -> bool {
     if !output.profile.has_outputs_027()
         || !output.side.as_ref().is_some_and(|side| {
             side.architecture == "arm"
-                && side.format == "elf"
+                && matches!(side.format.as_str(), "elf" | "raw_firmware")
                 && side.arm_mode == Some(ArmMode::Thumb)
         })
     {
