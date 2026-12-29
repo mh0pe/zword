@@ -1,8 +1,9 @@
 """Bound PGRAPH shader creation and avoid forced CPU surface uploads on Neverball.
 
-Apply after gaps/xid/release_gl_programs.py on CI-585c49a. Disabled unless
+Apply after gaps/xid/release_gl_programs.py on CI-585c49a. Renderer changes disabled unless
 CXBXR_NV2A_REUSE=1. The surface policy requires a GPU-only linear 640x480
 framebuffer, as used by the checked XBE. Never use it for CPU-rendered titles.
+Set CXBXR_XBOX_CLOCK=1 separately for nominal EBL_CR_POWERON and FSB reporting.
 """
 import argparse
 import hashlib
@@ -91,6 +92,52 @@ def transform(source):
     return source
 
 
+
+
+def install_clock(root):
+    """Expose nominal Xbox calibration to NXDK without changing the TSC clock."""
+    msr = """\t\t\tcase I_RDMSR: {
+                // EBL_CR_POWERON ratio encoding 000100 selects 5.5x.
+                char opt[2] = {};
+                if (e->ContextRecord->Ecx == 0x2au &&
+                    GetEnvironmentVariableA("CXBXR_XBOX_CLOCK", opt, 2) == 1 && opt[0] == '1') {
+                    e->ContextRecord->Eax = 4u << 22;
+                    e->ContextRecord->Edx = 0;
+                }
+                // Other RDMSR accesses retain the old unhandled-opcode skip.
+                break;
+            }
+"""
+    pci = """
+    // NV2A host bridge bus 0, device 0, function 3. The stock FSB
+    // multiplier/divider is 8:1 relative to the 16 2/3 MHz crystal.
+    char opt[2] = {};
+    if (!WritePCISpace && BusNumber == 0 && SlotNumber == 0x60 &&
+        RegisterNumber == 0x6c && Buffer && Length == sizeof(uint32_t) &&
+        GetEnvironmentVariableA("CXBXR_XBOX_CLOCK", opt, 2) == 1 && opt[0] == '1') {
+        const uint32_t fsb = 0x0801u;
+        memcpy(Buffer, &fsb, sizeof(fsb));
+        return;
+    }
+"""
+    for file, expected, anchor, insert in (
+            ("devices/x86/EmuX86.cpp",
+             "01bcab0ac7d619f7caed9ac4420950e7e910a05a98ce56ba1902055f2059c115",
+             "\t\t\tcase I_WRMSR:", msr),
+            ("core/kernel/exports/EmuKrnlHal.cpp",
+             "2c540d4df5a1fca33e91ee8031c3eef201e380174c142c0327d25d17e446f446",
+             "\tPCI_SLOT_NUMBER PCISlotNumber;", pci)):
+        p = root / "src" / file
+        orig = p.read_bytes()
+        raw = orig.replace(b"\r\n", b"\n")
+        if hashlib.sha256(raw).hexdigest() != expected or raw.count(anchor.encode()) != 1:
+            raise ValueError(f"Expected pinned source at {p}")
+        updated = raw.replace(anchor.encode(), (insert + anchor).encode())
+        if b"\r\n" in orig:
+            updated = updated.replace(b"\n", b"\r\n")
+        p.write_bytes(updated)
+
+
 def apply(root):
     path = root / "src/devices/video/EmuNV2A_PGRAPH.cpp"
     data = path.read_bytes()
@@ -102,6 +149,7 @@ def apply(root):
     if b"\r\n" in data:
         result = result.replace(b"\n", b"\r\n")
     path.write_bytes(result)
+    install_clock(root)
 
 
 if __name__ == "__main__":
