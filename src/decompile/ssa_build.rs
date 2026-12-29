@@ -4605,6 +4605,88 @@ impl Sink for Recorder<'_> {
     fn issue(&mut self, _kind: IssueKind) {}
 }
 
+/// Phis are placed once, in ascending (block, variable) order. A contiguous
+/// arena with end offsets avoids a Vec header per block and one allocation
+/// per nonempty join. The SSA value budget bounds every offset.
+#[derive(Default)]
+struct PhiArena {
+    items: Vec<(VarId, ValueId)>,
+    ends: Vec<u32>,
+}
+
+const _: () = assert!(MAX_VALUES <= u32::MAX as usize);
+
+impl PhiArena {
+    fn reserve(&mut self, placements: &[(usize, VarId)]) {
+        if let Some(&(last, _)) = placements.last() {
+            self.items.reserve_exact(placements.len().min(MAX_VALUES));
+            self.ends.reserve_exact(last + 1);
+        }
+    }
+
+    fn push(&mut self, block: usize, item: (VarId, ValueId)) {
+        debug_assert!(block >= self.ends.len().saturating_sub(1));
+        if block >= self.ends.len() {
+            self.ends.resize(block + 1, self.items.len() as u32);
+        }
+        self.items.push(item);
+        self.ends[block] = self.items.len() as u32;
+    }
+}
+
+impl std::ops::Index<usize> for PhiArena {
+    type Output = [(VarId, ValueId)];
+
+    fn index(&self, block: usize) -> &Self::Output {
+        let Some(&end) = self.ends.get(block) else {
+            return &[];
+        };
+        let begin = if block == 0 { 0 } else { self.ends[block - 1] };
+        &self.items[begin as usize..end as usize]
+    }
+}
+
+#[test]
+fn phi_arena_keeps_gaps_and_stable_order() {
+    let mut arena = PhiArena::default();
+    assert!(arena[0].is_empty());
+    arena.push(0, (3, 1));
+    arena.push(2, (2, 3));
+    arena.push(2, (4, 6));
+    arena.push(4, (1, 9));
+    assert_eq!(&arena[0], &[(3, 1)]);
+    assert!(arena[1].is_empty());
+    assert_eq!(&arena[2], &[(2, 3), (4, 6)]);
+    assert!(arena[3].is_empty());
+    assert_eq!(&arena[4], &[(1, 9)]);
+    assert!(arena[5].is_empty());
+}
+
+#[test]
+fn phi_arena_matches_block_lists_for_sparse_and_dense_joins() {
+    for stride in [1, 3, 32] {
+        let mut lists = vec![Vec::new(); 129];
+        let mut placements = Vec::new();
+        for block in (stride..lists.len()).step_by(stride) {
+            for var in 0..(block % 11) {
+                placements.push((block, var as VarId));
+            }
+        }
+        let mut arena = PhiArena::default();
+        arena.reserve(&placements);
+        let capacities = (arena.items.capacity(), arena.ends.capacity());
+        for (id, (block, var)) in placements.into_iter().enumerate() {
+            let item = (var, id as ValueId);
+            lists[block].push(item);
+            arena.push(block, item);
+        }
+        assert_eq!(capacities, (arena.items.capacity(), arena.ends.capacity()));
+        for (block, list) in lists.iter().enumerate() {
+            assert_eq!(&arena[block], list.as_slice());
+        }
+    }
+}
+
 struct Builder<'a> {
     ir: &'a FunctionIr,
     options: &'a BuildOptions,
@@ -4634,7 +4716,7 @@ struct Builder<'a> {
     call_masks: Vec<((CallConvention, bool), Vec<u64>)>,
     // Renaming state.
     function: Function,
-    block_phis: Vec<Vec<(VarId, ValueId)>>,
+    block_phis: PhiArena,
     /// A phi's inputs, one per predecessor: most phis join two paths.
     phi_inputs: IdMap<ValueId, smallvec::SmallVec<[(BlockId, Reach); 2]>>,
     /// The definitions in scope per variable, innermost last. Most
@@ -4752,7 +4834,7 @@ impl<'a> Builder<'a> {
                 leftovers: None,
                 made_room: Vec::new(),
             },
-            block_phis: vec![Vec::new(); blocks],
+            block_phis: PhiArena::default(),
             phi_inputs: Default::default(),
             stacks: Vec::new(),
             live_in_values: Vec::new(),
@@ -5558,6 +5640,7 @@ impl<'a> Builder<'a> {
         }
         // Phis of a block are ordered by variable.
         phis.sort_unstable();
+        self.block_phis.reserve(&phis);
         for (block, var) in phis {
             let info = &self.var_list()[usize::from(var)];
             let (bits, class) = (info.bits, info.class);
@@ -5576,7 +5659,7 @@ impl<'a> Builder<'a> {
                     Stop::Limit(limit) => limit,
                     _ => self.budget.limit(),
                 })?;
-            self.block_phis[block].push((var, id));
+            self.block_phis.push(block, (var, id));
         }
         Ok(())
     }
