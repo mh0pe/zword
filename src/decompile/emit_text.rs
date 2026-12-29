@@ -1488,12 +1488,22 @@ impl Printer<'_> {
             self.runs.push(pieces);
         }
         let source = lowest.and_then(|(_, instruction)| self.span(instruction));
-        // Move tokens and their provenance to the output in one copy.
-        // Keep the scratch allocation available for the next line.
-        let mut tokens = Vec::with_capacity(line.tokens.len());
-        tokens.append(&mut line.tokens);
+        // A full buffer already has the exact layout of the saved line.
+        // Keep spare capacity in the printer, never in the retained output.
+        let tokens = if line.tokens.len() == line.tokens.capacity() {
+            std::mem::take(&mut line.tokens)
+        } else {
+            let mut exact = Vec::with_capacity(line.tokens.len());
+            exact.append(&mut line.tokens);
+            exact
+        };
+        let text = if line.text.len() == line.text.capacity() {
+            std::mem::take(&mut line.text)
+        } else {
+            line.text.as_str().to_owned()
+        };
         self.lines.push(SourceLine {
-            text: line.text.as_str().to_owned(),
+            text,
             source,
             call_sites: std::mem::take(&mut line.call_sites),
             stack_accesses: Vec::new(),

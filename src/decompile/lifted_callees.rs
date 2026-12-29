@@ -10,7 +10,7 @@ use std::hash::{BuildHasher, RandomState};
 use std::sync::Arc;
 
 use super::profile::SemanticProfile;
-use super::recent::Recent;
+use super::recent::{Recent, SharedReads};
 use crate::analysis::limit_use::{self, LimitUse};
 use crate::analysis::{
     AnalysisProfile, AnalysisStatus, Block, CalleeCode, FunctionGraph, InstructionRecord, Limits,
@@ -104,6 +104,7 @@ pub(crate) struct LiftedCallees {
     /// came to them.
     recent: Box<[Shard]>,
     placement: RandomState,
+    in_progress: Option<SharedReads<(Function, Limits)>>,
 }
 
 impl Default for LiftedCallees {
@@ -122,6 +123,7 @@ impl LiftedCallees {
         Self {
             recent: Box::new(shards),
             placement: RandomState::new(),
+            in_progress: (N > 1).then(SharedReads::new),
         }
     }
 
@@ -146,26 +148,34 @@ impl LiftedCallees {
     ) -> Option<Arc<Lifted>> {
         let function = (entry, mode, analysis);
         let reusable = (function, None);
-        let ended = self.shard(&reusable).get(&reusable);
-        if let Some(known) = ended.filter(|known| known.used.same_under(limits)) {
-            return Some(known);
-        }
         let bounded = (function, Some(limits));
-        if let Some(known) = self.shard(&bounded).get(&bounded) {
-            return Some(known);
-        }
-        let read = Arc::new(Lifted::new(image, function, limits)?);
-        // What a failed read of the file or a cancellation cut short is not
-        // kept.
-        if image.capture_failure().is_none() && !super::cancel::requested() {
-            let key = if read.used.same_under(limits) && !read.stopped() {
-                reusable
-            } else {
-                bounded
-            };
-            self.shard(&key).insert(key, read.clone(), read.bytes());
-        }
-        Some(read)
+        // Only identical requests wait together. Reuse at other limits is
+        // still decided by the proof recorded by the finished traversal.
+        SharedReads::read(
+            self.in_progress.as_ref(),
+            (function, limits),
+            || {
+                self.shard(&reusable)
+                    .get(&reusable)
+                    .filter(|known| known.used.same_under(limits))
+                    .or_else(|| self.shard(&bounded).get(&bounded))
+                    .map(Some)
+            },
+            || {
+                let read = Arc::new(Lifted::new(image, function, limits)?);
+                // What a failed read of the file or a cancellation cut short is not
+                // kept.
+                if image.capture_failure().is_none() && !super::cancel::requested() {
+                    let key = if read.used.same_under(limits) && !read.stopped() {
+                        reusable
+                    } else {
+                        bounded
+                    };
+                    self.shard(&key).insert(key, read.clone(), read.bytes());
+                }
+                Some(read)
+            },
+        )
     }
 }
 

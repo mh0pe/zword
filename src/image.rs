@@ -7786,7 +7786,8 @@ impl Image {
         mut bytes: Vec<u8>,
     ) -> Result<Vec<u8>> {
         let (source_index, offset, available) = self.code_read_range(address, max_len)?;
-        bytes.clear();
+        // A successful read overwrites this entire slice. Keep initialized
+        // bytes from a recycled window and only zero any new tail.
         bytes.resize(available, 0);
         self.read_source(source_index, offset, &mut bytes)
             .with_context(|| format!("reading {} at 0x{address:x}", self.path.display()))?;
@@ -13595,6 +13596,19 @@ mod tests {
                     .is_none()
             );
         }
+    }
+
+    #[test]
+    fn reused_code_windows_overwrite_the_old_contents_and_resize_exactly() {
+        let image = arm32_fixture("cortex-a.elf", CORTEX_A);
+        let entry = image.info.entry.unwrap();
+        let mut window = vec![0xff; 16384];
+        for size in [32, 5, 31, 31, 1, 64] {
+            window.fill(0xab);
+            window = image.read_code_reusing(entry, size, window).unwrap();
+            assert_eq!(window, image.read_code(entry, size).unwrap());
+        }
+        assert!(image.read_code_reusing(entry, 0, window).is_err());
     }
 
     #[test]

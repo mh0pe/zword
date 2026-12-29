@@ -8,6 +8,17 @@ import build_throughput as throughput
 
 
 class ThroughputTests(unittest.TestCase):
+    def test_cpu_and_row_dispatch_are_consistent_between_passes(self):
+        with patch.object(throughput.subprocess, "run") as spawn:
+            for stage in ("instrumented", "optimized"):
+                throughput.build(Path("/tmp/build"), 4, stage, native_sha256=True,
+                                 cpu_target="x86-64-v3", simd_rows=True, pgo_o2=True)
+                args = spawn.call_args.args[0]
+                self.assertEqual(args[args.index("--features") + 1],
+                                 "mimalloc,native-sha256,base64-simd")
+                self.assertIn("-Ctarget-cpu=x86-64-v3",
+                              spawn.call_args.kwargs["env"]["RUSTFLAGS"].split())
+
     def test_both_passes_use_the_same_features_and_distinct_objects(self):
         work = Path("/tmp/build")
         with patch.object(throughput.subprocess, "run") as spawn:

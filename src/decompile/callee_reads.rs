@@ -41,6 +41,7 @@ use super::library_types::{BodyReturn, BodySignature};
 use super::lifted_callees::LiftedCallees;
 use super::pair_results::{A64Callers, A64Taken, ResultsRead, SecondResult};
 use super::profile::ProfileId;
+use super::recent::SharedReads;
 use super::result_address_stores;
 use super::result_addresses::{self, Answer, ResultAddress};
 use super::return_uses::{CallerIndex, UnreadResult};
@@ -2490,6 +2491,8 @@ pub struct StoredReads {
     handed_on_floats: super::return_uses::float_results::Known,
     /// The functions these questions read last, as they are lifted.
     lifted: LiftedCallees,
+    /// Only sweep workers share a verified private input.
+    shared_reads: Option<SharedReads<CalleeQuery>>,
     /// The direct branches of an image on a CPU without a caller index.
     branches: OnceLock<Option<super::return_uses::float_results::Branches>>,
     /// The direct calls of a 32-bit image, for what a caller does with the
@@ -2555,6 +2558,15 @@ const PROFILE_BITS: usize = 64;
 type SignaturePartition = Option<Discriminant<crate::analysis::AnalysisProfile>>;
 /// An entry, whether it is read under Go's convention, and the analyzer.
 type VectorKey = (u64, bool, SignaturePartition);
+
+/// Match the full identity used by each independent answer cache.
+#[derive(Clone, Copy, Eq, PartialEq, Hash)]
+enum CalleeQuery {
+    Signature(u64, ProfileId, SignaturePartition),
+    Vectors(VectorKey),
+    Arguments(u64, Discriminant<CallConvention>),
+}
+
 type VectorBodies = HashMap<VectorKey, Option<Arc<super::arm_vectors::Flow>>>;
 
 /// The partitions of [`StoredReads::signatures`]: nearly always one (a
@@ -2720,6 +2732,7 @@ impl StoredReads {
             a64_results: Mutex::new(None),
             handed_on_floats: Default::default(),
             lifted: Default::default(),
+            shared_reads: None,
             branches: OnceLock::new(),
             direct_calls: OnceLock::new(),
             no_go: OnceLock::new(),
@@ -2746,6 +2759,7 @@ impl StoredReads {
     pub(super) fn use_owned_snapshot(&mut self, snapshot: OwnedSnapshot) {
         self.snapshot = Some(snapshot);
         self.lifted = LiftedCallees::for_shared_sweep();
+        self.shared_reads = Some(SharedReads::new());
     }
 
     pub(super) fn image(&self) -> Option<&Image> {
@@ -2771,26 +2785,30 @@ impl StoredReads {
     /// the coprocessor space ([`BodyReads::thumb_coprocessors`]).
     fn cached_body(&self, entry: u64, convention: CallConvention) -> Option<BodyReads> {
         let key = (entry, std::mem::discriminant(&convention));
-        if let Some(known) = self
-            .bodies
-            .lock()
-            .unwrap_or_else(|error| error.into_inner())
-            .get(&key)
-        {
-            return known.clone();
-        }
-        let image = self.image()?;
-        // The same graph and lift give the closed answer, which the callers
-        // that pass nothing ask for. Under Microsoft x64 they ask for it with
-        // the zeroing rule, and i386 code can take a second lift.
-        // AAPCS64 needs only a scan for unmodeled instructions on the
-        // same lift. Keep both even if the plain question came first.
+        let cached = || {
+            self.bodies
+                .lock()
+                .unwrap_or_else(|error| error.into_inner())
+                .get(&key)
+                .cloned()
+        };
+        // These two conventions share the same plain and closed lift.
+        // Other conventions may depend on additional ABI evidence.
         if matches!(
             convention,
             CallConvention::SysvAmd64 | CallConvention::Aapcs64
         ) {
-            return self.keep_bodies(image, entry, convention, false).0;
+            return SharedReads::read(
+                self.shared_reads.as_ref(),
+                CalleeQuery::Arguments(entry, key.1),
+                cached,
+                || self.keep_bodies(self.image()?, entry, convention, false).0,
+            );
         }
+        if let Some(known) = cached() {
+            return known;
+        }
+        let image = self.image()?;
         let found = analyze(image, entry, convention);
         if image.capture_failure().is_some() {
             // `found` may be "no answer" only because a read of the verified
@@ -2815,7 +2833,7 @@ impl StoredReads {
         pe_zeroed: bool,
     ) -> (Option<BodyReads>, Option<CachedBody>) {
         let (plain, closed) = analyze_pair(image, entry, convention, pe_zeroed);
-        if image.capture_failure().is_some() {
+        if image.capture_failure().is_some() || super::cancel::requested() {
             // As for `body`: an answer a failed read cut short is not kept.
             return (plain, closed);
         }
@@ -2849,36 +2867,42 @@ impl StoredReads {
     ) -> Option<Arc<BodySignature>> {
         let bit = self.profile_bit(profile.id);
         let partition = partition_of(profile);
-        if let Some(known) = self
-            .signatures
-            .lock()
-            .unwrap_or_else(|error| error.into_inner())
-            .get(partition)
-            .and_then(|signatures| signatures.get(entry, profile.id, bit))
-        {
-            return known.clone();
-        }
-        // Profile positions only grow. A known bit survives every
-        // intervening publication, including a nested signature read.
-        let bit = bit.or_else(|| self.note_profile_bit(profile.id));
-        let image = self.image()?;
-        // Not held while the callee is decompiled: that may ask this
-        // reader again.
-        let found = body_signature(image, entry, profile, callees).map(Arc::new);
-        if image.capture_failure().is_some() || super::cancel::requested() {
-            // An answer cut short by a failed read of the verified capture
-            // or by cancellation is not remembered; the output it went
-            // into is not kept either.
-            return found;
-        }
-        let profiles = [(profile.id, bit)];
-        let mut signatures = self
-            .signatures
-            .lock()
-            .unwrap_or_else(|error| error.into_inner());
-        signatures.make_room();
-        signatures.entry(partition).insert(entry, &profiles, &found);
-        found
+        SharedReads::read(
+            self.shared_reads.as_ref(),
+            CalleeQuery::Signature(entry, profile.id, partition),
+            || {
+                let bit = bit.or_else(|| self.profile_bit(profile.id));
+                self.signatures
+                    .lock()
+                    .unwrap_or_else(|error| error.into_inner())
+                    .get(partition)
+                    .and_then(|signatures| signatures.get(entry, profile.id, bit))
+                    .cloned()
+            },
+            || {
+                // Profile positions only grow. A known bit survives every
+                // intervening publication, including a nested signature read.
+                let bit = bit.or_else(|| self.note_profile_bit(profile.id));
+                let image = self.image()?;
+                // Not held while the callee is decompiled: that may ask this
+                // reader again.
+                let found = body_signature(image, entry, profile, callees).map(Arc::new);
+                if image.capture_failure().is_some() || super::cancel::requested() {
+                    // An answer cut short by a failed read of the verified capture
+                    // or by cancellation is not remembered; the output it went
+                    // into is not kept either.
+                    return found;
+                }
+                let profiles = [(profile.id, bit)];
+                let mut signatures = self
+                    .signatures
+                    .lock()
+                    .unwrap_or_else(|error| error.into_inner());
+                signatures.make_room();
+                signatures.entry(partition).insert(entry, &profiles, &found);
+                found
+            },
+        )
     }
 
     /// The bit of `profile` among the profiles signatures were asked under
@@ -3277,20 +3301,30 @@ impl StoredReads {
                 .unwrap_or_else(|error| error.into_inner())
         };
         let key = Self::vector_key(entry, convention);
-        if let Some(known) = lock().get(&key) {
-            return known.clone();
-        }
-        let analysis = vector_analysis_profile();
-        let image = self.image()?;
-        let found =
-            super::arm_vectors::of_callee(image, entry, convention, LIMITS, analysis, &self.lifted)
+        SharedReads::read(
+            self.shared_reads.as_ref(),
+            CalleeQuery::Vectors(key),
+            || lock().get(&key).cloned(),
+            || {
+                let analysis = vector_analysis_profile();
+                let image = self.image()?;
+                let found = super::arm_vectors::of_callee(
+                    image,
+                    entry,
+                    convention,
+                    LIMITS,
+                    analysis,
+                    &self.lifted,
+                )
                 .map(Arc::new);
-        if image.capture_failure().is_some() {
-            return found;
-        }
-        let mut known = lock();
-        keep(&mut known, MAX_CACHED, key, found.clone());
-        found
+                if image.capture_failure().is_some() || super::cancel::requested() {
+                    return found;
+                }
+                let mut known = lock();
+                keep(&mut known, MAX_CACHED, key, found.clone());
+                found
+            },
+        )
     }
 
     /// [`Self::vector_body`] of the definition that a call of `address` reaches.
@@ -3485,7 +3519,7 @@ impl StoredReads {
     /// (the unwind-parts layer), see `CalleeSource::landing_pad_graph`:
     /// the graph analysis from `pad`, under the bounds of
     /// `unwind_parts::PAD_LIMITS` and the analyzer of
-    /// [`landing_pad_analysis_profile`]. Not kept.
+    /// [`landing_pad_analysis_profile`]. Only the next sibling can borrow it.
     pub fn landing_pad_graph(&self, pad: u64) -> Option<Arc<crate::analysis::FunctionGraph>> {
         let image = self.image()?;
         let graph = crate::analysis::analyze_function_with_profile(
@@ -3496,7 +3530,11 @@ impl StoredReads {
             None,
         )
         .ok()?;
-        image.capture_failure().is_none().then(|| Arc::new(graph))
+        image.capture_failure().is_none().then(|| {
+            let graph = Arc::new(graph);
+            crate::analysis::PreviousPad::remember(&graph);
+            graph
+        })
     }
 
     /// The unwind row that covers `address` and is no part of another

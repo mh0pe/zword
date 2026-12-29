@@ -32,7 +32,7 @@ def cli(work, stage):
 
 
 def build(work, jobs, stage, native_sha256=False, thin_lto=False, async_export=False,
-          pgo_o2=False):
+          pgo_o2=False, cpu_target=None, simd_rows=False):
     if stage == "instrumented":
         flag = "generate=" + str(work / "raw")
     elif stage == "optimized":
@@ -42,7 +42,11 @@ def build(work, jobs, stage, native_sha256=False, thin_lto=False, async_export=F
     features = "mimalloc,native-sha256" if native_sha256 else "mimalloc"
     if async_export:
         features += ",async-export"
+    if simd_rows:
+        features += ",base64-simd"
     env = dict(os.environ, RUSTFLAGS="-Cprofile-" + flag)
+    if cpu_target:
+        env["RUSTFLAGS"] += " -Ctarget-cpu=" + cpu_target
     if thin_lto and stage == "optimized":
         env["CARGO_PROFILE_RELEASE_LTO"] = "thin"
     if pgo_o2 and stage == "optimized":
@@ -93,17 +97,20 @@ def tools():
 
 
 def finish(work, jobs, workers, native_sha256=False, thin_lto=False, async_export=False,
-           pgo_o2=False):
+           pgo_o2=False, cpu_target=None, simd_rows=False):
     compiler, merger = tools()
     records = train(work, corpus(), workers)
     model = work / "models/sweep.profdata"
     subprocess.run([merger, "merge", "-o", model, work / "raw"], check=True)
     report = dict(compiler=compiler, workers=workers, inputs=records, profile=digest(model))
-    build(work, jobs, "optimized", native_sha256, thin_lto, async_export, pgo_o2)
+    build(work, jobs, "optimized", native_sha256, thin_lto, async_export, pgo_o2,
+          cpu_target, simd_rows)
     result = cli(work, "optimized")
     report["build"] = version_info(result)
     if pgo_o2:
         report["profile_use_options"] = dict(opt_level=2, codegen_units=32, flags=PGO_O2_FLAGS)
+    report["cpu_target"] = cpu_target
+    report["simd_rows"] = simd_rows
     report["async_export"] = async_export
     report["release_lto"] = "thin" if thin_lto else os.environ.get("CARGO_PROFILE_RELEASE_LTO", "profile default")
     report["native_sha256"] = native_sha256
@@ -126,6 +133,10 @@ def main():
                              "in the profile-use pass only")
     parser.add_argument("--async-export", action="store_true",
                         help="include runtime-probed io_uring TSV writes in both builds")
+    parser.add_argument("--cpu-target", choices=["native", "x86-64-v3", "x86-64-v4"],
+                        help="specialize both PGO passes, only on compatible build and run hosts")
+    parser.add_argument("--simd-rows", action="store_true",
+                        help="enable runtime-dispatched Base64 for fresh rows in both passes")
     args = parser.parse_args()
     work = args.work.resolve()
     if args.jobs < 1 or args.workers < 1 or work.is_relative_to(ROOT):
@@ -140,8 +151,10 @@ def main():
     work.mkdir(parents=True)
     (work / "raw").mkdir()
     (work / "models").mkdir()
-    build(work, args.jobs, "instrumented", args.native_sha256, async_export=args.async_export)
-    finish(work, args.jobs, args.workers, args.native_sha256, args.thin_lto, args.async_export, args.pgo_o2)
+    build(work, args.jobs, "instrumented", args.native_sha256, async_export=args.async_export,
+          cpu_target=args.cpu_target, simd_rows=args.simd_rows)
+    finish(work, args.jobs, args.workers, args.native_sha256, args.thin_lto, args.async_export,
+           args.pgo_o2, args.cpu_target, args.simd_rows)
 
 
 if __name__ == "__main__":

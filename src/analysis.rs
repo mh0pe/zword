@@ -564,9 +564,35 @@ fn a64_spelling_slot(word: u32) -> usize {
     (word.wrapping_mul(0x9e37_79b1) >> (32 - A64_SPELLING_BITS)) as usize
 }
 
+#[derive(Clone, Default)]
+struct A64Spelling {
+    word: u32,
+    text: String,
+    // True only for a standard decode whose original flow is Next.
+    // A system call that continues under one profile does not qualify.
+    ordinary: bool,
+    // Only compute this for a caller with direct callees. It depends
+    // on the printed words and follows the spelling on every eviction.
+    named: Option<u32>,
+}
+
 thread_local! {
-    static A64_SPELLINGS: std::cell::RefCell<Vec<(u32, String)>> =
-        std::cell::RefCell::new(vec![(0, String::new()); 1 << A64_SPELLING_BITS]);
+    static A64_SPELLINGS: std::cell::RefCell<Vec<A64Spelling>> =
+        std::cell::RefCell::new(vec![A64Spelling::default(); 1 << A64_SPELLING_BITS]);
+}
+
+fn cached_a64_next(raw: &[u8; 4], render: bool) -> Option<String> {
+    let word = u32::from_le_bytes(*raw);
+    A64_SPELLINGS.with_borrow(|slots| {
+        let slot = &slots[a64_spelling_slot(word)];
+        (slot.word == word && slot.ordinary).then(|| {
+            if render {
+                slot.text.clone()
+            } else {
+                String::new()
+            }
+        })
+    })
 }
 
 impl DecodedInstruction {
@@ -779,15 +805,17 @@ impl DecodedInstruction {
         {
             let word = u32::from_le_bytes(raw);
             return A64_SPELLINGS.with_borrow_mut(|slots| {
-                let (key, text) = &mut slots[a64_spelling_slot(word)];
-                if *key == word && !text.is_empty() {
-                    return text.clone();
+                let slot = &mut slots[a64_spelling_slot(word)];
+                if slot.word == word && !slot.text.is_empty() {
+                    return slot.text.clone();
                 }
                 // Install only a finished spelling. Reuse the evicted
                 // string as scratch and keep the graph's copy independent.
                 let rendered = self.text_with(formatter, scratch);
-                std::mem::swap(text, scratch);
-                *key = word;
+                std::mem::swap(&mut slot.text, scratch);
+                slot.word = word;
+                slot.ordinary = self.flow() == Some(FlowControl::Next);
+                slot.named = None;
                 rendered
             });
         }
@@ -1505,6 +1533,8 @@ mod macho_cleanup;
 mod mips_delay;
 mod noreturn_closure;
 mod own_names;
+mod pad_runs;
+pub(crate) use pad_runs::PreviousPad;
 mod pe32_handlers;
 mod pe_seh;
 mod slot_targets;
@@ -2347,6 +2377,12 @@ trait CodeSource {
         false
     }
 
+    /// Whether every address in a successful code read is executable.
+    /// A view can exclude individual addresses, even within a read.
+    fn executable_windows(&self) -> bool {
+        false
+    }
+
     /// A hard reachability bound, when verified bytes cover only one window.
     fn reachability_window(&self) -> Option<(u64, u64)> {
         None
@@ -2402,6 +2438,13 @@ trait CodeSource {
 }
 
 impl CodeSource for Image {
+    fn executable_windows(&self) -> bool {
+        // code_read_range confines a read to one file-backed executable
+        // segment, clamped by any verified code section and encryption.
+        // An embedded header can still exclude part of a segment.
+        self.info.format == "elf" && self.fileset_header_range().is_none()
+    }
+
     fn calls_function_behind(&self, isa: InstructionSet, bytes: &[u8], next: u64) -> bool {
         calls_function_behind(self, isa, bytes, next)
     }
@@ -4985,13 +5028,16 @@ fn annotate_callee_preserves(
     };
     let (arm, x86) = match image.info.architecture.as_str() {
         "aarch64" => {
-            let mut found = 0;
-            for record in instructions() {
-                found |= aarch64_callee_mask(&record.text);
-                if found == (1 << 29) - 1 {
-                    break;
+            let found = A64_SPELLINGS.with_borrow_mut(|slots| {
+                let mut found = 0;
+                for record in instructions() {
+                    found |= a64_named_registers(record, slots);
+                    if found == (1 << 29) - 1 {
+                        break;
+                    }
                 }
-            }
+                found
+            });
             (found, BTreeSet::new())
         }
         "x86_64" => {
@@ -5119,6 +5165,22 @@ fn x86_callee_register(word: &[u8]) -> Option<usize> {
         b"r15" | b"r15d" | b"r15w" | b"r15b" => Some(14),
         _ => None,
     }
+}
+
+/// The same caller instructions occur in nested analyses and in the
+/// common tails of landing pads. A decoder variant can spell the same
+/// word differently, so even a full word match must check the text.
+fn a64_named_registers(record: &InstructionRecord, slots: &mut [A64Spelling]) -> u32 {
+    if let Ok(raw) = <[u8; 4]>::try_from(record.bytes.as_slice()) {
+        let word = u32::from_le_bytes(raw);
+        let slot = &mut slots[a64_spelling_slot(word)];
+        if slot.word == word && slot.text == record.text {
+            return *slot
+                .named
+                .get_or_insert_with(|| aarch64_callee_mask(&record.text));
+        }
+    }
+    aarch64_callee_mask(&record.text)
 }
 
 /// Only x and w can start an A64 register name. Short spellings stay
@@ -9167,6 +9229,7 @@ fn seeded_graph<const RENDER_TEXT: bool, const DEFER_TEXT: bool, const GBA: bool
     };
     let mut windows = VecDeque::with_capacity(cache_capacity.max(1));
     let max_instruction_bytes = isa.max_instruction_bytes();
+    let executable_windows = isa == InstructionSet::Aarch64 && source.executable_windows();
     let ppu_symbol_end = if matches!(isa, InstructionSet::Cell(crate::cell_decode::CellIsa::Ppu)) {
         source
             .ppu_symbol_end(entry)
@@ -9222,6 +9285,26 @@ fn seeded_graph<const RENDER_TEXT: bool, const DEFER_TEXT: bool, const GBA: bool
     let arm32_extra_loads = arm32_extra_loads::active();
     let riscv_plt_jumps = riscv_plt_jumps::active();
     let mut saw_thumb_it = false;
+    // Reuse is restricted to the initial, fully rendered A64 walk.
+    // All refinement traversals with a cut or table use their own edges.
+    let previous_pad = if RENDER_TEXT
+        && !DEFER_TEXT
+        && !GBA
+        && isa == InstructionSet::Aarch64
+        && arm64e_x1.is_none()
+        && !tindex_changes
+        && extra_entries.is_empty()
+        && tables.is_empty()
+        && noreturn.is_empty()
+        && go.is_none()
+        && early_stack_failure.is_none()
+        && reachability_window.is_none()
+        && cache_capacity != 0
+    {
+        PreviousPad::current()
+    } else {
+        None
+    };
 
     'work: while let Some(start) = queue.pop_front() {
         // Carry the first lookup through both the window and decoder
@@ -9384,6 +9467,62 @@ fn seeded_graph<const RENDER_TEXT: bool, const DEFER_TEXT: bool, const GBA: bool
             let mut advanced = false;
             let mut stop_path = false;
 
+            // Use the same code window and ordered instruction arena as
+            // a fresh walk. At the first mismatch leave the decoder on
+            // that word, with its original window position and path start.
+            if let Some(previous) = previous_pad.as_deref()
+                && let Some(rows) = pad_runs::suffix(previous, cursor)
+                && let InstructionDecoder::Aarch64 {
+                    remaining,
+                    position,
+                    ip,
+                    ..
+                } = &mut decoder
+            {
+                let room = limits.max_instructions - decoded.slots.len();
+                for row in rows.iter().take(room) {
+                    let Some(raw) = remaining.first_chunk::<4>() else {
+                        break;
+                    };
+                    let Some(next) = cursor.checked_add(4) else {
+                        break;
+                    };
+                    if cursor <= highest_decoded_byte && next > free_until
+                        || source.already_decoded(cursor)
+                    {
+                        break;
+                    }
+                    let Some(step) = pad_runs::step(row, cursor, raw, source) else {
+                        break;
+                    };
+                    match step {
+                        pad_runs::Step::Next => {}
+                        pad_runs::Step::Call(target) => direct.push((cursor, target)),
+                        pad_runs::Step::Stop => {
+                            for &target in &row.successors {
+                                if leaders.insert(target) {
+                                    queue.push_back(target);
+                                }
+                            }
+                            stop_path = true;
+                        }
+                    }
+                    decoded.insert(row.clone());
+                    highest_decoded_byte = highest_decoded_byte.max(next - 1);
+                    cursor = next;
+                    *ip = next;
+                    *position += 4;
+                    *remaining = &bytes[*position..];
+                    advanced = true;
+                    if stop_path {
+                        break;
+                    }
+                }
+                if stop_path {
+                    break;
+                }
+            }
+
             while decoder.can_decode() {
                 let position = decoder.position();
                 let current = decoder.ip();
@@ -9440,6 +9579,49 @@ fn seeded_graph<const RENDER_TEXT: bool, const DEFER_TEXT: bool, const GBA: bool
                         format!("instruction limit {} reached", limits.max_instructions),
                     );
                     break 'work;
+                }
+
+                // A previously rendered standard word with ordinary flow
+                // has no call, target, warning or path-dependent behavior.
+                // Keep all path, overlap and budget checks above. Let the
+                // normal decoder handle every boundary, extension and miss.
+                if executable_windows
+                    && !GBA
+                    && let InstructionDecoder::Aarch64 {
+                        remaining,
+                        position,
+                        ip,
+                        extensions: None,
+                        tindex_changes: false,
+                    } = &mut decoder
+                    && remaining.len() > 4
+                    && (current > highest_decoded_byte || current + 4 <= free_until)
+                    && let Some(raw) = remaining.first_chunk::<4>()
+                    && let Some(text) = cached_a64_next(raw, RENDER_TEXT && !DEFER_TEXT)
+                {
+                    let next = current + 4;
+                    let mut successors = Successors::new();
+                    successors.push(next);
+                    decoded.insert(InstructionRecord {
+                        address: current,
+                        size: 4,
+                        bytes: RecordBytes::new(raw),
+                        text,
+                        flow: Flow::from_static("next"),
+                        successors,
+                        thumb_it: None,
+                        jump_table: None,
+                        go_call: None,
+                        pe_import: None,
+                        xbe_kernel_import: None,
+                    });
+                    highest_decoded_byte = highest_decoded_byte.max(next - 1);
+                    *remaining = &remaining[4..];
+                    *position += 4;
+                    *ip = next;
+                    advanced = true;
+                    cursor = next;
+                    continue;
                 }
 
                 let instruction = decoder.decode();
@@ -10006,7 +10188,9 @@ fn seeded_graph<const RENDER_TEXT: bool, const DEFER_TEXT: bool, const GBA: bool
                     stop_path = true;
                     break;
                 }
-                if !source.is_executable_address(cursor) {
+                if (!executable_windows || decoder.position() >= bytes.len())
+                    && !source.is_executable_address(cursor)
+                {
                     partial = true;
                     push_warning(
                         &mut warnings,
@@ -11672,6 +11856,89 @@ mod tests {
     }
 
     #[test]
+    fn standard_a64_windows_preserve_entry_profile_and_cut_behavior() {
+        struct Window<'a>(&'a TestCode, bool);
+        impl CodeSource for Window<'_> {
+            fn is_executable_address(&self, address: u64) -> bool {
+                self.0.is_executable_address(address)
+            }
+
+            fn read_code(&self, address: u64, max_len: usize) -> Result<Vec<u8>> {
+                // Even a read that has one byte of the next instruction
+                // must still refresh at the right address.
+                self.0.read_code(address, max_len.min(9))
+            }
+
+            fn executable_windows(&self) -> bool {
+                self.1
+            }
+        }
+        let words = [
+            MOV_X8_93,
+            MOV_X0_0,
+            SVC_0,
+            CBNZ_X0_16,
+            0x9400_0003,
+            MOV_X0_0,
+            0x17ff_fffd,
+            MOV_X0_0,
+            MOV_X0_0,
+        ];
+        let code = TestCode(words.iter().flat_map(|word| word.to_le_bytes()).collect());
+        // A previous path reached the SVC without establishing X8. The
+        // new path can turn it into an exit, or decode it as a trap.
+        let mut previous = linux_graph(&words, true, false);
+        previous.format = "elf".to_owned();
+        previous.architecture = "aarch64".to_owned();
+        let mut pad = PreviousPad::default();
+        pad.read(|| PreviousPad::remember(&std::sync::Arc::new(previous)));
+        assert!(cached_a64_next(&MOV_X0_0.to_le_bytes(), true).is_some());
+        assert!(cached_a64_next(&SVC_0.to_le_bytes(), true).is_none());
+
+        for (active, numbers) in [(true, true), (true, false), (false, false)] {
+            let _scope = linux_syscalls::enter(active, numbers);
+            for entry in [0x1000, 0x1004, 0x1008, 0x100c, 0x101c] {
+                for max_instructions in [1, 4, 32] {
+                    let limits = Limits {
+                        max_instructions,
+                        max_blocks: 4,
+                    };
+                    for cuts in [
+                        BTreeMap::new(),
+                        BTreeMap::from([(0x1010, "cut".to_owned())]),
+                    ] {
+                        for defer in [false, true] {
+                            let run = |fast| {
+                                let graph = traverse_for_refinement(
+                                    &Window(&code, fast),
+                                    entry,
+                                    limits,
+                                    InstructionSet::Aarch64,
+                                    &[],
+                                    &cuts,
+                                    None,
+                                    if active {
+                                        AnalysisProfile::Current
+                                    } else {
+                                        AnalysisProfile::Direct
+                                    },
+                                    defer,
+                                    None,
+                                )
+                                .unwrap();
+                                serde_json::to_vec(&graph).unwrap()
+                            };
+                            let expected = run(false);
+                            assert_eq!(expected, run(true));
+                            assert_eq!(expected, pad.read(|| run(true)));
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
     fn macho_armv7_preserves_external_blx_target_without_lifting_a_callee_abi() -> Result<()> {
         use crate::ir::{ControlTarget, Effect, LiftStatus, lift_function_for_schema};
 
@@ -13062,6 +13329,94 @@ mod tests {
             AnalysisProfile::Direct,
         )
         .unwrap()
+    }
+
+    #[test]
+    fn aarch64_shared_spelling_masks_require_the_original_text() {
+        // Different names at the same table position must clear the mask.
+        for word in [0x9100_0002u32, 0x9100_0a1a, 0x9100_0002] {
+            let graph = analyze_aarch64(&[word, 0xd65f_03c0]);
+            let mut row = graph.blocks[0].instructions[0].clone();
+            A64_SPELLINGS.with_borrow_mut(|slots| {
+                let mask = aarch64_callee_mask(&row.text);
+                assert_eq!(a64_named_registers(&row, slots), mask);
+                assert_eq!(slots[a64_spelling_slot(word)].named, Some(mask));
+                row.text = "mov x20, w28".to_owned();
+                assert_eq!(a64_named_registers(&row, slots), (1 << 20) | (1 << 28));
+                assert_eq!(slots[a64_spelling_slot(word)].named, Some(mask));
+            });
+        }
+    }
+
+    #[test]
+    fn aarch64_pad_runs_match_fresh_walks_under_changed_edges_and_limits() {
+        use std::sync::Arc;
+        // Both pads branch to a block with a call, then a conditional
+        // branch. The fallthrough rejoins the return via a backward edge.
+        let words = [
+            0x1400_0002u32,
+            0x1400_0001,
+            0x9100_0002,
+            0x9400_0004,
+            0x5400_0040,
+            0x17ff_fffd,
+            0xd65f_03c0,
+            0xd65f_03c0,
+        ];
+        let code = |words: &[u32]| TestCode(words.iter().flat_map(|w| w.to_le_bytes()).collect());
+        let walk = |source: &TestCode, limits, cuts: &BTreeMap<u64, String>| {
+            analyze_refined(
+                source,
+                0x1004,
+                limits,
+                InstructionSet::Aarch64,
+                &[],
+                cuts,
+                None,
+                AnalysisProfile::Current,
+            )
+            .unwrap()
+        };
+        let mut prior = analyze_aarch64(&words);
+        prior.architecture = "aarch64".to_owned();
+        prior.format = "elf".to_owned();
+        let prior = Arc::new(prior);
+        let mut previous = PreviousPad::default();
+        previous.read(|| PreviousPad::remember(&prior));
+        assert!(PreviousPad::current().is_none());
+        previous.read(|| {
+            let cached = PreviousPad::current().unwrap();
+            let block = pad_runs::suffix(&cached, 0x100c).unwrap();
+            assert!(matches!(
+                pad_runs::step(&block[0], 0x100c, &words[3].to_le_bytes(), &code(&words)),
+                Some(pad_runs::Step::Call(0x101c))
+            ));
+        });
+        for changed in [None, Some((3, 0xd65f_03c0)), Some((4, 0xd400_0001))] {
+            let mut current = words;
+            if let Some((index, word)) = changed {
+                current[index] = word;
+            }
+            let source = code(&current);
+            for (max_instructions, max_blocks) in [(32, 16), (2, 16), (4, 16), (32, 2)] {
+                let limits = Limits {
+                    max_instructions,
+                    max_blocks,
+                };
+                for cuts in [
+                    BTreeMap::new(),
+                    BTreeMap::from([(0x100c, "cut".to_owned())]),
+                ] {
+                    let fresh = walk(&source, limits, &cuts);
+                    let reused = previous.read(|| walk(&source, limits, &cuts));
+                    assert_eq!(
+                        serde_json::to_vec(&reused).unwrap(),
+                        serde_json::to_vec(&fresh).unwrap()
+                    );
+                    assert!(PreviousPad::current().is_none());
+                }
+            }
+        }
     }
 
     #[test]

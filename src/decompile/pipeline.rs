@@ -822,13 +822,14 @@ fn with_unwind_parts(
             .sum();
         let budget = own.saturating_mul(4).max(8192);
         let mut spent = 0_usize;
+        let mut previous = crate::analysis::PreviousPad::default();
         for pad in pads.to_show() {
             let routine = if !renders {
                 Err("the function's own text is a fallback".to_owned())
             } else if super::cancel::ambient_cancelled() {
                 Err("cancelled at a stage boundary".to_owned())
             } else {
-                match callees.landing_pad_graph(pad) {
+                match previous.read(|| callees.landing_pad_graph(pad)) {
                     None => Err("its code could not be decoded".to_owned()),
                     Some(graph) => {
                         spent = spent.saturating_add(graph.instruction_count);

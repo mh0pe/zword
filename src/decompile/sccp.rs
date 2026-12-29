@@ -81,6 +81,10 @@ struct Solver<'a> {
     edges: InputSet<(BlockId, BlockId)>,
     flow: Vec<(BlockId, BlockId)>,
     pending: Vec<ValueId>,
+    /// Before the first flow frontier drains, pending holds definitions,
+    /// not readers. Count duplicate uses even when all visits are inert.
+    deferred: Option<u64>,
+    only_varies: bool,
 }
 
 impl Solver<'_> {
@@ -201,14 +205,24 @@ impl Solver<'_> {
         }
         // A value only moves down: a second constant means it varies.
         let new = meet(old, self.transfer(id, block));
+        self.only_varies &= new == Lattice::Varies;
         if new == old {
             return Ok(());
         }
         self.lattice[id as usize] = new;
-        let range =
-            self.user_offsets[id as usize] as usize..self.user_offsets[id as usize + 1] as usize;
-        budget.spend(range.len() as u64)?;
-        self.pending.extend_from_slice(&self.users[range]);
+        if let Some(deferred) = &mut self.deferred {
+            let count = u64::from(self.user_offsets[id as usize + 1]);
+            budget.spend(count)?;
+            if count != 0 {
+                *deferred += count;
+                self.pending.push(id);
+            }
+        } else {
+            let range = self.user_offsets[id as usize] as usize
+                ..self.user_offsets[id as usize + 1] as usize;
+            budget.spend(range.len() as u64)?;
+            self.pending.extend_from_slice(&self.users[range]);
+        }
         if let Some(blocks) = self.branches.get(&id) {
             for block in blocks.clone() {
                 if self.executable[block as usize] {
@@ -270,11 +284,41 @@ impl Solver<'_> {
         Ok(())
     }
 
+    /// Materialize the reverse index only if an executable reader can
+    /// still change. Expand definitions in enqueue order, retaining each
+    /// original reader order and every duplicate on the LIFO stack.
+    fn link_users(&mut self) {
+        let count = dom::begin_runs(&mut self.user_offsets);
+        self.users.resize(count as usize, 0);
+        for (index, value) in self.function.values.iter().enumerate() {
+            value.op.for_each_operand(|operand| {
+                let cursor = &mut self.user_offsets[operand as usize + 1];
+                self.users[*cursor as usize] = index as u32;
+                *cursor += 1;
+            });
+        }
+        self.deferred = None;
+        for id in std::mem::take(&mut self.pending) {
+            let range = self.user_offsets[id as usize] as usize
+                ..self.user_offsets[id as usize + 1] as usize;
+            self.pending.extend_from_slice(&self.users[range]);
+        }
+    }
+
     fn solve(&mut self, budget: &mut Budget) -> Result<(), LimitHit> {
         self.enter(0, budget)?;
         loop {
             if let Some((_, target)) = self.flow.pop() {
                 self.enter(target, budget)?;
+            } else if let Some(visits) = self.deferred {
+                // Every placed value in an executable block was visited
+                // before reaching here. If all went straight to Varies,
+                // pending readers either already vary or cannot execute.
+                // Each would spend exactly one step and return.
+                if self.only_varies || visits == 0 {
+                    return budget.spend(visits);
+                }
+                self.link_users();
             } else if let Some(id) = self.pending.pop() {
                 self.visit(id, budget)?;
             } else {
@@ -287,6 +331,14 @@ impl Solver<'_> {
 /// Propagate constants and fold what they decide. On a resource cap the
 /// function is left as it was.
 pub fn run(function: &mut Function, budget: &mut Budget) -> Result<Outcome, LimitHit> {
+    propagate::<true>(function, budget, None)
+}
+
+pub(super) fn propagate<const DEFER: bool>(
+    function: &mut Function,
+    budget: &mut Budget,
+    counts: Option<(Vec<u32>, u64)>,
+) -> Result<Outcome, LimitHit> {
     budget.enter(Stage::ConstantPropagation);
     let count = function.values.len();
     let blocks = function.blocks.len();
@@ -306,40 +358,59 @@ pub fn run(function: &mut Function, budget: &mut Budget) -> Result<Outcome, Limi
             branches.entry(*cond).or_default().push(index as BlockId);
         }
     }
-    let mut user_offsets = vec![0u32; count + 1];
+    let fresh = counts.is_none();
+    let (mut user_offsets, mut user_count) = counts.unwrap_or_else(|| (vec![0u32; count + 1], 0));
     for (index, value) in function.values.iter().enumerate() {
         if let Op::Const(constant) = value.op
             && value.class == Class::Int
         {
             lattice[index] = Lattice::Constant((constant & low_mask(value.bits)).into());
         }
-        value
-            .op
-            .for_each_operand(|operand| user_offsets[operand as usize + 1] += 1);
+        if fresh {
+            value.op.for_each_operand(|operand| {
+                user_offsets[operand as usize + 1] += 1;
+                user_count += 1;
+            });
+        }
     }
-    let user_count = dom::begin_runs(&mut user_offsets);
-    budget.spend(u64::from(user_count))?;
-    let mut users = vec![0u32; user_count as usize];
-    for (index, value) in function.values.iter().enumerate() {
-        value.op.for_each_operand(|operand| {
-            let cursor = &mut user_offsets[operand as usize + 1];
-            users[*cursor as usize] = index as u32;
-            *cursor += 1;
-        });
-    }
+    budget.spend(user_count)?;
     let mut solver = Solver {
         function,
         lattice,
         block_of,
         user_offsets,
-        users,
+        users: Vec::new(),
         branches,
         executable: vec![false; blocks],
         edges: InputSet::default(),
         flow: Vec::new(),
         pending: Vec::new(),
+        deferred: Some(0),
+        only_varies: true,
     };
+    if !DEFER {
+        solver.link_users();
+    }
     solver.solve(budget)?;
+    // With every block executable and no constant branches, leave()
+    // admitted every successor. RPO would charge each edge and block
+    // once, and there is no constant to rewrite in that order.
+    if DEFER
+        && solver.only_varies
+        && solver.executable.iter().all(|&live| live)
+        && solver
+            .branches
+            .keys()
+            .all(|&id| solver.of(id) == Lattice::Varies)
+    {
+        let visits = function
+            .blocks
+            .iter()
+            .map(|b| 1 + b.succs.len() as u64)
+            .sum();
+        budget.spend(visits)?;
+        return Ok(Outcome::default());
+    }
     let Solver {
         lattice,
         executable,
@@ -608,4 +679,41 @@ fn executable_edges_keep_a_randomly_keyed_hasher() {
         super::id_hash::randomly_keyed_set(&solver.edges);
     }
     let _: fn(&Solver<'_>) = check;
+}
+
+#[test]
+fn lazy_readers_match_eager_order_work_and_folds() {
+    use super::limits::WORK_BUDGET;
+    use super::ssa_build::{
+        build,
+        tests::{legacy_fixtures, options, shaped_fixtures},
+    };
+
+    for (name, ir) in legacy_fixtures().into_iter().chain(shaped_fixtures()) {
+        let original = build(&ir, &options(true)).unwrap().function;
+        let mut full = original.clone();
+        let mut budget = Budget::new(WORK_BUDGET);
+        propagate::<false>(&mut full, &mut budget, None).unwrap();
+        let cost = WORK_BUDGET - budget.remaining();
+        for steps in [0, cost / 2, cost.saturating_sub(1), cost, WORK_BUDGET] {
+            let mut eager = original.clone();
+            let mut lazy = original.clone();
+            let mut a = Budget::new(steps);
+            let mut b = Budget::new(steps);
+            let expected = propagate::<false>(&mut eager, &mut a, None);
+            assert_eq!(run(&mut lazy, &mut b), expected, "{name} at {steps}");
+            assert_eq!(a.remaining(), b.remaining(), "{name}");
+            assert_eq!(eager.values, lazy.values, "{name}");
+            assert_eq!(eager.blocks, lazy.blocks, "{name}");
+            assert_eq!(eager.insns, lazy.insns, "{name}");
+            assert_eq!(eager.origins.len(), lazy.origins.len(), "{name}");
+            for value in &eager.values {
+                assert_eq!(
+                    eager.origins.members(value.origin),
+                    lazy.origins.members(value.origin),
+                    "{name}",
+                );
+            }
+        }
+    }
 }

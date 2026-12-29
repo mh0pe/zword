@@ -258,6 +258,50 @@ pub(super) fn lift_record(
         return opaque(record, "invalid AArch64 instruction record");
     }
     let word = u32::from_le_bytes(bytes);
+    // These encoding classes all go to lift_word. Avoid running the
+    // system, vector, floating point and multiword recognizers on each
+    // visit, including profile selection and calls from the body reader.
+    // Keep the PC and schema of this record for the actual effects.
+    if scalar_encoding(word) {
+        let (status, effects) = lift_word(
+            word,
+            record.address,
+            ir_schema_version >= BITFIELD_IR_SCHEMA_VERSION,
+        );
+        return InstructionIr {
+            address: record.address,
+            size: record.size,
+            bytes: record.bytes.as_str().into(),
+            status,
+            effects,
+            pe_import: None,
+        };
+    }
+    lift_with_extensions(
+        record,
+        word,
+        register_offset_loads,
+        literal_loads,
+        ir_schema_version,
+    )
+}
+
+#[inline]
+fn scalar_encoding(word: u32) -> bool {
+    // ADR/ADRP, ADD/SUB immediate, logical immediate and move wide.
+    word & 0x1f00_0000 == 0x1000_0000
+        || word & 0x1f80_0000 == 0x1100_0000
+        || word & 0x1f00_0000 == 0x1200_0000
+        || super::is_plain_aarch64(word)
+}
+
+fn lift_with_extensions(
+    record: &InstructionRecord,
+    word: u32,
+    register_offset_loads: bool,
+    literal_loads: bool,
+    ir_schema_version: u32,
+) -> InstructionIr {
     let scalar_bitfields = ir_schema_version >= BITFIELD_IR_SCHEMA_VERSION;
     let adv_simd = ir_schema_version >= AARCH64_VECTOR_IR_SCHEMA_VERSION;
     let arithmetic = ir_schema_version >= AARCH64_ARITHMETIC_IR_SCHEMA_VERSION;
@@ -1868,6 +1912,33 @@ mod tests {
             thumb_it: None,
             pe_import: None,
             xbe_kernel_import: None,
+        }
+    }
+
+    #[test]
+    fn common_scalar_encodings_match_the_full_lift() {
+        // Vary the high opcode bits, register aliases and immediate widths.
+        // Include BR/BLR/RET and the reserved fields on either side of them.
+        let words = (0..2048u32)
+            .flat_map(|top| {
+                [0, 1, 31, 0x3e0, 0x1f_03ff, 0x1f_ffff, 0x15_aaaa].map(|low| (top << 21) | low)
+            })
+            .chain([0xd61f_03c0, 0xd63f_0100, 0xd65f_03c0, 0xd65f_03ff]);
+        for word in words.filter(|&word| super::scalar_encoding(word)) {
+            let mut row = instruction_record(word, 0x1234_0000);
+            row.flow = "next".into();
+            for schema in [1, super::NATIVE_COVERAGE_IR_SCHEMA_VERSION, u32::MAX] {
+                let expected = super::lift_with_extensions(&row, word, true, true, schema);
+                let actual = super::lift_record(&row, true, true, schema);
+                assert_eq!(
+                    actual.status, expected.status,
+                    "{word:08x}, schema {schema}"
+                );
+                assert_eq!(
+                    actual.effects, expected.effects,
+                    "{word:08x}, schema {schema}"
+                );
+            }
         }
     }
 

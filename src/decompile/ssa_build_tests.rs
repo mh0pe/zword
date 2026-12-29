@@ -877,6 +877,78 @@ fn borrowed_outline_preserves_work_and_lowering_across_retries() {
     }
 }
 
+#[test]
+fn cached_flow_rechecks_exit_masks_and_keeps_exact_stage_limits() {
+    let (_, ir) = shaped_fixtures().remove(1);
+    let normal = options(false);
+    let outline = Outline::of(&ir, &normal).unwrap();
+    let run = |opts: &BuildOptions| {
+        build_outlined(
+            &outline,
+            opts,
+            &BTreeMap::new(),
+            &BTreeMap::new(),
+            false,
+            &[],
+            &NO_FLOAT_SITES,
+        )
+        .unwrap()
+    };
+    let initial = run(&normal);
+    let plan = outline.cfg.flow.get().expect("retained flow");
+    assert!(!plan.phis.items.is_empty());
+    let all = options(true);
+    let observed = run(&all);
+    assert!(observed.stats.phis > initial.stats.phis);
+    for opts in [&normal, &all, &normal] {
+        let fresh = build(&ir, opts).unwrap();
+        let retry = run(opts);
+        assert_eq!(retry.stats, fresh.stats);
+        assert_eq!(retry.function.blocks, fresh.function.blocks);
+        assert_eq!(retry.function.values, fresh.function.values);
+        assert_eq!(text(&ir, &fresh.function), text(&ir, &retry.function));
+        let (a, b) = (retry.bindings.unwrap(), fresh.bindings.unwrap());
+        assert_eq!(a.reads, b.reads);
+        assert_eq!(a.writes, b.writes);
+        assert_eq!(a.exit_reads, b.exit_reads);
+    }
+
+    let empty = BTreeMap::new();
+    let stack_checks = BTreeMap::new();
+    let attempt = |steps| {
+        let mut builder = Builder::new(
+            &ir,
+            &normal,
+            &outline.cfg,
+            outline.budget.clone(),
+            &empty,
+            &stack_checks,
+            false,
+            &[],
+        );
+        builder.collect().unwrap();
+        builder.budget = Budget::new(steps);
+        builder.plan_flow().map(|_| {
+            assert!(matches!(builder.live, Some(std::borrow::Cow::Borrowed(_))));
+            builder.budget.remaining()
+        })
+    };
+    let work = plan.work;
+    assert_eq!(
+        attempt(work.liveness - 1),
+        Err(LimitHit {
+            stage: Stage::Liveness
+        })
+    );
+    assert_eq!(
+        attempt(work.liveness + work.placement - 1),
+        Err(LimitHit {
+            stage: Stage::PhiPlacement
+        })
+    );
+    assert_eq!(attempt(work.liveness + work.placement), Ok(0));
+}
+
 /// Optimistic copy propagation over phis. `inputs[id]` lists the inputs of
 /// a phi and is `None` for any other definition. A phi, or a cycle of phis,
 /// whose inputs from outside are all one definition is replaced by it; the

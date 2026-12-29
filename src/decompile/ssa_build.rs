@@ -504,16 +504,15 @@ pub(super) fn build_outlined(
     if let Some(cpu) = options.memory_order {
         builder.order_points(cpu);
     }
-    {
+    let flow_work = {
         let _pass = crate::wall::enter(crate::wall::Stage::Liveness);
-        builder.solve().map_err(BuildError::Limit)?;
-        builder.place_phis().map_err(BuildError::Limit)?;
-    }
+        builder.plan_flow().map_err(BuildError::Limit)?
+    };
     {
         let _pass = crate::wall::enter(crate::wall::Stage::Rename);
         builder.rename().map_err(stop_error)?;
     }
-    builder.finish().map_err(BuildError::Limit)
+    builder.finish(flow_work).map_err(BuildError::Limit)
 }
 
 fn stop_error(stop: Stop) -> BuildError {
@@ -808,7 +807,27 @@ struct Node {
     successors: dom::Edges,
 }
 
+/// Exact dataflow of one immutable outline. A retry may change calls and
+/// observations. Only the transfer matrices, including their dimensions,
+/// determine liveness and the positions of phis on this graph. No values,
+/// phi inputs, call contracts or provenance survive a lowering.
+struct FlowPlan {
+    uses: BitMatrix,
+    defs: BitMatrix,
+    exits: BitMatrix,
+    live: liveness::Liveness,
+    phis: PhiArena,
+    work: FlowWork,
+}
+
+#[derive(Clone, Copy)]
+struct FlowWork {
+    liveness: u64,
+    placement: u64,
+}
+
 struct Cfg {
+    flow: std::sync::OnceLock<FlowPlan>,
     segments: Vec<Segment>,
     /// Reachable nodes in reverse postorder: these are the HIR blocks.
     nodes: Vec<Node>,
@@ -1111,6 +1130,7 @@ impl Cfg {
             return Err(Stop::Internal("renumbered graph has unreachable nodes"));
         }
         Ok(Self {
+            flow: std::sync::OnceLock::new(),
             segments,
             nodes: reachable,
             successors,
@@ -4757,7 +4777,7 @@ struct Builder<'a> {
     any_reads: BitMatrix,
     exit_uses: BitMatrix,
     exits: ExitPlan,
-    live: Option<liveness::Liveness>,
+    live: Option<std::borrow::Cow<'a, liveness::Liveness>>,
     call_masks: Vec<((CallConvention, bool), Vec<u64>)>,
     // Reused by liveness and rename. The MIPS suffix applies only to
     // MIPS returns under a schema that models its calling convention.
@@ -5610,17 +5630,41 @@ impl<'a> Builder<'a> {
         result
     }
 
-    fn solve(&mut self) -> Result<(), LimitHit> {
+    fn plan_flow(&mut self) -> Result<FlowWork, LimitHit> {
         self.budget.enter(Stage::Liveness);
-        self.live = Some(liveness::solve_from(
+        let cfg = self.cfg;
+        if let Some(plan) = cfg.flow.get()
+            && self.uses == plan.uses
+            && self.defs == plan.defs
+            && self.exit_uses == plan.exits
+        {
+            self.budget.spend(plan.work.liveness)?;
+            self.live = Some(std::borrow::Cow::Borrowed(&plan.live));
+            self.budget.enter(Stage::PhiPlacement);
+            let count = plan.phis.items.len();
+            // install_phis charges one step per value, as on a cold pass.
+            self.budget.spend(plan.work.placement - count as u64)?;
+            let positions = (0..plan.phis.ends.len())
+                .flat_map(|block| plan.phis[block].iter().map(move |&(var, _)| (block, var)));
+            self.install_phis(count, positions)?;
+            return Ok(plan.work);
+        }
+        let before = self.budget.remaining();
+        let live = liveness::solve_from(
             &self.cfg.successors,
             &self.cfg.predecessors,
             &self.uses,
             &self.defs,
             &self.exit_uses,
             &mut self.budget,
-        )?);
-        Ok(())
+        )?;
+        self.live = Some(std::borrow::Cow::Owned(live));
+        let after = self.budget.remaining();
+        self.place_phis()?;
+        Ok(FlowWork {
+            liveness: before - after,
+            placement: after - self.budget.remaining(),
+        })
     }
 
     fn new_value(
@@ -5712,10 +5756,16 @@ impl<'a> Builder<'a> {
         }
         // Phis of a block are ordered by variable.
         phis.sort_unstable();
-        self.block_phis
-            .items
-            .reserve_exact(phis.len().min(MAX_VALUES));
-        self.phi_inputs.reserve_exact(phis.len().min(MAX_VALUES));
+        self.install_phis(phis.len(), phis)
+    }
+
+    fn install_phis(
+        &mut self,
+        count: usize,
+        phis: impl IntoIterator<Item = (usize, VarId)>,
+    ) -> Result<(), LimitHit> {
+        self.block_phis.items.reserve_exact(count.min(MAX_VALUES));
+        self.phi_inputs.reserve_exact(count.min(MAX_VALUES));
         for (block, var) in phis {
             let info = &self.var_list()[usize::from(var)];
             let (bits, class) = (info.bits, info.class);
@@ -7067,7 +7117,7 @@ impl<'a> Builder<'a> {
         Ok(id)
     }
 
-    fn finish(mut self) -> Result<Build, LimitHit> {
+    fn finish(mut self, work: FlowWork) -> Result<Build, LimitHit> {
         self.budget.enter(Stage::Taint);
         self.resolve_phis()?;
         self.drop_unread_unknowns()?;
@@ -7087,8 +7137,9 @@ impl<'a> Builder<'a> {
         self.function
             .issues
             .sort_by_key(|issue| (issue.kind, issue.address));
+        let unknowns = self.function.unknown_count();
         let partial = !self.function.issues.is_empty()
-            || self.function.unknown_count() > 0
+            || unknowns > 0
             || self.function.blocks.iter().any(|block| {
                 matches!(
                     block.term,
@@ -7105,10 +7156,29 @@ impl<'a> Builder<'a> {
         self.stats.variables = self.function.vars.len();
         self.stats.values = self.function.values.len();
         self.stats.phis = self.function.phi_count();
-        self.stats.unknowns = self.function.unknown_count();
+        self.stats.unknowns = unknowns;
         self.stats.work = self.options.work_budget - self.budget.remaining();
         let asks = self.float_sites.asks_beside;
         let asks = asks.map_or_else(Asks::default, |convention| self.side_asks(convention));
+        // Move the completed arrays once. Large graphs, single blocks and
+        // any failed build leave no state behind. Lifetime is the outline's,
+        // including when a tail-trimming retry creates a different graph.
+        let blocks = self.cfg.nodes.len();
+        if blocks > 1
+            && blocks * self.uses.words() <= 8192
+            && self.block_phis.items.len() <= 8192
+            && self.cfg.flow.get().is_none()
+            && let Some(std::borrow::Cow::Owned(live)) = self.live
+        {
+            let _ = self.cfg.flow.set(FlowPlan {
+                uses: self.uses,
+                defs: self.defs,
+                exits: self.exit_uses,
+                live,
+                phis: self.block_phis,
+                work,
+            });
+        }
         Ok(Build {
             function: self.function,
             stats: self.stats,

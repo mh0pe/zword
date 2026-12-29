@@ -1365,6 +1365,36 @@ pub(super) struct FreshText {
     return_value: Option<DroppedReturn>,
 }
 
+thread_local! {
+    // Only scratch from a successful conversion returns to this thread.
+    // Pending rows and wide-row credit retain their existing ownership.
+    static RAW_ROW: std::cell::Cell<Vec<u8>> = const { std::cell::Cell::new(Vec::new()) };
+}
+
+fn take_raw_row(bytes: usize) -> Vec<u8> {
+    if bytes > MAX_FRESH_TEXT_BYTES {
+        return Vec::with_capacity(bytes);
+    }
+    let mut row = RAW_ROW.try_with(std::cell::Cell::take).unwrap_or_default();
+    row.reserve_exact(bytes);
+    row
+}
+
+fn append_body(raw: &[u8], dst: &mut Vec<u8>, size: usize) -> Result<()> {
+    let start = dst.len();
+    #[cfg(feature = "base64-simd")]
+    base64_simd::STANDARD.encode_append(raw, dst);
+    #[cfg(not(feature = "base64-simd"))]
+    {
+        use base64::Engine;
+        dst.resize(start + size, 0);
+        let written = STANDARD.encode_slice(raw, &mut dst[start..])?;
+        ensure!(written == size, "incomplete Base64 row");
+    }
+    ensure!(dst.len() - start == size, "incomplete Base64 row");
+    Ok(())
+}
+
 impl FreshText {
     pub(super) fn capture(
         artifact: &SavedDecompilation,
@@ -1392,7 +1422,7 @@ impl FreshText {
                     bytes,
                 });
             }
-            let mut body = Vec::with_capacity(bytes);
+            let mut body = take_raw_row(bytes);
             for (index, line) in lines.iter().enumerate() {
                 if index != 0 {
                     body.push(b'\n');
@@ -1457,21 +1487,23 @@ impl FreshText {
         // exceed the same Limited writer's remaining space. Failure
         // discards only this candidate buffer, preserving the raw body.
         let assembled = write_row_fields(&mut target, result, |target, pin| {
-            use base64::Engine;
             let start = target.bytes.len();
             ensure!(
                 encoded_len <= target.limit - start
                     && encoded_len <= target.bytes.capacity() - start,
                 "encoded text exceeds prepared row"
             );
-            target.bytes.resize(start + encoded_len, 0);
-            let written = STANDARD.encode_slice(body, &mut target.bytes[start..])?;
-            ensure!(written == encoded_len, "incomplete Base64 row");
+            append_body(body, target.bytes, encoded_len)?;
             Ok(self.details(pin))
         });
         if assembled.is_ok() && !full && encoded.capacity() <= MAX_FRESH_TEXT_BYTES {
             self.assembled = Some((result.status, Sha256::digest(&encoded)));
-            self.body = Some(encoded);
+            if let Some(mut raw) = self.body.replace(encoded)
+                && raw.capacity() <= MAX_FRESH_TEXT_BYTES
+            {
+                raw.clear();
+                let _ = RAW_ROW.try_with(|slot| slot.set(raw));
+            }
         }
     }
 
@@ -2623,6 +2655,29 @@ mod tests {
         assert!(ExportFile::open(&output).is_err());
         assert!(PendingSpool::open(&output).is_err());
         assert_eq!(fs::read_dir(&scratch.0)?.count(), 0);
+        Ok(())
+    }
+
+    #[test]
+    fn appended_bodies_preserve_prefix_and_padding() -> Result<()> {
+        use base64::Engine;
+        let raw = (0..=255).cycle().take(49152).collect::<Vec<u8>>();
+        for size in (0..=195).chain([1023, 1024, 1025, 49150, 49151, 49152]) {
+            let mut dst = b"0x42\tcomplete\t".to_vec();
+            let mut expected = dst.clone();
+            expected.extend_from_slice(STANDARD.encode(&raw[..size]).as_bytes());
+            dst.reserve_exact(expected.len() - dst.len());
+            let cap = dst.capacity();
+            append_body(
+                &raw[..size],
+                &mut dst,
+                expected.len() - b"0x42\tcomplete\t".len(),
+            )?;
+            assert_eq!(dst, expected);
+            assert_eq!(dst.capacity(), cap);
+        }
+        let large = take_raw_row(MAX_FRESH_TEXT_BYTES + 1);
+        assert!(large.is_empty() && large.capacity() > MAX_FRESH_TEXT_BYTES);
         Ok(())
     }
 

@@ -1109,3 +1109,83 @@ fn a_register_that_carries_bytes_is_told_from_a_value() {
     ]);
     assert_eq!((both.written, both.carried), (1, 1));
 }
+
+#[test]
+fn compact_liveness_matches_reverse_instruction_visits() {
+    use crate::decompile::ssa_build::tests::{block, call, function, read, write};
+
+    assert!(size_of::<LiveStep>() <= 8);
+    let abi = CallConvention::Aapcs64;
+    let names = registers(abi).unwrap();
+    let check = |ir: FunctionIr| {
+        let index = ir
+            .blocks
+            .iter()
+            .enumerate()
+            .map(|(i, block)| (block.start, i))
+            .collect::<BTreeMap<_, _>>();
+        let compact = live_after(&ir, &index, names, false, true);
+        let mut before = vec![0u32; ir.blocks.len()];
+        let mut after = vec![0u32; compact.steps.len()];
+        let mut settled = false;
+        for _ in 0..MAX_PASSES {
+            let mut changed = false;
+            let mut cursor = after.len();
+            for (i, block) in ir.blocks.iter().enumerate().rev() {
+                let mut live = block
+                    .successors
+                    .iter()
+                    .filter_map(|target| index.get(target))
+                    .fold(0, |live, &j| live | before[j]);
+                for instruction in block.instructions.iter().rev() {
+                    cursor -= 1;
+                    after[cursor] = live;
+                    assert_eq!(compact.steps[cursor].core, is_core(instruction));
+                    if !is_core(instruction) {
+                        live = live_accesses(instruction, ir.schema_version, names, false)
+                            .map_or(0, |(reads, writes)| (live & !both(writes)) | reads);
+                    }
+                }
+                changed |= before[i] != live;
+                before[i] = live;
+            }
+            assert_eq!(cursor, 0);
+            if !changed {
+                settled = true;
+                break;
+            }
+        }
+        for (step, expected) in compact.steps.iter().zip(after) {
+            assert_eq!(step.mask, expected | if settled { 0 } else { 0xffff_0000 });
+        }
+        settled
+    };
+
+    // A loop, an empty block, a duplicated predecessor, a call and a
+    // missing successor. A call kills even the live slots read after it.
+    let ir = function(vec![
+        block(0, &[8, 8, 16], vec![write("v1", read("v0"))]),
+        block(8, &[16], vec![]),
+        block(
+            16,
+            &[0, 99],
+            vec![
+                write("v2", read("v1")),
+                call(abi, Some(64)),
+                write("x0", read("v3")),
+            ],
+        ),
+    ]);
+    let before = predecessors(&ir);
+    assert_eq!(&before[1][..], &[0, 0]);
+    assert_eq!(&before[2][..], &[0, 1]);
+    assert!(check(ir));
+
+    // Reverse order advances this chain by only one block per pass.
+    // At the cap, keep the exact low halves from the final partial visit.
+    let mut chain = vec![block(0, &[], vec![write("x0", read("v0"))])];
+    for i in 1..=(MAX_PASSES as u64 + 3) {
+        chain.push(block(i, &[i - 1], vec![write("x0", read("x1"))]));
+    }
+    assert!(!check(function(chain)));
+}

@@ -118,6 +118,30 @@ pub(super) fn solve_from<S: AsRef<[u32]>, P: AsRef<[u32]>>(
     let words = uses.words() as u64;
     let mut live_in = BitMatrix::new(blocks, bits);
     let mut live_out = BitMatrix::new(blocks, bits);
+    // All predecessors still await their first visit on this path. None
+    // can be requeued, so a single reverse pass has exactly the worklist
+    // order. A one-word row needs no temporary or slice copy.
+    if words == 1
+        && defs.words() == 1
+        && exit_uses.words() == 1
+        && predecessors.len() == blocks
+        && predecessors
+            .iter()
+            .enumerate()
+            .all(|(b, row)| row.as_ref().iter().all(|&pred| (pred as usize) < b))
+    {
+        for block in (0..blocks).rev() {
+            let edges = successors[block].as_ref();
+            budget.spend(2 * (edges.len() as u64 + 1))?;
+            let mut out = exit_uses.data[block];
+            for &target in edges {
+                out |= live_in.data[target as usize];
+            }
+            live_out.data[block] = out;
+            live_in.data[block] = uses.data[block] | (out & !defs.data[block]);
+        }
+        return Ok(Liveness { live_in, live_out });
+    }
     // Later blocks first reaches a fixed point sooner on forward-ordered graphs.
     let mut pending: Vec<u32> = (0..blocks as u32).collect();
     let mut queued = vec![true; blocks];
@@ -422,6 +446,31 @@ mod tests {
                     (Err(_), Err(_)) => {}
                     _ => panic!("round {round}: one solve ran out of steps"),
                 }
+            }
+        }
+    }
+
+    #[test]
+    fn forward_diamond_preserves_the_last_bit_and_work_at_the_boundary() {
+        let successors = vec![vec![1, 2], vec![3], vec![3], vec![]];
+        let preds = predecessors(&successors);
+        let mut uses = BitMatrix::new(4, 64);
+        let mut defs = BitMatrix::new(4, 64);
+        let mut exits = BitMatrix::new(4, 64);
+        uses.set(1, 0);
+        defs.set(1, 63);
+        exits.set(3, 63);
+        for steps in [15, 16, 17] {
+            let mut budget = Budget::new(steps);
+            let result = solve(&successors, &preds, &uses, &defs, &exits, &mut budget);
+            assert_eq!(budget.remaining(), steps.saturating_sub(16));
+            if steps < 16 {
+                assert!(result.is_err());
+            } else {
+                let live = result.unwrap();
+                assert_eq!(live.live_in.row(0), &[1 | (1 << 63)]);
+                assert_eq!(live.live_in.row(1), &[1]);
+                assert_eq!(live.live_out.row(1), &[1 << 63]);
             }
         }
     }

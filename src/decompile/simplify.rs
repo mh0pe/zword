@@ -241,6 +241,7 @@ struct RewriteArena {
     queued: Vec<bool>,
     rewrites: Vec<u8>,
     stale: Vec<bool>,
+    changed_lists: Vec<bool>,
 }
 
 thread_local! {
@@ -265,6 +266,7 @@ impl RewriteArena {
             + self.queued.capacity()
             + self.rewrites.capacity()
             + self.stale.capacity()
+            + self.changed_lists.capacity()
     }
 
     fn recycle(self) {
@@ -312,6 +314,8 @@ pub struct Cx<'a> {
     queued: Vec<bool>,
     rewrites: Vec<u8>,
     stale: Vec<bool>,
+    /// Blocks whose linked placement may differ from their original lists.
+    changed_lists: Vec<bool>,
     // Keys derive from untrusted input and use a randomly seeded keyed hasher; dense pipeline ids use `IdMap`.
     table: InputMap<Key, Slot>,
     /// Candidate lists of more than one value (`Slot::spill`).
@@ -456,11 +460,15 @@ impl<'a> Cx<'a> {
         let mut previous = initialized(arena.previous, count, NONE);
         let mut next = initialized(arena.next, count, NONE);
         let mut head = initialized(arena.head, blocks, NONE);
+        let mut changed_lists = initialized(arena.changed_lists, blocks, false);
         let mut placed = 0usize;
         for (index, block) in function.blocks.iter().enumerate() {
             placed += block.phis.len() + block.body.len();
             let mut last = NONE;
             for (position, &id) in block.phis.iter().chain(&block.body).enumerate() {
+                let op = &function.values[id as usize].op;
+                changed_lists[index] |=
+                    op.is_leaf() || matches!(op, Op::Phi { .. }) != (position < block.phis.len());
                 block_of[id as usize] = index as u32;
                 label[id as usize] = (position as u64 + 1) * LABEL_GAP;
                 previous[id as usize] = last;
@@ -600,6 +608,7 @@ impl<'a> Cx<'a> {
             queued: initialized(arena.queued, count, false),
             rewrites: initialized(arena.rewrites, count, 0),
             stale: initialized(arena.stale, count, false),
+            changed_lists,
             // Numbering lists a key for about three values in ten, and
             // seldom for fewer than one in five: room for that many is
             // made at once, where growing to it would hash every key
@@ -872,6 +881,7 @@ impl<'a> Cx<'a> {
             },
             block,
         )?;
+        self.changed_lists[block as usize] = true;
         self.insert_before(id, anchor);
         let extra_users = &mut self.extra_users;
         self.function.values[id as usize]
@@ -1195,6 +1205,12 @@ impl<'a> Cx<'a> {
         self.requeue_users(v, true);
         self.forward[v as usize] = target;
         self.has_forward = true;
+        if let Some(changed) = self
+            .changed_lists
+            .get_mut(self.block_of[v as usize] as usize)
+        {
+            *changed = true;
+        }
         self.ring.swap(v as usize, target as usize);
         let origin = self.function.values[v as usize].origin;
         if merge {
@@ -1240,6 +1256,14 @@ impl<'a> Cx<'a> {
         }
         self.created.clear();
         let value = &mut self.function.values[v as usize];
+        if (op.is_leaf() != value.op.is_leaf()
+            || matches!(op, Op::Phi { .. }) != matches!(value.op, Op::Phi { .. }))
+            && let Some(changed) = self
+                .changed_lists
+                .get_mut(self.block_of[v as usize] as usize)
+        {
+            *changed = true;
+        }
         value.op = op;
         value.origin = origin;
         value.basis = basis;
@@ -1519,6 +1543,22 @@ impl<'a> Cx<'a> {
         true
     }
 
+    /// Hand SCCP the value-only reader counts if no operation changed.
+    /// Branch operands never contribute to this table. New values, aliases
+    /// and rewrites (even a rewrite to a leaf) all require fresh counts.
+    fn unchanged_counts(&self, before: u64) -> Option<(Vec<u32>, u64)> {
+        if self.has_forward
+            || self.stats.rewrites != before
+            || self.user_offsets.len() != self.function.values.len() + 1
+        {
+            return None;
+        }
+        let mut counts = Vec::with_capacity(self.user_offsets.len());
+        counts.push(0);
+        counts.extend(self.user_offsets.windows(2).map(|run| run[1] - run[0]));
+        Some((counts, self.users.len() as u64))
+    }
+
     /// Write the replacements into every operand and rebuild the block
     /// lists from the order the pass maintained. This runs whether or not
     /// the worklist finished: every replacement made so far is an equality.
@@ -1535,6 +1575,9 @@ impl<'a> Cx<'a> {
             }
         }
         for block in 0..self.function.blocks.len() {
+            if !self.changed_lists[block] {
+                continue;
+            }
             // Rebuild in the original allocation. The linked order and
             // value arena own everything needed to reconstruct both lists.
             let row = &mut self.function.blocks[block];
@@ -1570,6 +1613,7 @@ impl<'a> Cx<'a> {
             queued: self.queued,
             rewrites: self.rewrites,
             stale: self.stale,
+            changed_lists: self.changed_lists,
         }
         .recycle();
         (self.budget, self.limit)
@@ -1647,9 +1691,16 @@ pub fn run(function: &mut Function, options: &Options) -> Stats {
     let mut limit = None;
     for _ in 0..MAX_FIXPOINT_ROUNDS {
         stats.rounds += 1;
+        let rewrites = stats.rewrites;
+        let counts;
         match Cx::new(function, options, budget, &mut records, &mut stats) {
             Ok(mut cx) => {
                 cx.run();
+                counts = if options.constants && cx.limit.is_none() {
+                    cx.unchanged_counts(rewrites)
+                } else {
+                    None
+                };
                 let (rest, stopped) = cx.finish();
                 budget = rest;
                 if stopped.is_some() {
@@ -1671,7 +1722,7 @@ pub fn run(function: &mut Function, options: &Options) -> Stats {
         // them into one. Another round is worth it only when propagation
         // changed something for the rules to work on.
         let _pass = crate::wall::enter(crate::wall::Stage::Propagate);
-        match sccp::run(function, &mut budget) {
+        match sccp::propagate::<true>(function, &mut budget, counts) {
             Ok(outcome) => {
                 stats.constants += outcome.constants;
                 stats.folded_branches += outcome.folded_branches;
@@ -1769,6 +1820,10 @@ fn operand_users_preserve_duplicates_and_empty_rows() {
     assert_eq!(readers(b), &[next]);
     assert!(readers(sum).is_empty());
     assert!(readers(next).is_empty());
+    let (counts, total) = cx.unchanged_counts(0).unwrap();
+    assert_eq!(counts[a as usize + 1], 3);
+    assert_eq!(counts[b as usize + 1], 1);
+    assert_eq!(total, 4);
 
     // The short budget must leave the queue completely untouched.
     // Three reads plus the ring member take exactly four steps.
@@ -1813,6 +1868,8 @@ fn invalidation_reaches_prequeued_and_transitive_readers_only() {
     cx.enqueue(affected);
     cx.enqueue(independent);
     assert!(cx.forward_to(a, b, rules::SCCP_CONSTANT, false));
+    assert!(cx.unchanged_counts(0).is_none());
+    assert!(!cx.changed_lists[0]); // Forwarding an unplaced input changes only operands.
     assert!(cx.stale[affected as usize]);
     assert!(!cx.stale[independent as usize]);
     assert_eq!(cx.queue.len(), 2);
@@ -1962,9 +2019,12 @@ fn only_aliases_dirty_operands_including_forwarded_and_unplaced_readers() {
     )
     .unwrap();
     cx.rewrite(first, Op::Not(a), rules::SCCP_CONSTANT);
+    assert!(cx.unchanged_counts(0).is_none());
+    assert!(!cx.changed_lists[0]);
     assert!(cx.queued[user as usize]);
     assert!(!cx.stale[user as usize]);
     assert!(cx.forward_to(first, c, rules::SCCP_CONSTANT, false));
+    assert!(cx.changed_lists[0]);
     assert!(cx.stale[user as usize]);
     assert!(cx.forward_to(a, b, rules::SCCP_CONSTANT, false));
     assert!(cx.stale[first as usize]);

@@ -47,6 +47,7 @@ function-profile = ["mimalloc"]
 # (tests/bench_switches.rs; scripts/release_hardening.py fails a release
 # executable that contains one).
 bench-switches = []
+base64-simd = ["dep:base64-simd"]
 
 # Lint levels for every target of the package. `unsafe` is denied except
 # where an `allow(unsafe_code)` opts out, for foreign calls the standard
@@ -139,6 +140,7 @@ yaxpeax-arch = "0.3"
 yaxpeax-arm = "0.4"
 # `deflate` would also pull the zopfli compressor, which nothing here calls.
 zip = { version = "9.7", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+base64-simd = { version = "0.8", default-features = false, features = ["std", "detect"], optional = true }
 
 [dev-dependencies]
 # The body trait axum serves, for a test body that is written slowly

@@ -1000,14 +1000,16 @@ fn last_written(ir: &FunctionIr, convention: CallConvention) -> Left {
 }
 
 /// The blocks that lead to each block of `ir`.
-fn predecessors(ir: &FunctionIr) -> Vec<Vec<usize>> {
+type Predecessors = smallvec::SmallVec<[usize; 1]>;
+
+fn predecessors(ir: &FunctionIr) -> Vec<Predecessors> {
     let index: BTreeMap<u64, usize> = ir
         .blocks
         .iter()
         .enumerate()
         .map(|(position, block)| (block.start, position))
         .collect();
-    let mut before: Vec<Vec<usize>> = vec![Vec::new(); ir.blocks.len()];
+    let mut before = vec![Predecessors::new(); ir.blocks.len()];
     for (position, block) in ir.blocks.iter().enumerate() {
         for next in block.successors.iter().filter_map(|next| index.get(next)) {
             before[*next].push(position);
@@ -1129,7 +1131,7 @@ pub(super) fn keeps_value(instruction: &InstructionIr, root: &str) -> bool {
 /// Other writes stay unread as well, and are no value: a computation for
 /// its flags (`sub rax, fs:[40]` of a stack canary, the counter of a loop)
 /// and the `pop` of a stack slot nobody wants.
-fn leaves_integer(ir: &FunctionIr, convention: CallConvention, before: &[Vec<usize>]) -> bool {
+fn leaves_integer(ir: &FunctionIr, convention: CallConvention, before: &[Predecessors]) -> bool {
     let vfp = convention == CallConvention::Aapcs32Vfp;
     let system_v = convention == CallConvention::SysvAmd64;
     let integer = integer_result(convention);
@@ -1250,7 +1252,7 @@ fn drops_a_stack_slot(instructions: &[InstructionIr]) -> bool {
 }
 
 /// [`last_written`] of the vector register alone.
-fn scalar_written(ir: &FunctionIr, convention: CallConvention, before: &[Vec<usize>]) -> Left {
+fn scalar_written(ir: &FunctionIr, convention: CallConvention, before: &[Predecessors]) -> Left {
     let Some(&[first, ..]) = registers(convention) else {
         return Left::Other;
     };
@@ -1763,109 +1765,169 @@ fn fills_whole(effect: &Effect) -> bool {
         }
 }
 
+/// One record per instruction. During propagation the mask holds the
+/// registers read. Once the block exits are known the same word holds the
+/// slots live after this instruction. Calls kill both halves of the mask.
+struct LiveStep {
+    mask: u32,
+    writes: u16,
+    core: bool,
+}
+
+#[derive(Default)]
+struct LiveBlock {
+    first: usize,
+    reads: u32,
+    kills: u32,
+    entry: u32,
+    exit: u32,
+}
+
+struct Liveness {
+    blocks: Vec<LiveBlock>,
+    steps: Vec<LiveStep>,
+}
+
+impl Liveness {
+    fn row(&self, position: usize, len: usize) -> &[LiveStep] {
+        &self.steps[self.blocks[position].first..][..len]
+    }
+}
+
+fn both(slots: u16) -> u32 {
+    u32::from(slots) << 16 | u32::from(slots)
+}
+
+/// The slots read and written by this instruction, or None for a call.
+fn live_accesses(
+    instruction: &InstructionIr,
+    schema: u32,
+    names: &[&str],
+    vfp: bool,
+) -> Option<(u32, u16)> {
+    let (mut reads, mut writes) = (0u32, 0u16);
+    for effect in &instruction.effects {
+        if write_barrier(effect) {
+            continue;
+        }
+        if matches!(effect, Effect::Call { .. } | Effect::AbiCall { .. }) {
+            return None;
+        }
+        if matches!(
+            effect,
+            Effect::Return { .. } | Effect::RegisterReturn { .. } | Effect::Arm32Return { .. }
+        ) {
+            reads |= u32::from(slots_of(0, vfp));
+            continue;
+        }
+        let (mut here, mut sets) = (0u32, 0u16);
+        let answered = accesses(
+            effect,
+            schema,
+            &mut |root, low, bits, stored| {
+                let slots = access_slots(names, vfp, root, low, bits).map_or(0, |a| a.0);
+                here |= if stored {
+                    u32::from(slots)
+                } else {
+                    both(slots)
+                };
+            },
+            &mut |root, low, bits, kept| {
+                if !kept {
+                    sets |= access_slots(names, vfp, root, low, bits).map_or(0, |a| a.0);
+                }
+            },
+        );
+        if !answered {
+            here |= u32::from(u16::MAX) << 16;
+        }
+        reads |= here & !both(writes);
+        writes |= sets;
+    }
+    Some((reads, writes))
+}
+
 /// The slots each instruction leaves live, by block: those some path reads,
 /// or returns, before a call. A call clears them all and a jump out of the
 /// function uses none, since both are what the answer is asked for. The
 /// upper half has the slots some path reads in another way than by a store
 /// of the whole register; a return is no such read, and an instruction
-/// without an answer may read them all. `core` tells the instructions that name
-/// no such register ([`is_core`]).
+/// without an answer may read them all.
 fn live_after(
     ir: &FunctionIr,
     index: &BTreeMap<u64, usize>,
     names: &[&str],
     vfp: bool,
-    core: &[Vec<bool>],
-) -> Vec<Vec<u32>> {
-    let both = |slots: u16| u32::from(slots) << 16 | u32::from(slots);
-    // The slots read and written by each instruction; `None` for a call.
-    let steps: Vec<Vec<Option<(u32, u16)>>> = ir
-        .blocks
-        .iter()
-        .zip(core)
-        .map(|(block, core)| {
-            block
-                .instructions
-                .iter()
-                .zip(core)
-                .map(|(instruction, &core)| {
-                    if core {
-                        return Some((0, 0));
-                    }
-                    let (mut reads, mut writes) = (0u32, 0u16);
-                    for effect in &instruction.effects {
-                        if write_barrier(effect) {
-                            continue;
-                        }
-                        if matches!(effect, Effect::Call { .. } | Effect::AbiCall { .. }) {
-                            return None;
-                        }
-                        if matches!(
-                            effect,
-                            Effect::Return { .. }
-                                | Effect::RegisterReturn { .. }
-                                | Effect::Arm32Return { .. }
-                        ) {
-                            reads |= u32::from(slots_of(0, vfp));
-                            continue;
-                        }
-                        let (mut here, mut sets) = (0u32, 0u16);
-                        let answered = accesses(
-                            effect,
-                            ir.schema_version,
-                            &mut |root, low, bits, stored| {
-                                let slots =
-                                    access_slots(names, vfp, root, low, bits).map_or(0, |a| a.0);
-                                here |= if stored {
-                                    u32::from(slots)
-                                } else {
-                                    both(slots)
-                                };
-                            },
-                            &mut |root, low, bits, kept| {
-                                if !kept {
-                                    sets |= access_slots(names, vfp, root, low, bits)
-                                        .map_or(0, |a| a.0);
-                                }
-                            },
-                        );
-                        if !answered {
-                            here |= u32::from(u16::MAX) << 16;
-                        }
-                        reads |= here & !both(writes);
-                        writes |= sets;
-                    }
-                    Some((reads, writes))
-                })
-                .collect()
-        })
-        .collect();
-    let mut entered = vec![0u32; ir.blocks.len()];
-    let mut after: Vec<Vec<u32>> = steps.iter().map(|steps| vec![0; steps.len()]).collect();
+    a64: bool,
+) -> Liveness {
+    let count = ir.blocks.iter().map(|b| b.instructions.len()).sum();
+    let mut steps = Vec::with_capacity(count);
+    let mut blocks = Vec::with_capacity(ir.blocks.len());
+    for block in &ir.blocks {
+        let mut row = LiveBlock {
+            first: steps.len(),
+            ..LiveBlock::default()
+        };
+        for instruction in &block.instructions {
+            let core = a64 && is_core(instruction);
+            let (reads, writes) = if core {
+                (0, 0)
+            } else {
+                live_accesses(instruction, ir.schema_version, names, vfp).unwrap_or((0, u16::MAX))
+            };
+            // A later read reaches the entry only where no earlier
+            // instruction killed that slot. A call kills every slot.
+            row.reads |= reads & !row.kills;
+            row.kills |= both(writes);
+            steps.push(LiveStep {
+                mask: reads,
+                writes,
+                core,
+            });
+        }
+        blocks.push(row);
+    }
+
+    // The same reverse visits and pass limit as the instruction walk.
+    // Save the exit actually seen on the last visit: after a limit, a
+    // successor may have changed since then.
+    let mut settled = false;
     for _ in 0..MAX_PASSES {
         let mut changed = false;
         for (position, block) in ir.blocks.iter().enumerate().rev() {
-            let mut live = block
+            let exit = block
                 .successors
                 .iter()
                 .filter_map(|next| index.get(next))
-                .fold(0, |live, &next| live | entered[next]);
-            for (step, after) in steps[position].iter().zip(&mut after[position]).rev() {
-                *after = live;
-                live = step.map_or(0, |(reads, writes)| live & !both(writes) | reads);
-            }
-            changed |= entered[position] != live;
-            entered[position] = live;
+                .fold(0, |live, &next| live | blocks[next].entry);
+            let row = &mut blocks[position];
+            row.exit = exit;
+            let entry = (exit & !row.kills) | row.reads;
+            changed |= row.entry != entry;
+            row.entry = entry;
         }
         if !changed {
-            return after;
+            settled = true;
+            break;
         }
     }
-    // Given up: every slot may be read as a value.
-    for live in after.iter_mut().flatten() {
-        *live |= u32::from(u16::MAX) << 16;
+    // On exhaustion the high half still marks all possible value reads.
+    let unknown = if settled {
+        0
+    } else {
+        u32::from(u16::MAX) << 16
+    };
+    for (row, block) in blocks.iter().zip(&ir.blocks) {
+        let mut live = row.exit;
+        for step in steps[row.first..][..block.instructions.len()]
+            .iter_mut()
+            .rev()
+        {
+            let reads = std::mem::replace(&mut step.mask, live | unknown);
+            live = (live & !both(step.writes)) | reads;
+        }
     }
-    after
+    Liveness { blocks, steps }
 }
 
 /// Note that the body hands `slots`, untouched, to the function at `to`.
@@ -2084,21 +2146,7 @@ fn follow(
     }));
     // The callee walk never skips a core instruction. Its liveness
     // masks are all zero, so neither per-block table is needed there.
-    let around = (asked != Asked::Callee).then(|| {
-        let core: Vec<Vec<bool>> = ir
-            .blocks
-            .iter()
-            .map(|block| {
-                block
-                    .instructions
-                    .iter()
-                    .map(|one| a64 && is_core(one))
-                    .collect()
-            })
-            .collect();
-        let live = live_after(ir, &index, names, vfp, &core);
-        (live, core)
-    });
+    let around = (asked != Asked::Callee).then(|| live_after(ir, &index, names, vfp, a64));
     let pictured = pictured(ir, convention);
     // Slots open for another reason than a call through a pointer.
     let mut unknown = 0u16;
@@ -2128,9 +2176,9 @@ fn follow(
             };
             let row = around
                 .as_ref()
-                .map(|(live, core)| (&live[position], &core[position]));
+                .map(|live| live.row(position, block.instructions.len()));
             for (at, instruction) in block.instructions.iter().enumerate() {
-                let (live, core) = row.map_or((0, false), |(live, core)| (live[at], core[at]));
+                let (live, core) = row.map_or((0, false), |row| (row[at].mask, row[at].core));
                 // The integer result register says nothing at a call.
                 if asked == Asked::Sites && core {
                     continue;
