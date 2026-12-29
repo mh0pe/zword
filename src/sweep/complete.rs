@@ -595,12 +595,15 @@ mod queue_tests {
     #[test]
     fn refills_keep_a_reserve_but_do_not_delay_the_last_jobs() {
         for workers in 2..=MAX_SWEEP_WORKERS {
-            let low = workers + BACKLOG_FEED;
+            let low = workers + BACKLOG_FEED + workers.saturating_sub(16);
             let high = dispatch_target(workers, low, 128, true);
             assert!(high >= low + 2 && high <= (4 * workers).max(128));
             assert_eq!(dispatch_target(workers, low + 1, 128, true), low);
             assert_eq!(dispatch_target(workers, low + 1, 1, true), high);
-            assert_eq!(dispatch_target(workers, 0, 128, false), low);
+            assert_eq!(
+                dispatch_target(workers, 0, 128, false),
+                workers + BACKLOG_FEED
+            );
         }
     }
 
@@ -998,7 +1001,11 @@ fn dispatch_target(workers: usize, in_flight: usize, backlog: usize, batch: bool
     if !batch || workers <= 1 {
         return reserve;
     }
-    let burst = workers.min(16);
+    // Large sweeps need a reserve while the coordinator drains a wave
+    // of completions and stages publication. This dispatches jobs already
+    // claimed, leaving the bounds on outstanding claims and packs intact.
+    let reserve = reserve + workers.saturating_sub(16);
+    let burst = workers.min(32);
     if in_flight > reserve && backlog >= burst {
         reserve
     } else {

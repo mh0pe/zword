@@ -1090,6 +1090,8 @@ fn discover_core(
         reuse_window: !overlaps,
         window: None,
         chunks: CodeChunks::default(),
+        a64_next: (isa == InstructionSet::Aarch64 && !image.uses_arm64e_x1_decoder())
+            .then(A64Next::default),
         // The plain mapping test is exact unless a header or ciphertext
         // range is carved out of an executable segment.
         executable: (!overlaps
@@ -1152,6 +1154,10 @@ fn discover_core(
         gba_pointers: Vec::new(),
         gba_scan: gba::Scan::new(limits.max_scan_bytes),
     };
+    #[cfg(test)]
+    if GENERIC_A64.get() {
+        state.a64_next = None;
+    }
     if state.unwind_row_interiors {
         state.plt_sections = image
             .elf_stub_sections()
@@ -2135,6 +2141,53 @@ struct ObjcTailStubs {
     sources: BTreeMap<u64, u64>,
 }
 
+enum Step {
+    /// A complete A64 word with no control transfer or other discovery effect.
+    A64Next,
+    Full(DecodedInstruction, FlowControl, Option<u64>),
+}
+
+/// Discovery needs no operands for ordinary A64 fallthrough. Remember only
+/// words the standard decoder accepted with that flow, local to this walk.
+/// No address, branch target, bytes from another mapping or failed decode
+/// can be replayed. Extension profiles always go through InstructionDecoder.
+struct A64Next(Vec<u32>);
+
+impl Default for A64Next {
+    fn default() -> Self {
+        Self(vec![0; 1 << Self::BITS])
+    }
+}
+
+impl A64Next {
+    const BITS: u32 = 13;
+
+    fn slot(word: u32) -> usize {
+        (word.wrapping_mul(0x9e37_79b1) >> (32 - Self::BITS)) as usize
+    }
+
+    #[inline]
+    fn decode(&mut self, raw: &[u8; 4]) -> Option<Step> {
+        let word = u32::from_le_bytes(*raw);
+        let slot = &mut self.0[Self::slot(word)];
+        if word != 0 && *slot == word {
+            return Some(Step::A64Next);
+        }
+        let instruction = aarch64::uncached(raw).ok()?;
+        let flow = aarch64::flow(&instruction)?;
+        if flow == FlowControl::Next {
+            *slot = word;
+            Some(Step::A64Next)
+        } else {
+            Some(Step::Full(
+                DecodedInstruction::Aarch64(Ok(instruction), 4),
+                flow,
+                None,
+            ))
+        }
+    }
+}
+
 struct Traversal<'a> {
     image: &'a Image,
     isa: InstructionSet,
@@ -2143,6 +2196,7 @@ struct Traversal<'a> {
     reuse_window: bool,
     window: Option<(u64, Vec<u8>)>,
     chunks: CodeChunks,
+    a64_next: Option<A64Next>,
     /// Merged executable ranges, when membership in them is exactly
     /// `Image::is_executable_address`.
     executable: Option<&'a [ExecutableRange]>,
@@ -2517,8 +2571,19 @@ impl Traversal<'_> {
                 {
                     return Some(cursor + 2);
                 }
-                let Some((instruction, mut flow, literal_pool)) = decoded else {
-                    break;
+                let (instruction, mut flow, literal_pool) = match decoded {
+                    None => break,
+                    Some(Step::A64Next) => {
+                        let end = cursor.wrapping_add(4);
+                        if !self.record_instruction(cursor, end, 4, may_overlap)
+                            || code_end.is_some_and(|limit| end >= limit)
+                        {
+                            break;
+                        }
+                        cursor = end;
+                        continue;
+                    }
+                    Some(Step::Full(instruction, flow, pool)) => (instruction, flow, pool),
                 };
                 if isa == InstructionSet::R5900
                     && matches!(flow, FlowControl::Interrupt | FlowControl::Exception)
@@ -2539,14 +2604,9 @@ impl Traversal<'_> {
                 } else {
                     next
                 };
-                if end <= cursor || (may_overlap && self.decoded.next_start(cursor..end).is_some())
-                {
-                    self.warnings
-                        .insert("instruction overlaps a previously decoded instruction");
+                if !self.record_instruction(cursor, end, instruction.len() as u8, may_overlap) {
                     break;
                 }
-                self.decoded.insert(cursor, instruction.len() as u8);
-                self.decoded_end = self.decoded_end.max(end);
                 if confidence >= CandidateConfidence::Inferred
                     && let Some(pool) = literal_pool
                 {
@@ -2598,7 +2658,7 @@ impl Traversal<'_> {
                         return None;
                     }
                     self.attempts += 1;
-                    let Some((slot_instruction, FlowControl::Next, _)) =
+                    let Some(Step::Full(slot_instruction, FlowControl::Next, _)) =
                         self.decode(slot, read_end, isa, &mut thumb_it)
                     else {
                         self.warnings.insert(if r5900 {
@@ -3501,13 +3561,25 @@ impl Traversal<'_> {
         .is_some()
     }
 
+    #[inline]
+    fn record_instruction(&mut self, cursor: u64, end: u64, len: u8, may_overlap: bool) -> bool {
+        if end <= cursor || (may_overlap && self.decoded.next_start(cursor..end).is_some()) {
+            self.warnings
+                .insert("instruction overlaps a previously decoded instruction");
+            return false;
+        }
+        self.decoded.insert(cursor, len);
+        self.decoded_end = self.decoded_end.max(end);
+        true
+    }
+
     fn decode(
         &mut self,
         address: u64,
         code_end: Option<u64>,
         isa: InstructionSet,
         thumb_it: &mut ThumbItState,
-    ) -> Option<(DecodedInstruction, FlowControl, Option<u64>)> {
+    ) -> Option<Step> {
         if !isa.is_aligned(address) {
             self.warnings.insert(if isa.arm_mode().is_some() {
                 "ARM32 control flow is not aligned to its instruction mode"
@@ -3525,26 +3597,27 @@ impl Traversal<'_> {
         // `address` returns.
         let chunk_start = address & !(CODE_CHUNK_BYTES as u64 - 1);
         let chunk_offset = (address - chunk_start) as usize;
-        let mut chunked = None;
-        if self.reuse_window && self.executable.is_some() {
-            if !self.chunks.chunks.contains_key(&chunk_start)
-                && self.is_executable(chunk_start)
-                && self.decode_read_bytes < self.decode_read_budget
-            {
-                let read_size = CODE_CHUNK_BYTES + CODE_CHUNK_OVERLAP;
-                if let Ok(bytes) = self.image.read_code(chunk_start, read_size) {
-                    self.decode_read_bytes += bytes.len();
-                    self.chunks.insert(chunk_start, bytes);
+        let chunk = if self.reuse_window && self.executable.is_some() {
+            match self.chunks.chunks.get(&chunk_start) {
+                Some(bytes) => Some(bytes),
+                None => {
+                    if self.is_executable(chunk_start)
+                        && self.decode_read_bytes < self.decode_read_budget
+                        && let Ok(bytes) = self
+                            .image
+                            .read_code(chunk_start, CODE_CHUNK_BYTES + CODE_CHUNK_OVERLAP)
+                    {
+                        self.decode_read_bytes += bytes.len();
+                        self.chunks.insert(chunk_start, bytes);
+                    }
+                    self.chunks.chunks.get(&chunk_start)
                 }
             }
-            chunked = self
-                .chunks
-                .chunks
-                .get(&chunk_start)
-                .filter(|bytes| bytes.len().saturating_sub(chunk_offset) >= needed)
-                .map(|_| chunk_offset);
-        }
-        let cached = chunked.or_else(|| {
+        } else {
+            None
+        };
+        let chunk = chunk.filter(|bytes| bytes.len().saturating_sub(chunk_offset) >= needed);
+        let cached = chunk.map(|_| chunk_offset).or_else(|| {
             self.reuse_window
                 .then(|| {
                     self.window.as_ref().and_then(|(start, bytes)| {
@@ -3576,11 +3649,22 @@ impl Traversal<'_> {
             self.window = Some((address, bytes));
             0
         };
-        let bytes = match chunked {
-            Some(_) => &self.chunks.chunks[&chunk_start],
-            None => &self.window.as_ref().expect("code window is populated").1,
-        };
+        let bytes =
+            chunk.unwrap_or_else(|| &self.window.as_ref().expect("code window is populated").1);
         let end = offset + bytes_to_boundary.min(bytes[offset..].len() as u64) as usize;
+        // The same aligned, budgeted and range-clipped read as any other
+        // instruction. A truncated word retains the generic decoder's error.
+        if isa == InstructionSet::Aarch64
+            && let Some(cache) = &mut self.a64_next
+            && let Some(raw) = bytes[offset..end].first_chunk::<4>()
+        {
+            let step = cache.decode(raw);
+            if step.is_none() {
+                self.warnings
+                    .insert("reachable instruction has unsupported control flow");
+            }
+            return step;
+        }
         // v134 discovery of an ARM32 ELF decodes A32 as the current analysis
         // does (`DecodeProfile::System`).
         let profile = if self.arm32_elf_core && self.image.info.format == "elf" || self.gba {
@@ -3667,7 +3751,7 @@ impl Traversal<'_> {
         } else {
             None
         };
-        Some((instruction, flow, literal_pool))
+        Some(Step::Full(instruction, flow, literal_pool))
     }
 
     /// Queue the start of each run of undecoded bytes that decodes as code
@@ -4395,6 +4479,8 @@ impl Traversal<'_> {
 
 #[cfg(test)]
 thread_local! {
+    /// Exercise the full decoder as a reference for ordinary A64 images.
+    static GENERIC_A64: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// Image reads the unreached-code scan made on this thread.
     static GAP_READS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
@@ -5855,6 +5941,72 @@ mod tests {
             stub.evidence,
             [CandidateEvidence::DirectCall { source: 0x1010 }]
         );
+    }
+
+    #[test]
+    fn a64_fallthrough_cache_checks_the_entire_word() {
+        let mut cache = A64Next::default();
+        let nop = 0xd503_201f_u32;
+        let branch = (0x1400_0000..=0x17ff_ffff)
+            .find(|&b| A64Next::slot(b) == A64Next::slot(nop))
+            .unwrap();
+        for word in [
+            0,
+            nop,
+            nop,
+            branch,
+            0xffff_ffff,
+            0x9400_0003,
+            0xd65f_03c0,
+            nop,
+        ] {
+            let bytes = word.to_le_bytes();
+            let full = InstructionDecoder::new(InstructionSet::Aarch64, &bytes, 0x1000).decode();
+            match cache.decode(&bytes) {
+                None => assert!(full.unknown_flow()),
+                Some(Step::A64Next) => assert_eq!(full.flow(), Some(FlowControl::Next)),
+                Some(Step::Full(decoded, flow, pool)) => {
+                    assert!(pool.is_none());
+                    assert_eq!(full.flow(), Some(flow));
+                    assert_eq!(full.direct_target(0x1000), decoded.direct_target(0x1000));
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a64_discovery_matches_full_decoder_at_limits_and_short_reads() {
+        let mut code: Vec<_> = [
+            0xd503_201fu32,
+            0xd503_201f, // repeated NOP
+            0x9400_0004, // BL 0x1018
+            0xb4ff_ffa0, // CBZ x0, 0x1000
+            0x1000_0001, // ADR x1, 0x1010
+            0xd65f_03c0, // RET
+            0xd503_201f,
+            0xd503_201f,
+        ]
+        .into_iter()
+        .flat_map(u32::to_le_bytes)
+        .collect();
+        code.extend_from_slice(&[0xff; 4]);
+        for len in (code.len() - 3)..=code.len() {
+            let image = sectionless_image(0x1000, 183, &code[..len]);
+            for max_instructions in 1..=12 {
+                let limits = DiscoveryLimits {
+                    max_instructions,
+                    ..DiscoveryLimits::default()
+                };
+                let fast = discover(&image, limits);
+                GENERIC_A64.set(true);
+                let full = discover(&image, limits);
+                GENERIC_A64.set(false);
+                assert_eq!(
+                    serde_json::to_value(fast).unwrap(),
+                    serde_json::to_value(full).unwrap()
+                );
+            }
+        }
     }
 
     #[test]

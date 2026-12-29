@@ -236,6 +236,63 @@ class Waterfall(unittest.TestCase):
         self.assertEqual([i["output"] for i in result["items"]], [i["output"] for i in items])
         self.assertEqual(result["workers"], 90)
 
+    def test_invalid_lane_sizes_never_launch_a_child(self):
+        with patch.object(waterfall.subprocess, "run", side_effect=AssertionError):
+            for lanes, sizes in [(1, [3]), (2, []), (2, [3]), (2, [1, 1, 1]),
+                                 (2, [0, 3]), (2, [4, -1]), (2, [1, 1]), (2, [2, 2]),
+                                 (2, [True, 2]), (2, [1.0, 2])]:
+                with self.subTest(lanes=lanes, sizes=sizes), self.assertRaisesRegex(
+                        ValueError, "lane sizes"):
+                    waterfall.run(self.binary, self.manifest, self.dest,
+                                  parallel_images=lanes, lane_sizes=sizes)
+        self.assertFalse(self.dest.exists())
+
+    def test_grouped_preflight_waits_for_tool_and_input_hashes(self):
+        # Force all three jobs to overlap, then fail one before any CLI starts.
+        barrier = threading.Barrier(3, timeout=5)
+        verify = self.root / "verifier"
+        verify.write_bytes(b"unused")
+        digest, validate = waterfall.digest, waterfall.validate_inputs
+
+        def check_tool(path):
+            barrier.wait()
+            if path == verify.resolve():
+                raise OSError("verifier read failed")
+            return digest(path)
+
+        def check_inputs(path):
+            barrier.wait()
+            return validate(path)
+
+        with (patch.object(waterfall, "digest", side_effect=check_tool),
+              patch.object(waterfall, "validate_inputs", side_effect=check_inputs),
+              patch.object(waterfall.subprocess, "run", side_effect=AssertionError),
+              self.assertRaisesRegex(OSError, "verifier read failed")):
+            waterfall.run(self.binary, self.manifest, self.dest, parallel_images=2,
+                          lane_sizes=[1, 2], verify="native", verifier=verify)
+        self.assertFalse(self.dest.exists())
+
+    def test_dedicated_lanes_keep_reversed_order_and_all_fingerprints(self):
+        inputs = json.loads(self.manifest.read_text())
+        inputs.extend(dict(inputs[0], label=label) for label in ["four", "five", "six", "seven"])
+        self.manifest.write_text(json.dumps(inputs))
+        ref, items = self.reference()
+        cpus = list(range(12))
+        masks = threading.local()
+        with (patch.object(waterfall, "physical_cpus", return_value=cpus),
+              patch.object(os, "sched_getaffinity", create=True,
+                           side_effect=lambda _: getattr(masks, "allowed", set(cpus))),
+              patch.object(os, "sched_setaffinity", create=True,
+                           side_effect=lambda _, mask: setattr(masks, "allowed", set(mask)))):
+            result = waterfall.run(self.binary, self.manifest, self.dest, reference=ref,
+                                   workers=12, parallel_images=3, reverse=True, lane_sizes=[1, 1, 5])
+        self.assertEqual([lane["labels"] for lane in result["lanes"]],
+                         [["seven"], ["six"], ["five", "four", "three", "two", "one"]])
+        self.assertEqual([(r["label"], r["output"]) for r in result["items"]],
+                         [(r["label"], r["output"]) for r in reversed(items)])
+        for item in result["items"]:
+            self.assertEqual(waterfall.digest(self.dest / item["file"]), item["output"]["bytes_sha256"])
+
     @unittest.skipUnless(hasattr(os, "sched_setaffinity"), "requires Linux affinity")
     def test_real_lane_affinity_overlap_and_order(self):
         cpus = waterfall.physical_cpus()

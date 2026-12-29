@@ -225,7 +225,7 @@ struct ImageTables {
     pe_x64_handler_cover: OnceLock<Option<crate::unwind_fragments::PeHandlerCover>>,
     /// See [`Image::noreturn_closure_proof`]: one closure for each
     /// [`ClosureSlot`].
-    noreturn_closure: Mutex<[NoReturnClosure; 4]>,
+    noreturn_closure: [std::sync::RwLock<NoReturnClosure>; 4],
     /// See [`Image::elf_slot_definitions`].
     elf_slot_definitions: OnceLock<BTreeMap<u64, ElfSlotDefinition>>,
     checked_plt_slots: OnceLock<Range<u64>>,
@@ -2524,11 +2524,42 @@ impl Image {
         target: u64,
         slot: ClosureSlot,
     ) -> Option<Option<crate::analysis::NoReturnProof>> {
-        self.function_evidence
-            .noreturn_closure
-            .lock()
-            .ok()
-            .and_then(|closure| closure[slot.index()].proofs.get(&target).copied())
+        let closure = &self.function_evidence.noreturn_closure[slot.index()];
+        let lookup = || closure.read().ok()?.proofs.get(&target).copied();
+        // Only settled members are immutable. Never retain a miss, even
+        // after closure, and never join answers from different captures.
+        // Each paged capture owns exactly one set of shared image tables.
+        let Some(id) = self.verified_capture_id() else {
+            return lookup();
+        };
+        if closure.is_poisoned() {
+            return None;
+        }
+        type Hit = (
+            u64,
+            u64,
+            ClosureSlot,
+            Option<crate::analysis::NoReturnProof>,
+        );
+        const SLOTS: usize = 1024;
+        thread_local! {
+            static SETTLED: Box<[Cell<Option<Hit>>]> =
+                (0..SLOTS).map(|_| Cell::new(None)).collect();
+        }
+        SETTLED
+            .try_with(|cache| {
+                let ix = target.wrapping_mul(0x9e3779b97f4a7c15) >> (64 - SLOTS.ilog2());
+                let cell = &cache[ix as usize];
+                if let Some((seen, at, which, answer)) = cell.get()
+                    && (seen, at, which) == (id, target, slot)
+                {
+                    return Some(answer);
+                }
+                let answer = lookup()?;
+                cell.set(Some((id, target, slot, answer)));
+                Some(answer)
+            })
+            .unwrap_or_else(|_| lookup())
     }
 
     /// Remember the settled answers of one component of the no-return
@@ -2544,10 +2575,9 @@ impl Image {
         slot: ClosureSlot,
     ) -> bool {
         const MAX_PROOFS: usize = 1 << 20;
-        let Ok(mut closures) = self.function_evidence.noreturn_closure.lock() else {
+        let Ok(mut closure) = self.function_evidence.noreturn_closure[slot.index()].write() else {
             return false;
         };
-        let closure = &mut closures[slot.index()];
         if closure.closed {
             return false;
         }
@@ -2569,18 +2599,17 @@ impl Image {
 
     /// A search reached its bound. Stop settling answers in its slot.
     pub(crate) fn close_noreturn_closure(&self, slot: ClosureSlot) {
-        if let Ok(mut closures) = self.function_evidence.noreturn_closure.lock() {
-            closures[slot.index()].closed = true;
+        if let Ok(mut closure) = self.function_evidence.noreturn_closure[slot.index()].write() {
+            closure.closed = true;
         }
     }
 
     /// Whether this slot settles no more answers. A lock that cannot be
     /// taken counts as closed.
     pub(crate) fn noreturn_closure_closed(&self, slot: ClosureSlot) -> bool {
-        self.function_evidence
-            .noreturn_closure
-            .lock()
-            .map_or(true, |closures| closures[slot.index()].closed)
+        self.function_evidence.noreturn_closure[slot.index()]
+            .read()
+            .map_or(true, |closure| closure.closed)
     }
 
     /// Address ranges that hold the image's own linking tables rather than
@@ -14130,6 +14159,53 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn closure_reads_isolate_captures_and_never_keep_unsettled_answers() -> Result<()> {
+        use sha2::{Digest, Sha256};
+        let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures/macho_fixups/lld-arm64-chained.dylib");
+        let bytes = std::fs::read(&path)?;
+        let digest = format!("{:x}", Sha256::digest(&bytes));
+        let open = || {
+            Image::open_paged_snapshot(
+                &path,
+                input::PagedSnapshot::capture(File::open(&path)?, bytes.len() as u64, &digest, 2)?,
+            )
+        };
+        let image = open()?;
+        let second = open()?;
+        let peer = image.owned_snapshot().unwrap().open()?;
+        let slot = ClosureSlot {
+            traversal: false,
+            cycles: true,
+        };
+        let other = ClosureSlot {
+            traversal: true,
+            ..slot
+        };
+        let proof = crate::analysis::NoReturnProof {
+            instructions: 4,
+            call_free: true,
+            grounded: false,
+            landing_pads: false,
+        };
+        assert_eq!(image.noreturn_closure_proof(4, slot), None);
+        assert!(peer.record_noreturn_closure_proofs(&[(4, None), (8, Some(proof))], slot));
+        assert_eq!(image.noreturn_closure_proof(4, slot), Some(None));
+        assert_eq!(peer.noreturn_closure_proof(4, slot), Some(None));
+        assert_eq!(second.noreturn_closure_proof(4, slot), None);
+        assert_eq!(image.noreturn_closure_proof(4, other), None);
+        assert!(image.record_noreturn_closure_proofs(&[(4, Some(proof))], other));
+        assert_eq!(image.noreturn_closure_proof(4, other), Some(Some(proof)));
+        assert_eq!(image.noreturn_closure_proof(4, slot), Some(None));
+        image.close_noreturn_closure(slot);
+        assert!(peer.noreturn_closure_closed(slot));
+        assert!(!peer.noreturn_closure_closed(other));
+        assert!(!peer.record_noreturn_closure_proofs(&[(12, None)], slot));
+        assert_eq!(peer.noreturn_closure_proof(8, slot), Some(Some(proof)));
+        Ok(())
     }
 
     #[test]

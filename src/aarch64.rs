@@ -22,7 +22,7 @@ thread_local! {
         std::cell::RefCell::new(vec![None; 1 << DECODE_BITS]);
 }
 
-fn uncached(bytes: &[u8]) -> Result<Instruction, DecodeError> {
+pub(crate) fn uncached(bytes: &[u8]) -> Result<Instruction, DecodeError> {
     InstDecoder::default().decode(&mut U8Reader::new(bytes))
 }
 

@@ -3,8 +3,9 @@
 
 Each parallel lane receives its own physical core set, one active sweep,
 one pending import and one verifier. Items are striped in manifest order
-after optional reversal. Assign the most expensive images to the first
-lanes and specify their respective worker counts with --worker-split.
+after optional reversal. Use --lane-sizes 1,1,5 with three lanes to give
+the first two images dedicated lanes and the remaining five a third.
+Specify the respective worker counts with --worker-split.
 Each lane runs a separate CLI and can use up to 64 physical cores.
 The total can exceed 64 if enough distinct physical cores are available.
 Verification defaults to a full decode. Use --verify trusted only with a
@@ -92,7 +93,21 @@ def allocations(workers, parallel_images, worker_split):
     return lanes
 
 
-def parallel(items, cpus, prepare, sweep, verify):
+def lane_groups(items, lanes, sizes):
+    if sizes is None:
+        return [items[i::lanes] for i in range(lanes)]
+    if (len(sizes) != lanes or not all(type(n) is int and n > 0 for n in sizes)
+            or sum(sizes) != len(items)):
+        raise ValueError("lane sizes must assign each image once, with at least one per lane")
+    groups = []
+    start = 0
+    for size in sizes:
+        groups.append(items[start:start + size])
+        start += size
+    return groups
+
+
+def parallel(items, cpus, prepare, sweep, verify, groups):
     """Each submitting thread pins its own lane. Child threads and processes inherit it."""
     def lane(group, placement):
         before = os.sched_getaffinity(0)
@@ -105,8 +120,8 @@ def parallel(items, cpus, prepare, sweep, verify):
             os.sched_setaffinity(0, before)
 
     with ThreadPoolExecutor(len(cpus)) as pool:
-        futures = [pool.submit(lane, items[i::len(cpus)], placement)
-                   for i, placement in enumerate(cpus)]
+        futures = [pool.submit(lane, group, placement)
+                   for group, placement in zip(groups, cpus, strict=True)]
         rows = {}
         for f in as_completed(futures):
             for row in f.result():
@@ -153,7 +168,8 @@ def native_fingerprint(path, verifier, timeout, env):
 
 
 def run(binary, manifest, output, *, workers=4, reference=None, serial=False, reverse=False,
-        timeout=1800, parallel_images=1, worker_split=None, verify="full", verifier=None, costs=None, estimate_costs=False):
+        timeout=1800, parallel_images=1, worker_split=None, verify="full", verifier=None,
+        costs=None, estimate_costs=False, lane_sizes=None):
     start = time.perf_counter()
     if (not 1 <= workers <= MAX_WORKERS_PER_LANE * parallel_images
             or not math.isfinite(timeout) or timeout <= 0):
@@ -164,6 +180,8 @@ def run(binary, manifest, output, *, workers=4, reference=None, serial=False, re
         raise ValueError("choose either measured or estimated costs")
     if parallel_images == 1 and worker_split is not None:
         raise ValueError("worker split requires multiple images in parallel")
+    if parallel_images == 1 and lane_sizes is not None:
+        raise ValueError("lane sizes require multiple images in parallel")
     if verify not in ("full", "trusted", "native"):
         raise ValueError("unknown verification mode")
     if verify == "trusted" and reference is None:
@@ -172,18 +190,32 @@ def run(binary, manifest, output, *, workers=4, reference=None, serial=False, re
         if verifier is None:
             verifier = Path(__file__).parent / "verify-tsv/target/release/zword-verify-tsv"
         verifier = verifier.resolve(strict=True)
-        verifier_sha = digest(verifier)
+        if lane_sizes is None:
+            verifier_sha = digest(verifier)
     elif verifier is not None:
         raise ValueError("--verifier requires --verify native")
     binary = binary.resolve(strict=True)
     output = output.absolute()
     if os.path.lexists(output):
         raise FileExistsError(output)
-    items = validate_inputs(manifest)
+    if lane_sizes is None:
+        items = validate_inputs(manifest)
+    else:
+        # Hash the tools alongside the manifest's input checks. Resolve
+        # all futures before any importer, sweep or verifier can start.
+        with ThreadPoolExecutor(max_workers=2) as hashes:
+            executable = hashes.submit(digest, binary)
+            if verify == "native":
+                validator = hashes.submit(digest, verifier)
+            items = validate_inputs(manifest)
+            binary_sha = executable.result()
+            if verify == "native":
+                verifier_sha = validator.result()
     if reverse:
         items.reverse()
     if parallel_images > len(items):
         raise ValueError("more parallel lanes than images")
+    groups = lane_groups(items, parallel_images, lane_sizes) if parallel_images > 1 else None
     cpus = allocations(workers, parallel_images, worker_split) if parallel_images > 1 else None
     expected = {}
     if reference is not None:
@@ -200,7 +232,8 @@ def run(binary, manifest, output, *, workers=4, reference=None, serial=False, re
                 raise ValueError("reference input mismatch")
             if verify == "trusted":
                 trusted_output(ref.get("output"))
-    binary_sha = digest(binary)
+    if lane_sizes is None:
+        binary_sha = digest(binary)
     env = {key: value for key, value in os.environ.items() if not key.startswith("ZWORD_")}
 
     def now():
@@ -289,7 +322,7 @@ def run(binary, manifest, output, *, workers=4, reference=None, serial=False, re
         if cpus is None:
             rows = schedule(items, prepare, sweep, check, serial)
         else:
-            rows = parallel(items, cpus, prepare, sweep, check)
+            rows = parallel(items, cpus, prepare, sweep, check, groups)
         if digest(binary) != binary_sha:
             raise ValueError("executable changed during run")
         summary = dict(binary_sha256=binary_sha, workers=workers, serial=serial, reverse=reverse,
@@ -302,8 +335,8 @@ def run(binary, manifest, output, *, workers=4, reference=None, serial=False, re
             summary["estimated_costs"] = True
         if cpus is not None:
             summary["lanes"] = [dict(cpus=placement, workers=len(placement),
-                                     labels=[r["label"] for r in items[i::parallel_images]])
-                                for i, placement in enumerate(cpus)]
+                                     labels=[r["label"] for r in group])
+                                for group, placement in zip(groups, cpus, strict=True)]
         (ready / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")
         # Exclusively claim the new name, then atomically replace the empty
         # directory on the same filesystem. No earlier file can be overwritten.
@@ -331,6 +364,8 @@ def main():
                         help="number of independently pinned lanes sharing the worker budget")
     parser.add_argument("--worker-split", type=lambda s: [int(x) for x in s.split(",")],
                         help="workers per lane, e.g. 22,10 with --workers 32 --parallel-images 2")
+    parser.add_argument("--lane-sizes", type=lambda s: [int(x) for x in s.split(",")],
+                        help="contiguous image counts after reversal, e.g. 1,1,5 for three lanes")
     parser.add_argument("--serial", action="store_true")
     parser.add_argument("--reverse", action="store_true")
     parser.add_argument("--timeout", type=float, default=1800, help="seconds per native command")

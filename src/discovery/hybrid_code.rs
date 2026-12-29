@@ -114,6 +114,7 @@ pub(super) fn discover_x64(
         reuse_window: true,
         window: None,
         chunks: CodeChunks::default(),
+        a64_next: None,
         executable,
         candidates: BTreeMap::new(),
         decoded: DecodedSet::new(span.clone()),
