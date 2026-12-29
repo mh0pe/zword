@@ -1,6 +1,6 @@
 # Indirect dispatch, Xbox scanout and controller tests
 
-The [previous benchmark](../gameplay/README.md) left 1,506 indirect instructions without a recorded destination. This run recovered at least one destination for 603 of them. **903 original sites still have no recorded destination.** The expanded graph exposes 180 more sites, of which 85 have no destination yet. No game executable was patched on disk.
+The [previous benchmark](../gameplay/README.md) left 1,506 indirect instructions without a recorded destination. This run recovered at least one destination for 632 of them. **874 original sites still have no recorded destination.** The expanded graph exposes 180 more sites, of which 84 have no destination yet. No game executable was patched on disk.
 
 ## Results by release
 
@@ -8,17 +8,23 @@ The [previous benchmark](../gameplay/README.md) left 1,506 indirect instructions
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | GameCube Wiicross | 58 / 163 | 105 | 105 / 214 | 109 | 335 | 301 / 918 | 152,732 |
 | Wii Wiicross | 58 / 165 | 107 | 140 / 251 | 111 | 390 | 358 / 1,183 | 152,732 |
-| PS2 Dungeon Game | 45 / 100 | 55 | 86 / 141 | 55 | 149 | 567 / 781 | 20,480 |
-| Xbox Neverball | 442 / 1,078 | 636 | 615 / 1,328 | 713 | 1,211 | 2,865 / 3,494 | 384 |
-| **Total** | **603 / 1,506** | **903** | **946 / 1,934** | **988** | **2,085** | **4,091 / 6,376** | **326,328** |
+| PS2 Dungeon Game | 52 / 100 | 48 | 93 / 141 | 48 | 168 | 567 / 781 | 20,480 |
+| Xbox Neverball | 464 / 1,078 | 614 | 638 / 1,328 | 690 | 1,241 | 2,865 / 3,494 | 384 |
+| **Total** | **632 / 1,506** | **874** | **976 / 1,934** | **958** | **2,134** | **4,091 / 6,376** | **326,328** |
 
 [Per-site ledger](sites.csv) · [Generated C checks](checks.json) · [Source comparisons](source-checks.json) · [Cross-module tests](late.json)
 
 A site is one guest instruction. A pair identifies its destination and transfer kind as well. Recording one destination leaves other possible destinations unproven. In the ledger, filter for an empty `recorded_targets` field and `initial_status=open` to recover the original outstanding list. Include `initial_status=new` to see every outstanding instruction. `live_operand` is the input needed at that point. Some instructions need populated callback objects or an interrupt return context. The 13 outstanding guarded Xbox imports use kernel services and have no recorded in-image address.
 
-* The original 591 pairs grew by 726 calls and 768 jumps. Of 603 sites newly covered in the original list, 224 were reached through complete Xbox routine tests. The other 379 have controlled evidence from dispatch sequences, callback objects and comparator tests. Of the 2,085 pairs, 1,027 appear only in these controlled tests. A slice that terminates at the destination establishes the transition under its input assumptions. It does not establish reachability during normal play.
-* Generated C compiled 664,237 instruction nodes with zero reported translation gaps in these graphs. It passed 2,085 recorded operand replays and 3,868 synthetic dispatch checks. The 65,536-instruction service probes entered 337 pairs. All four service logs matched the previous run byte for byte. The number of normal returns was unchanged. Out-of-context entry probes can require state or services absent from this profile.
+* The original 591 pairs grew by 775 calls and 768 jumps. Of 632 sites newly covered in the original list, 246 were reached through complete Xbox routine tests. The other 386 have controlled evidence from dispatch sequences, callback objects and comparator tests. Of the 2,134 pairs, 1,045 appear only in these controlled tests. A slice that terminates at the destination establishes the transition under its input assumptions. It does not establish reachability during normal play.
+* Generated C compiled 665,021 instruction nodes with zero reported translation gaps in these graphs. It passed 2,134 recorded operand replays and 3,868 synthetic dispatch checks. The 65,536-instruction service probes entered 337 pairs. All four service logs matched the previous run byte for byte. The number of normal returns was unchanged. Out-of-context entry probes can require state or services absent from this profile.
 * The [23 source comparisons](source-checks.json) comprise 17 linked routines and six inline checks. These functional tests do not measure full-game equivalence or speed.
+
+### Independent instruction checks
+
+[Unicorn and generated C](differential.json) agreed on the destination, integer register values and tested link effects in 4,068 trials. One controlled destination was used at each of 1,934 sites. The remaining 2,134 trials used the recorded pairs. The [harness](differential.py) runs the original transfer bytes at the original PC. It checks PowerPC LR and CTR, Xbox stack pointer and return word, and EE integer effects including the actual delay slot and its memory word where applicable. The EE comparison uses the MIPS64 instruction subset exercised here. It covers 141 distinct delay slots. These tests supply input state and cannot establish that a game reaches a site or constructs that state.
+
+The [PS2 JPEG test](resample/evidence.json) added seven sites and 19 pairs, with the five resampling kernels selected by component ratios. The release's in-memory image loader leaves stream callbacks disabled. Of the 48 PS2 sites still open, 45 require image I/O callback paths, two require audio callbacks and one requires a registered exit handler. The test does not supply function pointers for those paths.
 
 ## Xbox display and input
 
@@ -26,7 +32,7 @@ The [Cxbx display adapter](video/README.md) corrects the Xbox texture address ma
 
 The [controller experiment](controller/README.md) runs the same XBE separately in Unicorn with a pre-enumerated virtual Xbox controller. It delivered 93 reports from an SDL2 virtual stick through OHCI transfers, guest interrupts, deferred callbacks and the guest event loop. Opposite directions moved the ball in opposite directions. Generated C starting at the first server step matched [all 630 sampled float words](controller/frame-checks.json) and 225 physics callbacks across 90 ticks. It did not execute the USB stack or draw the screen in that comparison.
 
-**Live input in the displayed Cxbx session remains open.** The guest XID list was empty and only six skipped endpoint-zero descriptors appeared. The [tested build](../gameplay/xbox/console/README.md) disables low-level USB and omits delivery at endpoint 2. The displayed recording is autonomous. Neither a replay nor a second process running controller tests demonstrates a controller operating the visible session.
+**Live input in the displayed Cxbx session remains open.** The guest XID list was empty and only six skipped endpoint-zero descriptors appeared. The [tested build](../gameplay/xbox/console/README.md) disables low-level USB and omits delivery at endpoint 2. The port 1 Duke was attached on the host. This revision routes controller input through high-level XInput. Its USB input handler returns a negative acknowledgment for endpoint 2. Resolving this in the displayed emulator needs an implementation of enumeration and report delivery. The environment lacks the supported Windows build toolchain for Cxbx and the firmware required by xemu. The displayed recording is autonomous. Neither a replay nor a second process running controller tests demonstrates a controller operating the visible session.
 
 ## Late module resolution
 
@@ -57,6 +63,8 @@ python3 "$b/corpus.py" "$z" "$fixtures" "$d/build" -j 4 \
 python3 "$b/services.py" "$fixtures" "$d/build" "$d/replay" --budget 65536
 python3 "$p/late.py" "$z" "$fixtures" "$d/build" >"$d/late.json"
 python3 "$p/audit.py" check "$fixtures" "$d/build" "$d/replay" "$d/late.json" >"$d/checks.json"
+python3 "$p/differential.py" "$fixtures" "$d/build" >"$d/differential.json"
+diff -u "$p/differential.json" "$d/differential.json"
 python3 "$p/ledger.py" "$fixtures" "$d/build" >"$d/sites.csv"
 diff -u "$p/late.json" "$d/late.json"
 diff -u "$p/checks.json" "$d/checks.json"
@@ -72,9 +80,12 @@ python3 "$p/controller/compare_controller.py" "$xbe" "$d/build/xbox.mod" \
 diff -u "$p/controller/frame-checks.json" "$d/pad.json"
 ```
 
-The merge consumes the previous observations, [PowerPC and EE tests](ppc_ee/README.md), Xbox controller, [font](font/README.md), [PNG](png/README.md), [SDL](sdl/README.md), JPEG, table and object manifests. The PowerPC and EE controlled manifests already include their static subset. To regenerate the last three Xbox inputs, set `previous_build` to the 1,754-site build from the gameplay instructions. Rebuilding with the larger graph can change which slices qualify.
+The merge consumes the previous observations, [PowerPC and EE tests](ppc_ee/README.md), [PS2 JPEG](resample/jpeg.py), Xbox controller, [font](font/README.md), [styled text and cleanup](styles/README.md), [PNG](png/README.md), [SDL](sdl/README.md), JPEG, table and object manifests. The PowerPC and EE controlled manifests already include their static subset. To regenerate the last three Xbox inputs, set `previous_build` to the 1,754-site build from the gameplay instructions. Rebuilding with the larger graph can change which slices qualify.
 
 ```sh
+python3 "$p/resample/jpeg.py" "$p/ppc_ee" "$fixtures/ps2/source/demos/bin/dungeon_game.elf" "$d/resample"
+diff -u "$p/resample/ps2.json" "$d/resample/ps2.json"
+diff -u "$p/resample/evidence.json" "$d/resample/evidence.json"
 python3 "$p/codec.py" "$xbe" "$d/jpeg"
 python3 "$p/tables.py" "$xbe" "$previous_build" "$d/tables"
 python3 "$p/object_slices.py" "$xbe" "$previous_build" "$d/objects"

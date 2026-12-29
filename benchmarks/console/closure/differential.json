@@ -1,0 +1,38 @@
+{
+  "gamecube": {
+    "controlled_sites": 214,
+    "recorded_pairs": 335,
+    "link_changes": 286,
+    "delay_slots": 0,
+    "delay_stores": 0,
+    "controlled_target": "0x800037f8",
+    "states_sha256": "49703259ecd581c529386a31cb5ea082ebfbdb75c119b234d5c421eb699325ce"
+  },
+  "wii": {
+    "controlled_sites": 251,
+    "recorded_pairs": 390,
+    "link_changes": 329,
+    "delay_slots": 0,
+    "delay_stores": 0,
+    "controlled_target": "0x80004700",
+    "states_sha256": "b46f412e2d27e9f189eb14b0bf1ea71dfa8bee758bf8a5050fa64dda106dbe23"
+  },
+  "ps2": {
+    "controlled_sites": 141,
+    "recorded_pairs": 168,
+    "link_changes": 248,
+    "delay_slots": 309,
+    "delay_stores": 11,
+    "controlled_target": "0x1505d4",
+    "states_sha256": "3201c438dc00a1aff2dca5904ec158b0d2943859be7c60bbdba38ba5ba55ca8e"
+  },
+  "xbox": {
+    "controlled_sites": 1328,
+    "recorded_pairs": 1241,
+    "link_changes": 1899,
+    "delay_slots": 0,
+    "delay_stores": 0,
+    "controlled_target": "0x11202",
+    "states_sha256": "498a4c4f225b98999174eb68f049f9f0697073ab8f088826a56fb54b39c06f3c"
+  }
+}

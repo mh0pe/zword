@@ -473,10 +473,10 @@ ps2,0x100200,previous,jalr,r8 before delay slot,,,,,0x126ef8,previous
 ps2,0x1027f8,open,jalr,r21 before delay slot,0x1027f4,r29,16,,,
 ps2,0x102e24,open,jalr,r2 before delay slot,0x102e20,r29,16,,,
 ps2,0x1036f8,open,jalr,r2 before delay slot,,,,,,
-ps2,0x103e40,open,jalr,r16 before delay slot,0x103e38,r17,0,,,
-ps2,0x103ee0,open,jalr,r18 before delay slot,0x103ed4,r17,0,,,
-ps2,0x103f74,open,jalr,r2 before delay slot,0x103f6c,r16,0,,,
-ps2,0x1040c0,open,jalr,r19 before delay slot,0x1040b4,r23,18180,,,
+ps2,0x103e40,open,jalr,r16 before delay slot,0x103e38,r17,0,,0x103720 0x107808 0x107810 0x1079b0 0x107c28,resample
+ps2,0x103ee0,open,jalr,r18 before delay slot,0x103ed4,r17,0,,0x103720 0x107808 0x107810 0x1079b0 0x107c28,resample
+ps2,0x103f74,open,jalr,r2 before delay slot,0x103f6c,r16,0,,0x103720 0x107808 0x107810 0x1079b0 0x107c28,resample
+ps2,0x1040c0,open,jalr,r19 before delay slot,0x1040b4,r23,18180,,0x1038e0,resample
 ps2,0x104654,open,jalr,r2 before delay slot,0x104648,r16,16,,,
 ps2,0x1046b0,open,jalr,r19 before delay slot,0x1046a4,r16,16,,,
 ps2,0x104b00,open,jalr,r2 before delay slot,0x104af4,r17,16,,,
@@ -520,9 +520,9 @@ ps2,0x106550,open,jr,r12 before delay slot,0x10654c,r15,0,,0x106558 0x106588 0x1
 ps2,0x106b60,open,jalr,r3 before delay slot,0x106b5c,r17,20,,,
 ps2,0x1077e0,open,jalr,r2 before delay slot,,,,,,
 ps2,0x1095a0,open,jalr,r25 before delay slot,0x10959c,r18,20,,,
-ps2,0x10a2e8,open,jalr,r14 before delay slot,0x10a2dc,r17,18176,,,
-ps2,0x10a54c,open,jalr,r13 before delay slot,0x10a540,r17,18176,,,
-ps2,0x10ac28,open,jalr,r15 before delay slot,0x10ac14,r20,18176,,,
+ps2,0x10a2e8,open,jalr,r14 before delay slot,0x10a2dc,r17,18176,,0x1030b0,resample
+ps2,0x10a54c,open,jalr,r13 before delay slot,0x10a540,r17,18176,,0x1030b0,resample
+ps2,0x10ac28,open,jalr,r15 before delay slot,0x10ac14,r20,18176,,0x1030b0,resample
 ps2,0x10ce24,previous,jr,r15 before delay slot,0x10ce20,r16,0,,0x10ce2c 0x10e2e0 0x10e2fc 0x10e340,previous
 ps2,0x10ce9c,previous,jr,r16 before delay slot,0x10ce98,r12,0,,0x10cea4 0x10d6c8 0x10d80c 0x10d954 0x10db08,previous
 ps2,0x10dfd4,previous,jr,r8 before delay slot,0x10dfd0,r10,0,,0x10dfdc 0x10e000 0x10e03c 0x10e074 0x10e0c0,previous
@@ -1086,7 +1086,7 @@ xbox,0xfba64,open,call,dword ptr [eax + 0xe8],,,,,,
 xbox,0xfbb31,open,call,eax,,,,,,
 xbox,0xfbb72,open,call,dword ptr [eax + ebx],,,,,0x1488b0,controller
 xbox,0xfbed8,open,call,edi,,,,,0x145e20,sdl
-xbox,0xfc1f3,previous,jmp,dword ptr [ebp*4 + 0x1f35bc],,,,,0xfc190 0xfc221,previous
+xbox,0xfc1f3,previous,jmp,dword ptr [ebp*4 + 0x1f35bc],,,,,0xfc190 0xfc221,previous styles
 xbox,0xfc26c,open,jmp,dword ptr [edx*4 + 0x1f3640],,,,,0xfc273 0xfc2a0,tables
 xbox,0xfc39a,open,jmp,dword ptr [edx*4 + 0x1f3814],,,,,0xfc3a1 0xfc472,tables
 xbox,0xfc3f1,open,jmp,dword ptr [edx*4 + 0x1f36c4],,,,,0xfc3f8 0xfc41d 0xfc42f 0xfc45f 0xfc466,tables
@@ -1142,12 +1142,12 @@ xbox,0x101fd8,open,call,edx,,,,,,
 xbox,0x10218a,open,call,eax,,,,,,
 xbox,0x102359,open,call,ecx,,,,,,
 xbox,0x103181,open,jmp,dword ptr [eax*4 + 0x1f4b58],,,,,0x103167 0x103188 0x103193 0x10319f 0x1031d4 0x1031e7 0x1031f4 0x103232 0x103291 0x10348f 0x103499 0x1036f7 0x1037f4,tables
-xbox,0x1039ab,open,call,dword ptr [ebx + 4],,,,,0xfff40,font
-xbox,0x103a1d,open,call,dword ptr [ebx],,,,,0xfff30,font
+xbox,0x1039ab,open,call,dword ptr [ebx + 4],,,,,0xfff40,font styles
+xbox,0x103a1d,open,call,dword ptr [ebx],,,,,0xfff30,font styles
 xbox,0x103ab4,open,call,dword ptr [ebx + 0x10],,,,,,
-xbox,0x103e12,open,call,dword ptr [eax + 0x10],,,,,0x100030,font
-xbox,0x103e4b,new,call,dword ptr [esi + 4],,,,,0xfff40,font
-xbox,0x103e5d,new,call,dword ptr [esi + 8],,,,,0xfff90,font
+xbox,0x103e12,open,call,dword ptr [eax + 0x10],,,,,0x100030,font styles
+xbox,0x103e4b,new,call,dword ptr [esi + 4],,,,,0xfff40,font styles
+xbox,0x103e5d,new,call,dword ptr [esi + 8],,,,,0xfff90,font styles
 xbox,0x107e1b,open,jmp,eax,,,,,,
 xbox,0x10811b,open,jmp,eax,,,,,,
 xbox,0x10859e,open,call,edi,,,,,,
@@ -1283,14 +1283,14 @@ xbox,0x12d8ca,open,call,dword ptr [esi + 0xfc],,,,,,
 xbox,0x12d909,open,call,ecx,,,,,,
 xbox,0x12db5b,open,call,eax,,,,,,
 xbox,0x12dd41,open,call,eax,,,,,,
-xbox,0x12e23c,previous,call,dword ptr [0x213084],,,,,0xcb390,controller font previous sdl
-xbox,0x12e282,previous,call,dword ptr [0x213088],,,,,0xce410,controller font previous sdl
-xbox,0x12e2cd,previous,call,dword ptr [0x21308c],,,,,0xce4a0,controller previous sdl
-xbox,0x12e309,previous,call,dword ptr [0x213090],,,,,0xccdf0,controller font previous sdl
+xbox,0x12e23c,previous,call,dword ptr [0x213084],,,,,0xcb390,controller font previous sdl styles
+xbox,0x12e282,previous,call,dword ptr [0x213088],,,,,0xce410,controller font previous sdl styles
+xbox,0x12e2cd,previous,call,dword ptr [0x21308c],,,,,0xce4a0,controller previous sdl styles
+xbox,0x12e309,previous,call,dword ptr [0x213090],,,,,0xccdf0,controller font previous sdl styles
 xbox,0x12e6a2,open,call,esi,,,,,,
 xbox,0x12e6d1,open,call,ecx,,,,,,
 xbox,0x12f763,open,jmp,dword ptr [ebx*4 + 0x1f9700],,,,,0x12f76a 0x12f77c 0x12f7c1,font tables
-xbox,0x12f80a,open,jmp,dword ptr [edx*4 + 0x1f9720],,,,,0x12f811 0x12f81b 0x12f82d 0x12f858 0x12f9ae 0x12f9ea 0x12fa2c 0x12fa33 0x12fc01,font tables
+xbox,0x12f80a,open,jmp,dword ptr [edx*4 + 0x1f9720],,,,,0x12f811 0x12f81b 0x12f82d 0x12f858 0x12f9ae 0x12f9ea 0x12fa2c 0x12fa33 0x12fc01,font styles tables
 xbox,0x1309e1,open,jmp,dword ptr [esi*4 + 0x1f97a0],,,,,0x1309e8,tables
 xbox,0x1314d2,open,jmp,dword ptr [esi*4 + 0x1f9824],,,,,0x1314e7 0x131527 0x131563 0x1315a3,tables
 xbox,0x131778,open,jmp,dword ptr [eax*4 + 0x1f9834],,,,,0x13177f 0x131e77 0x131f29 0x131fd9,tables
@@ -1355,41 +1355,41 @@ xbox,0x14b83a,open,call,eax,,,,,,
 xbox,0x14b92c,open,call,dword ptr [eax + 8],,,,,0x19d270,font
 xbox,0x14badb,open,call,dword ptr [eax + 0x48],,,,,,
 xbox,0x14bb24,open,call,dword ptr [eax + 0xc],,,,,,
-xbox,0x14bb6a,open,call,dword ptr [eax + 0x48],,,,,0x1875d0,font
+xbox,0x14bb6a,open,call,dword ptr [eax + 0x48],,,,,0x1875d0,font styles
 xbox,0x14bc44,open,call,dword ptr [eax + 0x2c],,,,,,
-xbox,0x14cada,open,call,dword ptr [esi + 4],,,,,0x19d240,font
-xbox,0x14cb24,open,call,dword ptr [eax + 4],,,,,0x19d240,font
-xbox,0x14cc5b,open,jmp,dword ptr [eax + 8],,,,,0x19d270,font
-xbox,0x14cc7b,open,call,dword ptr [ebp + 8],,,,,0x19d270,font
-xbox,0x14cc91,open,call,dword ptr [ebp + 8],,,,,0x19d270,font
-xbox,0x14cca7,open,call,dword ptr [ebp + 8],,,,,0x19d270,font
-xbox,0x14ccbd,open,call,dword ptr [ebp + 8],,,,,0x19d270,font
+xbox,0x14cada,open,call,dword ptr [esi + 4],,,,,0x19d240,font styles
+xbox,0x14cb24,open,call,dword ptr [eax + 4],,,,,0x19d240,font styles
+xbox,0x14cc5b,open,jmp,dword ptr [eax + 8],,,,,0x19d270,font styles
+xbox,0x14cc7b,open,call,dword ptr [ebp + 8],,,,,0x19d270,font styles
+xbox,0x14cc91,open,call,dword ptr [ebp + 8],,,,,0x19d270,font styles
+xbox,0x14cca7,open,call,dword ptr [ebp + 8],,,,,0x19d270,font styles
+xbox,0x14ccbd,open,call,dword ptr [ebp + 8],,,,,0x19d270,font styles
 xbox,0x14ccd3,open,call,dword ptr [ebp + 8],,,,,0x19d270,font
-xbox,0x14cd19,open,call,dword ptr [ebp + 8],,,,,0x19d270,font
+xbox,0x14cd19,open,call,dword ptr [ebp + 8],,,,,0x19d270,font styles
 xbox,0x14cd74,open,call,dword ptr [eax + 4],,,,,,
 xbox,0x14ce54,open,call,dword ptr [eax + 8],,,,,,
-xbox,0x14ce7c,open,call,dword ptr [eax + 0xc],,,,,0x19d250,font
-xbox,0x14ced3,open,call,dword ptr [eax + 4],,,,,0x19d240,font
-xbox,0x14d413,open,call,dword ptr [ebx + 4],,,,,0x19d240,font
-xbox,0x14d44e,open,call,dword ptr [ebx + 8],,,,,0x19d270,font
+xbox,0x14ce7c,open,call,dword ptr [eax + 0xc],,,,,0x19d250,font styles
+xbox,0x14ced3,open,call,dword ptr [eax + 4],,,,,0x19d240,font styles
+xbox,0x14d413,open,call,dword ptr [ebx + 4],,,,,0x19d240,font styles
+xbox,0x14d44e,open,call,dword ptr [ebx + 8],,,,,0x19d270,font styles
 xbox,0x14d4b6,open,call,dword ptr [ebx + 8],,,,,,
 xbox,0x14d62a,open,call,dword ptr [esi + 8],,,,,,
 xbox,0x14d63d,open,call,dword ptr [esi + 4],,,,,,
-xbox,0x14d6ae,open,call,dword ptr [eax + 4],,,,,0x19d240,font
-xbox,0x14d6e6,open,call,dword ptr [ecx + 4],,,,,0x19d240,font
-xbox,0x14d71c,open,call,dword ptr [ebx + 4],,,,,0x19d240,font
-xbox,0x14d74c,open,call,eax,,,,,0x1875b0,font
+xbox,0x14d6ae,open,call,dword ptr [eax + 4],,,,,0x19d240,font styles
+xbox,0x14d6e6,open,call,dword ptr [ecx + 4],,,,,0x19d240,font styles
+xbox,0x14d71c,open,call,dword ptr [ebx + 4],,,,,0x19d240,font styles
+xbox,0x14d74c,open,call,eax,,,,,0x1875b0,font styles
 xbox,0x14d766,open,call,dword ptr [eax + 8],,,,,,
 xbox,0x14d7c9,open,call,eax,,,,,,
 xbox,0x14d7fa,open,call,dword ptr [eax + 8],,,,,0x19d270,font
-xbox,0x14d845,open,call,dword ptr [edi + 8],,,,,0x19d270,font
-xbox,0x14dce7,open,call,dword ptr [ecx + 0xc],,,,,0x194790,font
-xbox,0x14ddf8,open,call,eax,,,,,,
-xbox,0x14de2f,open,call,eax,,,,,,
+xbox,0x14d845,open,call,dword ptr [edi + 8],,,,,0x19d270,font styles
+xbox,0x14dce7,open,call,dword ptr [ecx + 0xc],,,,,0x194790,font styles
+xbox,0x14ddf8,open,call,eax,,,,,0x103e30,styles
+xbox,0x14de2f,open,call,eax,,,,,0x103e30,styles
 xbox,0x14df28,open,call,eax,,,,,,
 xbox,0x14dfcf,open,call,eax,,,,,,
 xbox,0x14dfe1,open,call,dword ptr [edi + 8],,,,,,
-xbox,0x14e002,open,call,dword ptr [eax + 4],,,,,0x19d240,font
+xbox,0x14e002,open,call,dword ptr [eax + 4],,,,,0x19d240,font styles
 xbox,0x14e1b1,open,call,eax,,,,,,
 xbox,0x14e1b8,open,call,dword ptr [esi + 8],,,,,,
 xbox,0x14e2a2,open,call,dword ptr [esi + 8],,,,,,
@@ -1407,16 +1407,16 @@ xbox,0x14e3c6,open,call,eax,,,,,,
 xbox,0x14e3d8,open,call,dword ptr [esi + 8],,,,,,
 xbox,0x14e3fc,open,call,eax,,,,,,
 xbox,0x14e45d,open,call,dword ptr [edi + 8],,,,,,
-xbox,0x14e5bf,open,call,dword ptr [edi + 4],,,,,0x19d240,font
-xbox,0x14e5fa,open,call,dword ptr [edi + 4],,,,,0x19d240,font
-xbox,0x14e688,open,call,eax,,,,,0x187250,font
+xbox,0x14e5bf,open,call,dword ptr [edi + 4],,,,,0x19d240,font styles
+xbox,0x14e5fa,open,call,dword ptr [edi + 4],,,,,0x19d240,font styles
+xbox,0x14e688,open,call,eax,,,,,0x187250,font styles
 xbox,0x14e712,open,call,dword ptr [ebp + 8],,,,,,
 xbox,0x14e73e,open,call,eax,,,,,,
 xbox,0x14e765,open,call,dword ptr [edi + 8],,,,,,
-xbox,0x14e78b,open,call,eax,,,,,,
-xbox,0x14e796,open,call,dword ptr [edi + 8],,,,,,
-xbox,0x14e7a5,open,call,dword ptr [edi + 8],,,,,,
-xbox,0x14e807,open,call,eax,,,,,0x103e30,font
+xbox,0x14e78b,open,call,eax,,,,,0x1873d0,styles
+xbox,0x14e796,open,call,dword ptr [edi + 8],,,,,0x19d270,styles
+xbox,0x14e7a5,open,call,dword ptr [edi + 8],,,,,0x19d270,styles
+xbox,0x14e807,open,call,eax,,,,,0x103e30,font styles
 xbox,0x14e860,open,call,eax,,,,,,
 xbox,0x14e8bc,open,call,edx,,,,,,
 xbox,0x14e8ea,open,call,eax,,,,,,
@@ -1428,91 +1428,91 @@ xbox,0x14eab0,open,call,ecx,,,,,,
 xbox,0x14eb8d,open,call,eax,,,,,,
 xbox,0x14ebb2,open,call,dword ptr [eax + 4],,,,,,
 xbox,0x14ebf5,open,call,eax,,,,,,
-xbox,0x14ece6,open,call,dword ptr [ebp + 4],,,,,0x19d240,font
-xbox,0x14ed35,open,call,dword ptr [ebp + 4],,,,,0x19d240,font
-xbox,0x14ed62,open,call,eax,,,,,0x187570,font
+xbox,0x14ece6,open,call,dword ptr [ebp + 4],,,,,0x19d240,font styles
+xbox,0x14ed35,open,call,dword ptr [ebp + 4],,,,,0x19d240,font styles
+xbox,0x14ed62,open,call,eax,,,,,0x187570,font styles
 xbox,0x14ed6f,open,call,dword ptr [ebp + 8],,,,,,
 xbox,0x14edab,open,call,dword ptr [ebp + 8],,,,,,
-xbox,0x14ee45,open,call,dword ptr [edi + 8],,,,,0x19d270,font
+xbox,0x14ee45,open,call,dword ptr [edi + 8],,,,,0x19d270,font styles
 xbox,0x14f030,open,call,eax,,,,,,
-xbox,0x14f049,open,call,dword ptr [ebp + 8],,,,,0x19d270,font
+xbox,0x14f049,open,call,dword ptr [ebp + 8],,,,,0x19d270,font styles
 xbox,0x14f09e,open,call,eax,,,,,,
 xbox,0x14f0cf,open,call,eax,,,,,,
-xbox,0x14f0f9,open,call,dword ptr [esi + 8],,,,,0x19d270,font
-xbox,0x14f101,open,call,dword ptr [esi + 8],,,,,0x19d270,font
+xbox,0x14f0f9,open,call,dword ptr [esi + 8],,,,,0x19d270,font styles
+xbox,0x14f101,open,call,dword ptr [esi + 8],,,,,0x19d270,font styles
 xbox,0x14f11b,open,call,eax,,,,,,
-xbox,0x14f12f,open,call,eax,,,,,0x187590,font
+xbox,0x14f12f,open,call,eax,,,,,0x187590,font styles
 xbox,0x14f13d,open,call,dword ptr [esi + 8],,,,,,
-xbox,0x14f152,open,call,dword ptr [ebx + 8],,,,,0x19d270,font
+xbox,0x14f152,open,call,dword ptr [ebx + 8],,,,,0x19d270,font styles
 xbox,0x14f182,open,call,eax,,,,,,
-xbox,0x14f192,open,call,dword ptr [esi + 8],,,,,0x19d270,font
-xbox,0x14f1b2,open,call,eax,,,,,0x1873d0,font
+xbox,0x14f192,open,call,dword ptr [esi + 8],,,,,0x19d270,font styles
+xbox,0x14f1b2,open,call,eax,,,,,0x1873d0,font styles
 xbox,0x14f1ce,open,call,eax,,,,,,
 xbox,0x14f1e0,open,call,dword ptr [ebx + 8],,,,,,
-xbox,0x14f1f9,open,call,dword ptr [esi + 8],,,,,0x19d270,font
-xbox,0x14f20b,open,call,dword ptr [esi + 8],,,,,0x19d270,font
-xbox,0x14f735,open,jmp,dword ptr [eax*4 + 0x1f9c28],,,,,0x14f73c 0x14f746 0x14f771 0x14f77f 0x14f78f,font tables
+xbox,0x14f1f9,open,call,dword ptr [esi + 8],,,,,0x19d270,font styles
+xbox,0x14f20b,open,call,dword ptr [esi + 8],,,,,0x19d270,font styles
+xbox,0x14f735,open,jmp,dword ptr [eax*4 + 0x1f9c28],,,,,0x14f73c 0x14f746 0x14f771 0x14f77f 0x14f78f,font styles tables
 xbox,0x14fc16,open,call,eax,,,,,,
-xbox,0x14fc69,open,call,eax,,,,,0x1881b0,font
+xbox,0x14fc69,open,call,eax,,,,,0x1881b0,font styles
 xbox,0x14fdfc,open,call,eax,,,,,0x1880c0,font
-xbox,0x150185,open,call,ecx,,,,,0x1871f0,font
-xbox,0x150192,open,call,dword ptr [eax],,,,,0x19b260,font
-xbox,0x1503ba,open,call,dword ptr [eax + 4],,,,,0x19d240,font
-xbox,0x1503f5,open,call,eax,,,,,0x194220 0x194760 0x195320,font
+xbox,0x150185,open,call,ecx,,,,,0x1871f0,font styles
+xbox,0x150192,open,call,dword ptr [eax],,,,,0x19b260,font styles
+xbox,0x1503ba,open,call,dword ptr [eax + 4],,,,,0x19d240,font styles
+xbox,0x1503f5,open,call,eax,,,,,0x194220 0x194760 0x195320,font styles
 xbox,0x15043e,open,call,eax,,,,,,
 xbox,0x150445,open,call,dword ptr [ebx + 8],,,,,,
 xbox,0x150565,open,call,dword ptr [eax + 0x10],,,,,,
 xbox,0x1509e4,open,call,edx,,,,,,
 xbox,0x150a0b,open,jmp,eax,,,,,,
-xbox,0x150d95,open,call,dword ptr [eax + 0x3c],,,,,0x191a00 0x19b590,font
-xbox,0x150deb,open,call,dword ptr [ebp + 0x3c],,,,,0x19b590,font
-xbox,0x150f2b,open,call,dword ptr [eax + 4],,,,,0x19d240,font
-xbox,0x150fa2,open,call,eax,,,,,0x183870 0x187120 0x1919d0 0x19b560,font
+xbox,0x150d95,open,call,dword ptr [eax + 0x3c],,,,,0x191a00 0x19b590,font styles
+xbox,0x150deb,open,call,dword ptr [ebp + 0x3c],,,,,0x191a00 0x19b590,font styles
+xbox,0x150f2b,open,call,dword ptr [eax + 4],,,,,0x19d240,font styles
+xbox,0x150fa2,open,call,eax,,,,,0x183870 0x187120 0x1919d0 0x19b560,font styles
 xbox,0x150fe8,open,call,dword ptr [eax + 0x14],,,,,,
 xbox,0x150ff0,open,call,dword ptr [ebp + 8],,,,,,
-xbox,0x15111b,open,call,dword ptr [eax + 0x14],,,,,0x1919b0 0x19b540,font
-xbox,0x15114d,open,call,dword ptr [eax + 8],,,,,0x19d270,font
+xbox,0x15111b,open,call,dword ptr [eax + 0x14],,,,,0x1919b0 0x19b540,font styles
+xbox,0x15114d,open,call,dword ptr [eax + 8],,,,,0x19d270,font styles
 xbox,0x1511b3,open,call,dword ptr [esi + 8],,,,,,
-xbox,0x1511f3,open,call,eax,,,,,0x1838c0 0x187140,font
-xbox,0x1511fa,open,call,dword ptr [ebp + 8],,,,,0x19d270,font
-xbox,0x15121f,open,call,dword ptr [ebp + 4],,,,,0x19d240,font
-xbox,0x15125c,open,call,eax,,,,,0x1917e0 0x19b270,font
+xbox,0x1511f3,open,call,eax,,,,,0x1838c0 0x187140,font styles
+xbox,0x1511fa,open,call,dword ptr [ebp + 8],,,,,0x19d270,font styles
+xbox,0x15121f,open,call,dword ptr [ebp + 4],,,,,0x19d240,font styles
+xbox,0x15125c,open,call,eax,,,,,0x1917e0 0x19b270,font styles
 xbox,0x151269,open,call,dword ptr [ebp + 8],,,,,,
-xbox,0x1513ec,open,call,eax,,,,,0x1871f0,font
-xbox,0x15142c,open,call,ecx,,,,,0x1839d0 0x196490,font
-xbox,0x1516d5,previous,call,dword ptr [edi + 4],,,,,0x19d240,font previous
-xbox,0x15170c,previous,call,dword ptr [edi + 4],,,,,0x19d240,font previous
+xbox,0x1513ec,open,call,eax,,,,,0x1871f0,font styles
+xbox,0x15142c,open,call,ecx,,,,,0x1839d0 0x196490,font styles
+xbox,0x1516d5,previous,call,dword ptr [edi + 4],,,,,0x19d240,font previous styles
+xbox,0x15170c,previous,call,dword ptr [edi + 4],,,,,0x19d240,font previous styles
 xbox,0x15176a,open,call,dword ptr [edi + 8],,,,,,
 xbox,0x1518e5,open,call,dword ptr [eax + 8],,,,,,
-xbox,0x151938,open,call,dword ptr [esi + 8],,,,,0x19d270,font
-xbox,0x151958,open,call,dword ptr [esi + 8],,,,,0x19d270,font
-xbox,0x151c26,open,call,dword ptr [edi],,,,,0x19bdb0,font
-xbox,0x151c49,open,call,dword ptr [edi + 4],,,,,0x19be90,font
-xbox,0x151cad,open,call,dword ptr [edi + 4],,,,,0x19be90,font
+xbox,0x151938,open,call,dword ptr [esi + 8],,,,,0x19d270,font styles
+xbox,0x151958,open,call,dword ptr [esi + 8],,,,,0x19d270,font styles
+xbox,0x151c26,open,call,dword ptr [edi],,,,,0x19bdb0,font styles
+xbox,0x151c49,open,call,dword ptr [edi + 4],,,,,0x19be90,font styles
+xbox,0x151cad,open,call,dword ptr [edi + 4],,,,,0x19be90,font styles
 xbox,0x151d61,open,call,dword ptr [edi + 8],,,,,0x19beb0,font
-xbox,0x151e35,open,call,dword ptr [edi + 0xc],,,,,,
-xbox,0x151e63,open,call,dword ptr [esi + 8],,,,,0x19beb0,font
-xbox,0x151e8d,open,call,dword ptr [edi + 8],,,,,0x19beb0,font
+xbox,0x151e35,open,call,dword ptr [edi + 0xc],,,,,0x19c070,styles
+xbox,0x151e63,open,call,dword ptr [esi + 8],,,,,0x19beb0,font styles
+xbox,0x151e8d,open,call,dword ptr [edi + 8],,,,,0x19beb0,font styles
 xbox,0x151ee0,open,call,dword ptr [edi + 0xc],,,,,,
-xbox,0x151fa0,open,call,dword ptr [ebx + 4],,,,,,
-xbox,0x151fe3,open,call,dword ptr [ebx + 4],,,,,,
+xbox,0x151fa0,open,call,dword ptr [ebx + 4],,,,,0x19d240,styles
+xbox,0x151fe3,open,call,dword ptr [ebx + 4],,,,,0x19d240,styles
 xbox,0x15207d,open,call,dword ptr [ebx + 8],,,,,,
 xbox,0x152095,open,call,dword ptr [ebx + 8],,,,,,
 xbox,0x1520ad,open,call,dword ptr [ebx + 8],,,,,,
-xbox,0x152266,open,call,dword ptr [edi + 8],,,,,,
-xbox,0x15227c,open,call,dword ptr [edi + 8],,,,,,
-xbox,0x152292,open,call,dword ptr [edi + 8],,,,,,
+xbox,0x152266,open,call,dword ptr [edi + 8],,,,,0x19d270,styles
+xbox,0x15227c,open,call,dword ptr [edi + 8],,,,,0x19d270,styles
+xbox,0x152292,open,call,dword ptr [edi + 8],,,,,0x19d270,styles
 xbox,0x15247a,open,call,dword ptr [eax + 0x38],,,,,,
 xbox,0x1524c9,open,call,dword ptr [edi + 0x38],,,,,,
-xbox,0x152e6c,open,call,eax,,,,,,
-xbox,0x152eac,open,call,eax,,,,,,
+xbox,0x152e6c,open,call,eax,,,,,0x103e30,styles
+xbox,0x152eac,open,call,eax,,,,,0x103e30,styles
 xbox,0x152f23,open,call,eax,,,,,,
 xbox,0x152f5a,open,call,ecx,,,,,,
 xbox,0x153230,open,call,eax,,,,,,
 xbox,0x15326a,open,call,eax,,,,,,
-xbox,0x1532da,open,call,ecx,,,,,0x103e30,font
+xbox,0x1532da,open,call,ecx,,,,,0x103e30,font styles
 xbox,0x153334,open,call,eax,,,,,,
-xbox,0x15337d,open,call,eax,,,,,0x103e30,font
+xbox,0x15337d,open,call,eax,,,,,0x103e30,font styles
 xbox,0x1533e6,open,call,eax,,,,,,
 xbox,0x153435,open,call,eax,,,,,,
 xbox,0x153488,open,call,eax,,,,,,
@@ -1524,7 +1524,7 @@ xbox,0x153699,open,call,eax,,,,,,
 xbox,0x1536d4,open,call,eax,,,,,,
 xbox,0x153723,open,call,eax,,,,,,
 xbox,0x1537bf,open,call,dword ptr [ecx + 8],,,,,,
-xbox,0x1537fb,open,call,eax,,,,,0x103e30,font
+xbox,0x1537fb,open,call,eax,,,,,0x103e30,font styles
 xbox,0x15390d,open,call,dword ptr [esi + 8],,,,,,
 xbox,0x153950,open,call,eax,,,,,,
 xbox,0x15395b,open,call,dword ptr [ecx + 8],,,,,,
@@ -1540,21 +1540,21 @@ xbox,0x153d24,open,call,eax,,,,,,
 xbox,0x153d52,open,jmp,dword ptr [esi*4 + 0x1f9c3c],,,,,0x153d72,tables
 xbox,0x153d6b,previous,jmp,dword ptr [esi*4 + 0x1f9c3c],,,,,0x153d72 0x153d88 0x153deb,previous
 xbox,0x153ffb,open,call,ecx,,,,,,
-xbox,0x1540ac,open,call,dword ptr [ebx + 4],,,,,0x19d240,font
-xbox,0x1540f1,open,call,ecx,,,,,0x103e30,font
+xbox,0x1540ac,open,call,dword ptr [ebx + 4],,,,,0x19d240,font styles
+xbox,0x1540f1,open,call,ecx,,,,,0x103e30,font styles
 xbox,0x154104,open,call,dword ptr [ebx + 8],,,,,,
-xbox,0x15418c,open,call,dword ptr [ebp + 4],,,,,0x19d240,font
-xbox,0x1541d7,open,call,ecx,,,,,0x103e30,font
+xbox,0x15418c,open,call,dword ptr [ebp + 4],,,,,0x19d240,font styles
+xbox,0x1541d7,open,call,ecx,,,,,0x103e30,font styles
 xbox,0x1541ec,open,call,dword ptr [ebp + 8],,,,,,
-xbox,0x15423e,open,call,dword ptr [eax + 8],,,,,0x19d270,font
+xbox,0x15423e,open,call,dword ptr [eax + 8],,,,,0x19d270,font styles
 xbox,0x154263,open,call,dword ptr [ecx + 4],,,,,,
-xbox,0x1542a6,open,call,dword ptr [ecx + 8],,,,,0x19d270,font
+xbox,0x1542a6,open,call,dword ptr [ecx + 8],,,,,0x19d270,font styles
 xbox,0x1543ea,open,call,eax,,,,,,
-xbox,0x1545c9,open,jmp,dword ptr [ecx*4 + 0x1f9c60],,,,,0x1545d0 0x1545db 0x1545f1 0x1545fc 0x154605 0x15462f 0x15463e 0x15468a 0x1546ad 0x154760,font tables
-xbox,0x1546d8,open,call,dword ptr [edi + 4],,,,,0x19d240,font
-xbox,0x154722,open,call,ecx,,,,,0x103e30,font
+xbox,0x1545c9,open,jmp,dword ptr [ecx*4 + 0x1f9c60],,,,,0x1545d0 0x1545db 0x1545f1 0x1545fc 0x154605 0x15462f 0x15463e 0x15468a 0x1546ad 0x154760,font styles tables
+xbox,0x1546d8,open,call,dword ptr [edi + 4],,,,,0x19d240,font styles
+xbox,0x154722,open,call,ecx,,,,,0x103e30,font styles
 xbox,0x15477f,open,call,dword ptr [ecx + 8],,,,,,
-xbox,0x1547b5,open,call,dword ptr [ecx + 8],,,,,0x19d270,font
+xbox,0x1547b5,open,call,dword ptr [ecx + 8],,,,,0x19d270,font styles
 xbox,0x15524c,open,call,dword ptr [ecx + 0xc],,,,,,
 xbox,0x15526e,open,call,dword ptr [ecx + 8],,,,,,
 xbox,0x15528e,open,call,dword ptr [ecx + 4],,,,,,
@@ -1582,13 +1582,13 @@ xbox,0x155e73,open,call,eax,,,,,,
 xbox,0x155eb4,open,call,ecx,,,,,,
 xbox,0x155ed5,open,call,eax,,,,,,
 xbox,0x155f81,open,call,dword ptr [edi + 4],,,,,,
-xbox,0x1562d7,open,call,ecx,,,,,,
+xbox,0x1562d7,open,call,ecx,,,,,0x156180,styles
 xbox,0x1562f5,open,call,ecx,,,,,,
-xbox,0x156339,open,call,eax,,,,,,
-xbox,0x1563ee,open,call,dword ptr [esi + 8],,,,,,
+xbox,0x156339,open,call,eax,,,,,0x156080 0x156160,styles
+xbox,0x1563ee,open,call,dword ptr [esi + 8],,,,,0x156110,styles
 xbox,0x15640b,open,call,ecx,,,,,,
 xbox,0x15660f,open,call,eax,,,,,,
-xbox,0x15661a,open,call,dword ptr [ebx + 0x1c],,,,,,
+xbox,0x15661a,open,call,dword ptr [ebx + 0x1c],,,,,0x156220,styles
 xbox,0x156680,open,call,edx,,,,,,
 xbox,0x1566bd,open,call,eax,,,,,,
 xbox,0x159676,open,call,eax,,,,,,
@@ -1729,26 +1729,26 @@ xbox,0x17f0fa,open,call,dword ptr [eax],,,,,,
 xbox,0x17f10d,open,call,dword ptr [eax],,,,,,
 xbox,0x180520,previous,call,dword ptr [0x213dbc],,,,,0x1dc930,controller previous
 xbox,0x186cd1,open,call,eax,,,,,,
-xbox,0x18723a,new,jmp,dword ptr [ecx + 0x10],,,,,0x196490,font
-xbox,0x18729e,new,call,dword ptr [ebx + 4],,,,,0x197510,font
-xbox,0x1872e4,new,call,dword ptr [ebx + 8],,,,,0x197770,font
+xbox,0x18723a,new,jmp,dword ptr [ecx + 0x10],,,,,0x196490,font styles
+xbox,0x18729e,new,call,dword ptr [ebx + 4],,,,,0x197510,font styles
+xbox,0x1872e4,new,call,dword ptr [ebx + 8],,,,,0x197770,font styles
 xbox,0x1873fc,new,call,eax,,,,,,
-xbox,0x187406,new,call,dword ptr [ebp + 0xc],,,,,0x197f40,font
+xbox,0x187406,new,call,dword ptr [ebp + 0xc],,,,,0x197f40,font styles
 xbox,0x187699,new,call,dword ptr [edx + 0x48],,,,,,
 xbox,0x187813,new,call,dword ptr [edi + 0x1f8],,,,,,
-xbox,0x187c9a,new,call,dword ptr [ecx + 0x1f8],,,,,0x1974b0,font
-xbox,0x187dca,new,jmp,dword ptr [ecx*4 + 0x1fbda0],,,,,0x187de7,font
+xbox,0x187c9a,new,call,dword ptr [ecx + 0x1f8],,,,,0x1974b0,font styles
+xbox,0x187dca,new,jmp,dword ptr [ecx*4 + 0x1fbda0],,,,,0x187de7,font styles
 xbox,0x187fd7,new,call,ecx,,,,,,
 xbox,0x1880e9,new,call,dword ptr [eax + 0x54],,,,,0x198d40,font
 xbox,0x1881d1,new,call,dword ptr [ecx + 0x68],,,,,,
 xbox,0x188247,new,call,dword ptr [edx + 0x6c],,,,,,
-xbox,0x188748,new,jmp,dword ptr [ebp*4 + 0x1fbdb8],,,,,0x18874f 0x1887ca 0x18880d 0x1889a3 0x188b7d 0x188bab 0x188c98 0x188cde 0x188ed3 0x188fdb 0x189219 0x189350 0x189449 0x189561 0x18963e 0x189713 0x18985f 0x1898fe 0x189910 0x189a88 0x189af3 0x189bb6 0x189e3d 0x189e5c 0x189ebc 0x189f2b 0x189f44 0x18a0c6 0x18a0fc 0x18a10f 0x18a1f2 0x18a2e4 0x18a346 0x18a471 0x18a531 0x18a5eb,font
+xbox,0x188748,new,jmp,dword ptr [ebp*4 + 0x1fbdb8],,,,,0x18874f 0x1887ca 0x18880d 0x1889a3 0x188b7d 0x188bab 0x188c98 0x188cde 0x188ed3 0x188fdb 0x189219 0x189350 0x189449 0x189561 0x18963e 0x189713 0x18985f 0x1898fe 0x189910 0x189a88 0x189af3 0x189bb6 0x189e3d 0x189e5c 0x189ebc 0x189f2b 0x189f44 0x18a0c6 0x18a0fc 0x18a10f 0x18a1f2 0x18a2e4 0x18a346 0x18a471 0x18a531 0x18a5eb,font styles
 xbox,0x1887bc,new,call,dword ptr [ebp + 0x238],,,,,,
 xbox,0x18895e,new,call,dword ptr [edi + 0x258],,,,,,
 xbox,0x188998,new,call,dword ptr [ebp + 0x23c],,,,,,
-xbox,0x1889d0,new,call,dword ptr [ebp + 0x23c],,,,,0x191280 0x191290,font
-xbox,0x1889e3,new,call,dword ptr [ebp + 0x238],,,,,0x18bfd0,font
-xbox,0x1889f5,new,call,dword ptr [ebp + 0x248],,,,,0x191490 0x1914d0,font
+xbox,0x1889d0,new,call,dword ptr [ebp + 0x23c],,,,,0x191280 0x191290,font styles
+xbox,0x1889e3,new,call,dword ptr [ebp + 0x238],,,,,0x18bfd0,font styles
+xbox,0x1889f5,new,call,dword ptr [ebp + 0x248],,,,,0x191490 0x1914d0,font styles
 xbox,0x188a38,new,call,dword ptr [ebp + 0x250],,,,,,
 xbox,0x188b28,new,call,dword ptr [ebx + 0x23c],,,,,,
 xbox,0x188b57,new,call,dword ptr [ebx + 0x238],,,,,,
@@ -1758,8 +1758,8 @@ xbox,0x188c49,new,call,dword ptr [ebp + 0x23c],,,,,0x191280,font
 xbox,0x188c61,new,call,dword ptr [ebp + 0x248],,,,,0x191490,font
 xbox,0x189055,new,call,dword ptr [esi + 0x240],,,,,,
 xbox,0x1891ac,new,jmp,dword ptr [edx*4 + 0x1fc008],,,,,,
-xbox,0x18949b,new,call,dword ptr [ebp + 0x23c],,,,,0x191280 0x191290 0x1912a0,font
-xbox,0x1894ad,new,call,dword ptr [ebp + 0x248],,,,,0x1913c0 0x191490 0x1914d0,font
+xbox,0x18949b,new,call,dword ptr [ebp + 0x23c],,,,,0x191280 0x191290 0x1912a0,font styles
+xbox,0x1894ad,new,call,dword ptr [ebp + 0x248],,,,,0x1913c0 0x191490 0x1914d0,font styles
 xbox,0x189ae1,new,call,dword ptr [ebp + 0x238],,,,,,
 xbox,0x18a084,new,call,dword ptr [ebp + 0x238],,,,,,
 xbox,0x18a1ad,new,call,dword ptr [ebp + 0x23c],,,,,,
@@ -1767,116 +1767,116 @@ xbox,0x18a1c2,new,call,dword ptr [ebp + 0x248],,,,,,
 xbox,0x18a24a,new,call,dword ptr [ebp + 0x23c],,,,,,
 xbox,0x18a265,new,call,dword ptr [ebp + 0x248],,,,,,
 xbox,0x18a275,new,call,dword ptr [ebp + 0x248],,,,,,
-xbox,0x18a360,new,call,dword ptr [ebp + 0x250],,,,,0x18be90,font
-xbox,0x18a608,new,call,dword ptr [ebp + 0x254],,,,,0x18beb0,font
+xbox,0x18a360,new,call,dword ptr [ebp + 0x250],,,,,0x18be90,font styles
+xbox,0x18a608,new,call,dword ptr [ebp + 0x254],,,,,0x18beb0,font styles
 xbox,0x18a632,new,jmp,dword ptr [ecx*4 + 0x1fbff8],,,,,,
 xbox,0x18a9a7,new,call,dword ptr [ebp + 0x240],,,,,,
 xbox,0x18b40e,new,call,dword ptr [ebp + 0x23c],,,,,0x191280,font
 xbox,0x18b738,new,call,dword ptr [ebp + 0x240],,,,,,
 xbox,0x18ba59,new,call,dword ptr [ebp + 0x240],,,,,,
-xbox,0x18bb13,new,call,dword ptr [ebp + 0x240],,,,,0x191280 0x191290 0x191330,font
-xbox,0x18bb3b,new,call,dword ptr [ebp + 0x23c],,,,,0x191280 0x191290 0x1912a0,font
-xbox,0x18bc5e,new,call,dword ptr [ebp + 0x240],,,,,0x191280 0x191290 0x191330,font
-xbox,0x18bc7f,new,call,dword ptr [edx + 0x23c],,,,,0x191280 0x191290 0x1912a0,font
-xbox,0x18bcbe,new,call,dword ptr [ebp + 0x248],,,,,0x1913c0 0x191490 0x1914d0,font
-xbox,0x18c2b3,open,call,dword ptr [esi + 0x248],,,,,,
-xbox,0x18c4c2,open,call,dword ptr [esi + 0x250],,,,,0x18be90,font
-xbox,0x18c635,open,call,dword ptr [esi + 0x240],,,,,0x191280 0x191290 0x191330,font
-xbox,0x18c65f,open,call,dword ptr [esi + 0x23c],,,,,0x191280 0x191290 0x1912a0,font
-xbox,0x18c6e9,open,call,dword ptr [esi + 0x238],,,,,0x18bfd0,font
-xbox,0x18c736,open,call,dword ptr [esi + 0x248],,,,,0x1913c0 0x191490 0x1914d0,font
-xbox,0x18c7ce,open,call,dword ptr [esi + 0x240],,,,,0x191280 0x191290,font
+xbox,0x18bb13,new,call,dword ptr [ebp + 0x240],,,,,0x191280 0x191290 0x191330,font styles
+xbox,0x18bb3b,new,call,dword ptr [ebp + 0x23c],,,,,0x191280 0x191290 0x1912a0,font styles
+xbox,0x18bc5e,new,call,dword ptr [ebp + 0x240],,,,,0x191280 0x191290 0x191330,font styles
+xbox,0x18bc7f,new,call,dword ptr [edx + 0x23c],,,,,0x191280 0x191290 0x1912a0,font styles
+xbox,0x18bcbe,new,call,dword ptr [ebp + 0x248],,,,,0x1913c0 0x191490 0x1914d0,font styles
+xbox,0x18c2b3,open,call,dword ptr [esi + 0x248],,,,,0x191490 0x1914d0,styles
+xbox,0x18c4c2,open,call,dword ptr [esi + 0x250],,,,,0x18be90,font styles
+xbox,0x18c635,open,call,dword ptr [esi + 0x240],,,,,0x191280 0x191290 0x191330,font styles
+xbox,0x18c65f,open,call,dword ptr [esi + 0x23c],,,,,0x191280 0x191290 0x1912a0,font styles
+xbox,0x18c6e9,open,call,dword ptr [esi + 0x238],,,,,0x18bfd0,font styles
+xbox,0x18c736,open,call,dword ptr [esi + 0x248],,,,,0x1913c0 0x191490 0x1914d0,font styles
+xbox,0x18c7ce,open,call,dword ptr [esi + 0x240],,,,,0x191280 0x191290,font styles
 xbox,0x18c8cb,open,call,dword ptr [esi + 0x240],,,,,,
-xbox,0x18c935,open,call,dword ptr [esi + 0x238],,,,,0x18bfd0,font
-xbox,0x18c994,open,call,dword ptr [esi + 0x23c],,,,,0x191280 0x191290,font
-xbox,0x18c9a6,open,call,dword ptr [esi + 0x248],,,,,0x191490 0x1914d0,font
+xbox,0x18c935,open,call,dword ptr [esi + 0x238],,,,,0x18bfd0,font styles
+xbox,0x18c994,open,call,dword ptr [esi + 0x23c],,,,,0x191280 0x191290,font styles
+xbox,0x18c9a6,open,call,dword ptr [esi + 0x248],,,,,0x191490 0x1914d0,font styles
 xbox,0x18cba1,open,call,dword ptr [esi + 0x1f8],,,,,,
 xbox,0x18cf8a,open,call,dword ptr [ebx + 0x1f8],,,,,,
 xbox,0x18cfa6,open,call,dword ptr [ebx + 0x1f8],,,,,,
-xbox,0x18d4da,open,call,dword ptr [ecx + 0x1f8],,,,,0x1974b0,font
+xbox,0x18d4da,open,call,dword ptr [ecx + 0x1f8],,,,,0x1974b0,font styles
 xbox,0x18d5cf,open,call,dword ptr [ecx + 0x1f8],,,,,,
 xbox,0x18ddc3,open,call,dword ptr [ecx + 0x1f8],,,,,,
-xbox,0x18e0a9,open,call,dword ptr [eax + 0x70],,,,,0x199460,font
+xbox,0x18e0a9,open,call,dword ptr [eax + 0x70],,,,,0x199460,font styles
 xbox,0x18e0ca,open,call,dword ptr [eax + 0x70],,,,,,
 xbox,0x18e123,open,call,dword ptr [eax],,,,,,
-xbox,0x18e1a6,open,call,dword ptr [esi + 0x1fc],,,,,0x190b00,font
-xbox,0x18e1c1,open,call,dword ptr [esi + 0x204],,,,,0x190b50,font
+xbox,0x18e1a6,open,call,dword ptr [esi + 0x1fc],,,,,0x190b00,font styles
+xbox,0x18e1c1,open,call,dword ptr [esi + 0x204],,,,,0x190b50,font styles
 xbox,0x18e29c,open,call,ecx,,,,,,
-xbox,0x18e2e4,open,call,dword ptr [esi + 0x208],,,,,0x190bd0,font
-xbox,0x18e2fa,open,call,dword ptr [esi + 0x200],,,,,0x191180,font
+xbox,0x18e2e4,open,call,dword ptr [esi + 0x208],,,,,0x190bd0,font styles
+xbox,0x18e2fa,open,call,dword ptr [esi + 0x200],,,,,0x191180,font styles
 xbox,0x18e3ed,open,call,ebp,,,,,,
 xbox,0x18e497,open,call,dword ptr [esi + 0x20c],,,,,0x190f30,font
 xbox,0x18e4b3,open,call,dword ptr [esi + 0x200],,,,,0x191180,font
 xbox,0x18e68f,open,call,dword ptr [esi + 0x200],,,,,,
 xbox,0x18e6b2,open,call,dword ptr [edx + 4],,,,,,
-xbox,0x18ed29,open,call,dword ptr [esi + 0x288],,,,,0x188420,font
-xbox,0x18f015,open,call,dword ptr [ebx + 0x288],,,,,0x188420,font
-xbox,0x190149,open,call,dword ptr [eax + 0x288],,,,,0x188420,font
+xbox,0x18ed29,open,call,dword ptr [esi + 0x288],,,,,0x188420,font styles
+xbox,0x18f015,open,call,dword ptr [ebx + 0x288],,,,,0x188420,font styles
+xbox,0x190149,open,call,dword ptr [eax + 0x288],,,,,0x188420,font styles
 xbox,0x19058e,open,call,ecx,,,,,,
-xbox,0x1906aa,open,call,dword ptr [ecx + 0x1f8],,,,,0x1974b0,font
-xbox,0x190839,open,call,dword ptr [ecx + 0x1f8],,,,,0x1974b0,font
-xbox,0x190862,open,call,dword ptr [edi + 0x1f8],,,,,0x1974b0,font
-xbox,0x190991,open,call,dword ptr [ecx + 0x1f8],,,,,0x1974b0,font
-xbox,0x1909f1,open,call,dword ptr [ecx + 0x1f8],,,,,0x1974b0,font
+xbox,0x1906aa,open,call,dword ptr [ecx + 0x1f8],,,,,0x1974b0,font styles
+xbox,0x190839,open,call,dword ptr [ecx + 0x1f8],,,,,0x1974b0,font styles
+xbox,0x190862,open,call,dword ptr [edi + 0x1f8],,,,,0x1974b0,font styles
+xbox,0x190991,open,call,dword ptr [ecx + 0x1f8],,,,,0x1974b0,font styles
+xbox,0x1909f1,open,call,dword ptr [ecx + 0x1f8],,,,,0x1974b0,font styles
 xbox,0x19176f,open,call,dword ptr [ecx + 0x23c],,,,,0x191280 0x191290,font
-xbox,0x1919ec,new,call,dword ptr [edx + 8],,,,,0x191820,font
-xbox,0x191ba9,new,call,dword ptr [edi + 0x38],,,,,,
-xbox,0x192999,open,call,dword ptr [esi + 0xa4],,,,,,
+xbox,0x1919ec,new,call,dword ptr [edx + 8],,,,,0x191820,font styles
+xbox,0x191ba9,new,call,dword ptr [edi + 0x38],,,,,0x191880,styles
+xbox,0x192999,open,call,dword ptr [esi + 0xa4],,,,,0x191e00 0x192ff0,styles
 xbox,0x192a01,open,call,dword ptr [esi + 0xb0],,,,,,
-xbox,0x192c94,open,call,dword ptr [esi + 0xa8],,,,,,
+xbox,0x192c94,open,call,dword ptr [esi + 0xa8],,,,,0x191e50 0x193000,styles
 xbox,0x192d82,open,call,dword ptr [esi + 0xac],,,,,,
-xbox,0x192d91,open,call,dword ptr [esi + 0xb0],,,,,,
-xbox,0x1940e1,open,call,dword ptr [esp + 0x2c],,,,,,
-xbox,0x197745,new,call,dword ptr [esi + 0x58],,,,,0x198f10,font
-xbox,0x1977f4,new,call,dword ptr [ebp + 0x18],,,,,0x1981f0,font
-xbox,0x197815,new,call,dword ptr [ebp + 0x24],,,,,0x1982f0,font
-xbox,0x19781d,new,call,dword ptr [ebp + 0x20],,,,,0x1982a0,font
-xbox,0x197825,new,call,dword ptr [ebp + 0x30],,,,,0x1984d0,font
-xbox,0x19782d,new,call,dword ptr [ebp + 0x2c],,,,,0x198490,font
-xbox,0x197846,new,call,dword ptr [ebp + 0x1c],,,,,0x198230,font
+xbox,0x192d91,open,call,dword ptr [esi + 0xb0],,,,,0x192100 0x193240,styles
+xbox,0x1940e1,open,call,dword ptr [esp + 0x2c],,,,,0x193f90 0x194190,styles
+xbox,0x197745,new,call,dword ptr [esi + 0x58],,,,,0x198f10,font styles
+xbox,0x1977f4,new,call,dword ptr [ebp + 0x18],,,,,0x1981f0,font styles
+xbox,0x197815,new,call,dword ptr [ebp + 0x24],,,,,0x1982f0,font styles
+xbox,0x19781d,new,call,dword ptr [ebp + 0x20],,,,,0x1982a0,font styles
+xbox,0x197825,new,call,dword ptr [ebp + 0x30],,,,,0x1984d0,font styles
+xbox,0x19782d,new,call,dword ptr [ebp + 0x2c],,,,,0x198490,font styles
+xbox,0x197846,new,call,dword ptr [ebp + 0x1c],,,,,0x198230,font styles
 xbox,0x1978e5,new,call,eax,,,,,,
-xbox,0x197929,new,call,dword ptr [ebp + 0x5c],,,,,0x199230,font
-xbox,0x19797a,new,call,dword ptr [ebp + 0x1c],,,,,0x198230,font
+xbox,0x197929,new,call,dword ptr [ebp + 0x5c],,,,,0x199230,font styles
+xbox,0x19797a,new,call,dword ptr [ebp + 0x1c],,,,,0x198230,font styles
 xbox,0x19798b,new,call,dword ptr [ebp + 0x5c],,,,,,
-xbox,0x1979aa,new,call,dword ptr [ebp + 0x28],,,,,0x1983e0,font
-xbox,0x1979c6,new,call,eax,,,,,0x1992a0,font
-xbox,0x1979e2,new,call,dword ptr [ebp + 0x40],,,,,0x1989d0,font
-xbox,0x197a03,new,call,dword ptr [ebp + 0x3c],,,,,0x1988c0,font
-xbox,0x197a0b,new,call,dword ptr [ebp + 0x38],,,,,0x1986f0,font
-xbox,0x197cc4,new,jmp,dword ptr [ebx*4 + 0x1fc678],,,,,0x197c96 0x197ccb 0x197cdb,font
+xbox,0x1979aa,new,call,dword ptr [ebp + 0x28],,,,,0x1983e0,font styles
+xbox,0x1979c6,new,call,eax,,,,,0x1992a0,font styles
+xbox,0x1979e2,new,call,dword ptr [ebp + 0x40],,,,,0x1989d0,font styles
+xbox,0x197a03,new,call,dword ptr [ebp + 0x3c],,,,,0x1988c0,font styles
+xbox,0x197a0b,new,call,dword ptr [ebp + 0x38],,,,,0x1986f0,font styles
+xbox,0x197cc4,new,jmp,dword ptr [ebx*4 + 0x1fc678],,,,,0x197c96 0x197ccb 0x197cdb,font styles
 xbox,0x197da8,new,call,dword ptr [ebp + 0x6c],,,,,,
-xbox,0x197f65,new,call,eax,,,,,0x198c50,font
-xbox,0x197f72,new,call,eax,,,,,0x199390,font
-xbox,0x1980f0,new,call,dword ptr [ebx + 0x34],,,,,0x198660,font
-xbox,0x198203,new,call,dword ptr [edi + 0x1f8],,,,,0x1974b0,font
-xbox,0x198250,new,call,eax,,,,,0x1974b0,font
-xbox,0x19826a,new,call,eax,,,,,0x1974b0,font
-xbox,0x1982b9,new,call,dword ptr [ebx + 0x1f8],,,,,0x1974b0,font
-xbox,0x198304,new,call,dword ptr [esi + 0x1f8],,,,,0x1974b0,font
-xbox,0x1983f4,new,call,dword ptr [ebx + 0x1f8],,,,,0x1974b0,font
-xbox,0x1984a3,new,call,dword ptr [edi + 0x1f8],,,,,0x1974b0,font
-xbox,0x1984f4,new,call,dword ptr [edi + 0x1f8],,,,,0x1974b0,font
-xbox,0x19870b,new,call,dword ptr [edi + 0x1f8],,,,,0x1974b0,font
-xbox,0x1988d9,new,call,dword ptr [edi + 0x1f8],,,,,0x1974b0,font
-xbox,0x1989e3,new,call,dword ptr [edi + 0x1f8],,,,,0x1974b0,font
+xbox,0x197f65,new,call,eax,,,,,0x198c50,font styles
+xbox,0x197f72,new,call,eax,,,,,0x199390,font styles
+xbox,0x1980f0,new,call,dword ptr [ebx + 0x34],,,,,0x198660,font styles
+xbox,0x198203,new,call,dword ptr [edi + 0x1f8],,,,,0x1974b0,font styles
+xbox,0x198250,new,call,eax,,,,,0x1974b0,font styles
+xbox,0x19826a,new,call,eax,,,,,0x1974b0,font styles
+xbox,0x1982b9,new,call,dword ptr [ebx + 0x1f8],,,,,0x1974b0,font styles
+xbox,0x198304,new,call,dword ptr [esi + 0x1f8],,,,,0x1974b0,font styles
+xbox,0x1983f4,new,call,dword ptr [ebx + 0x1f8],,,,,0x1974b0,font styles
+xbox,0x1984a3,new,call,dword ptr [edi + 0x1f8],,,,,0x1974b0,font styles
+xbox,0x1984f4,new,call,dword ptr [edi + 0x1f8],,,,,0x1974b0,font styles
+xbox,0x19870b,new,call,dword ptr [edi + 0x1f8],,,,,0x1974b0,font styles
+xbox,0x1988d9,new,call,dword ptr [edi + 0x1f8],,,,,0x1974b0,font styles
+xbox,0x1989e3,new,call,dword ptr [edi + 0x1f8],,,,,0x1974b0,font styles
 xbox,0x198b74,open,call,dword ptr [ebx + 0x10],,,,,,
 xbox,0x198bff,open,call,dword ptr [ebx + 0x10],,,,,,
-xbox,0x199256,new,call,dword ptr [esi + 0x1f8],,,,,0x1974b0,font
-xbox,0x1992c0,new,call,dword ptr [esi + 0x1f8],,,,,0x1974b0,font
-xbox,0x1992d5,new,call,dword ptr [esi + 0x1f8],,,,,0x1974b0,font
-xbox,0x199621,open,jmp,dword ptr [ecx*4 + 0x1fc688],,,,,0x1995ef 0x199628 0x199639,font tables
-xbox,0x199721,open,call,esi,,,,,0x1999c0,font
-xbox,0x199977,open,call,eax,,,,,0x194830 0x194d50 0x1953c0,font
+xbox,0x199256,new,call,dword ptr [esi + 0x1f8],,,,,0x1974b0,font styles
+xbox,0x1992c0,new,call,dword ptr [esi + 0x1f8],,,,,0x1974b0,font styles
+xbox,0x1992d5,new,call,dword ptr [esi + 0x1f8],,,,,0x1974b0,font styles
+xbox,0x199621,open,jmp,dword ptr [ecx*4 + 0x1fc688],,,,,0x1995ef 0x199628 0x199639,font styles tables
+xbox,0x199721,open,call,esi,,,,,0x1999c0,font styles
+xbox,0x199977,open,call,eax,,,,,0x194830 0x194d50 0x1953c0,font styles
 xbox,0x199b74,open,jmp,dword ptr [edi*4 + 0x1fc698],,,,,0x199b7b,tables
 xbox,0x199f41,open,jmp,dword ptr [esi*4 + 0x1fc6ac],,,,,0x199f4d,tables
 xbox,0x199f74,open,call,edi,,,,,,
 xbox,0x19a6d8,open,call,dword ptr [ecx + 0x1f8],,,,,,
-xbox,0x19b267,new,jmp,dword ptr [eax + 0x30],,,,,0x194c30,font
-xbox,0x19b57c,new,call,dword ptr [edx + 8],,,,,0x19b2b0,font
-xbox,0x19b745,new,jmp,dword ptr [edx*4 + 0x1fcd58],,,,,0x19b74c 0x19b74f 0x19b752 0x19b755 0x19b758 0x19b75b 0x19b75e,font
-xbox,0x19bc28,new,call,eax,,,,,0x19b6d0,font
-xbox,0x19cce6,open,call,dword ptr [esp + 0x14],,,,,0x19b6d0,font
-xbox,0x19cfbf,open,call,dword ptr [eax + 0x38],,,,,0x19b310,font
+xbox,0x19b267,new,jmp,dword ptr [eax + 0x30],,,,,0x194c30,font styles
+xbox,0x19b57c,new,call,dword ptr [edx + 8],,,,,0x19b2b0,font styles
+xbox,0x19b745,new,jmp,dword ptr [edx*4 + 0x1fcd58],,,,,0x19b74c 0x19b74f 0x19b752 0x19b755 0x19b758 0x19b75b 0x19b75e,font styles
+xbox,0x19bc28,new,call,eax,,,,,0x19b6d0,font styles
+xbox,0x19cce6,open,call,dword ptr [esp + 0x14],,,,,0x19b6d0,font styles
+xbox,0x19cfbf,open,call,dword ptr [eax + 0x38],,,,,0x19b310,font styles
 xbox,0x19da45,open,jmp,dword ptr [eax*4 + 0x1fce88],,,,,0x19da4c 0x19daad 0x19db95 0x19dc10,tables
 xbox,0x19ddd5,open,jmp,dword ptr [edx*4 + 0x1fcea0],,,,,0x19dddc 0x19dde8 0x19ddf4 0x19de00 0x19de13 0x19de1f 0x19de2b,tables
 xbox,0x1b294d,new,jmp,dword ptr [esp + 0xc],,,,,0x1b2960 0x1b29b2 0x1b2a04 0x1b2a2d 0x1b2a56,font

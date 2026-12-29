@@ -1,0 +1,102 @@
+{
+  "edges": [
+    {
+      "kind": "call",
+      "site": 1064512,
+      "target": 1062688
+    },
+    {
+      "kind": "call",
+      "site": 1064512,
+      "target": 1079304
+    },
+    {
+      "kind": "call",
+      "site": 1064512,
+      "target": 1079312
+    },
+    {
+      "kind": "call",
+      "site": 1064512,
+      "target": 1079728
+    },
+    {
+      "kind": "call",
+      "site": 1064512,
+      "target": 1080360
+    },
+    {
+      "kind": "call",
+      "site": 1064672,
+      "target": 1062688
+    },
+    {
+      "kind": "call",
+      "site": 1064672,
+      "target": 1079304
+    },
+    {
+      "kind": "call",
+      "site": 1064672,
+      "target": 1079312
+    },
+    {
+      "kind": "call",
+      "site": 1064672,
+      "target": 1079728
+    },
+    {
+      "kind": "call",
+      "site": 1064672,
+      "target": 1080360
+    },
+    {
+      "kind": "call",
+      "site": 1064820,
+      "target": 1062688
+    },
+    {
+      "kind": "call",
+      "site": 1064820,
+      "target": 1079304
+    },
+    {
+      "kind": "call",
+      "site": 1064820,
+      "target": 1079312
+    },
+    {
+      "kind": "call",
+      "site": 1064820,
+      "target": 1079728
+    },
+    {
+      "kind": "call",
+      "site": 1064820,
+      "target": 1080360
+    },
+    {
+      "kind": "call",
+      "site": 1065152,
+      "target": 1063136
+    },
+    {
+      "kind": "call",
+      "site": 1090280,
+      "target": 1061040
+    },
+    {
+      "kind": "call",
+      "site": 1090892,
+      "target": 1061040
+    },
+    {
+      "kind": "call",
+      "site": 1092648,
+      "target": 1061040
+    }
+  ],
+  "platform": "ps2",
+  "sha256": "25faee2f98483f7f86d0dd7043e7b506c998728989347c8a38ae8af49c0a1af4",
+  "version": 1
+}

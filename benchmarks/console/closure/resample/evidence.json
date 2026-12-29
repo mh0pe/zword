@@ -1,0 +1,285 @@
+{
+  "caller": 1060756,
+  "initializer": [
+    1058320,
+    1062328
+  ],
+  "observed": [
+    {
+      "kind": "call",
+      "load": 1090268,
+      "method": "IDCT",
+      "selector": null,
+      "site": 1090280,
+      "slot": 18176,
+      "target": 1061040
+    },
+    {
+      "kind": "call",
+      "load": 1090880,
+      "method": "IDCT",
+      "selector": null,
+      "site": 1090892,
+      "slot": 18176,
+      "target": 1061040
+    },
+    {
+      "kind": "call",
+      "load": 1092628,
+      "method": "IDCT",
+      "selector": null,
+      "site": 1092648,
+      "slot": 18176,
+      "target": 1061040
+    },
+    {
+      "kind": "call",
+      "load": 1065140,
+      "method": "YCbCr to RGB",
+      "selector": null,
+      "site": 1065152,
+      "slot": 18180,
+      "target": 1063136
+    },
+    {
+      "kind": "call",
+      "load": 1064504,
+      "method": "row resampling",
+      "selector": [
+        1,
+        1
+      ],
+      "site": 1064512,
+      "slot": 0,
+      "target": 1079304
+    },
+    {
+      "kind": "call",
+      "load": 1064660,
+      "method": "row resampling",
+      "selector": [
+        1,
+        1
+      ],
+      "site": 1064672,
+      "slot": 0,
+      "target": 1079304
+    },
+    {
+      "kind": "call",
+      "load": 1064812,
+      "method": "row resampling",
+      "selector": [
+        1,
+        1
+      ],
+      "site": 1064820,
+      "slot": 0,
+      "target": 1079304
+    },
+    {
+      "kind": "call",
+      "load": 1064504,
+      "method": "row resampling",
+      "selector": [
+        1,
+        2
+      ],
+      "site": 1064512,
+      "slot": 0,
+      "target": 1079312
+    },
+    {
+      "kind": "call",
+      "load": 1064660,
+      "method": "row resampling",
+      "selector": [
+        1,
+        2
+      ],
+      "site": 1064672,
+      "slot": 0,
+      "target": 1079312
+    },
+    {
+      "kind": "call",
+      "load": 1064812,
+      "method": "row resampling",
+      "selector": [
+        1,
+        2
+      ],
+      "site": 1064820,
+      "slot": 0,
+      "target": 1079312
+    },
+    {
+      "kind": "call",
+      "load": 1064504,
+      "method": "row resampling",
+      "selector": [
+        2,
+        1
+      ],
+      "site": 1064512,
+      "slot": 0,
+      "target": 1079728
+    },
+    {
+      "kind": "call",
+      "load": 1064660,
+      "method": "row resampling",
+      "selector": [
+        2,
+        1
+      ],
+      "site": 1064672,
+      "slot": 0,
+      "target": 1079728
+    },
+    {
+      "kind": "call",
+      "load": 1064812,
+      "method": "row resampling",
+      "selector": [
+        2,
+        1
+      ],
+      "site": 1064820,
+      "slot": 0,
+      "target": 1079728
+    },
+    {
+      "kind": "call",
+      "load": 1064504,
+      "method": "row resampling",
+      "selector": [
+        2,
+        2
+      ],
+      "site": 1064512,
+      "slot": 0,
+      "target": 1062688
+    },
+    {
+      "kind": "call",
+      "load": 1064660,
+      "method": "row resampling",
+      "selector": [
+        2,
+        2
+      ],
+      "site": 1064672,
+      "slot": 0,
+      "target": 1062688
+    },
+    {
+      "kind": "call",
+      "load": 1064812,
+      "method": "row resampling",
+      "selector": [
+        2,
+        2
+      ],
+      "site": 1064820,
+      "slot": 0,
+      "target": 1062688
+    },
+    {
+      "kind": "call",
+      "load": 1064504,
+      "method": "row resampling",
+      "selector": [
+        3,
+        1
+      ],
+      "site": 1064512,
+      "slot": 0,
+      "target": 1080360
+    },
+    {
+      "kind": "call",
+      "load": 1064660,
+      "method": "row resampling",
+      "selector": [
+        3,
+        1
+      ],
+      "site": 1064672,
+      "slot": 0,
+      "target": 1080360
+    },
+    {
+      "kind": "call",
+      "load": 1064812,
+      "method": "row resampling",
+      "selector": [
+        3,
+        1
+      ],
+      "site": 1064820,
+      "slot": 0,
+      "target": 1080360
+    }
+  ],
+  "pairs": 19,
+  "remaining": [
+    "0x1027f8",
+    "0x102e24",
+    "0x1036f8",
+    "0x104654",
+    "0x1046b0",
+    "0x104b00",
+    "0x104b60",
+    "0x104bc0",
+    "0x104c10",
+    "0x104c40",
+    "0x104ca0",
+    "0x104d04",
+    "0x104fb0",
+    "0x105010",
+    "0x105064",
+    "0x1050b8",
+    "0x105108",
+    "0x105168",
+    "0x1051c0",
+    "0x105210",
+    "0x105270",
+    "0x1052d0",
+    "0x105330",
+    "0x105c90",
+    "0x105d44",
+    "0x105da4",
+    "0x105e5c",
+    "0x105e74",
+    "0x105ea4",
+    "0x105f04",
+    "0x105f6c",
+    "0x105fc0",
+    "0x106014",
+    "0x106064",
+    "0x1060c4",
+    "0x10612c",
+    "0x10618c",
+    "0x1061ec",
+    "0x106254",
+    "0x1062bc",
+    "0x106374",
+    "0x10648c",
+    "0x106b60",
+    "0x1077e0",
+    "0x1095a0",
+    "0x1287b8",
+    "0x12ead8",
+    "0x12eb10"
+  ],
+  "resampler_setup": [
+    1064064,
+    1064100
+  ],
+  "selector": [
+    1064244,
+    1064296
+  ],
+  "sites": 7
+}

@@ -16,8 +16,11 @@ from verify import check, read, corpus, services, replay_targets
 def feeds(k):
     if k == "xbox":
         return {name: HERE/name/"xbox.json"
-                for name in ("controller","font","jpeg","png","sdl","tables","objects")}
-    return {"ppc_ee": HERE/"ppc_ee/controlled"/(k+".json")}
+                for name in ("controller","font","styles","jpeg","png","sdl","tables","objects")}
+    inputs = {"ppc_ee": HERE/"ppc_ee/controlled"/(k+".json")}
+    if k == "ps2":
+        inputs["resample"] = HERE/"resample/ps2.json"
+    return inputs
 
 
 def sets(k):
@@ -63,7 +66,7 @@ def verify(k, fixtures, build, replay, late):
     check(len(probes)==service["entered_pairs"], "service count")
     # Distinguish real function exercises from branch, manager and table slices.
     routines = previous.union(*(v for n,v in incoming.items()
-                                 if n in ("controller","font","jpeg","png","sdl")))
+                                 if n in ("controller","font","styles","jpeg","png","sdl")))
     types = Counter(op for _,_,op in merged-previous)
     pending = sorted(sites-with_target)
     remaining = sorted(baseline-with_target)
