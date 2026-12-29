@@ -890,7 +890,7 @@ mod tests {
     #[test]
     fn thumb_link_it_rejects_stale_slots_and_effects() {
         let (g, ir) = body(&[0xbf14, 0x2003, 0x2107, 0x4770]);
-        let rejected = |graph, lifted| {
+        let rejected = |graph: &FunctionGraph, lifted: &FunctionIr| {
             assert!(verify(graph, lifted).is_none_or(|p| !p.preserves_link_if_premises_hold));
         };
         assert!(verify(&g, &ir).unwrap().read_only_leaf);
