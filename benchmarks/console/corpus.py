@@ -65,7 +65,7 @@ int main(void){
         if(s.mem==MAP_FAILED)return 2;
         s.r[SP]=BASE+RAM-4096;
         s.flags=2;s.x87_control=0x37f;
-        int rc=zrun_at(&s,entry,4096);
+        int rc=zrun_at(&s,entry,PROBE_BUDGET);
         printf("%x %d %x\n",entry,rc,s.pc);
         if(munmap(s.mem,RAM))return 3;
     }
@@ -74,7 +74,7 @@ int main(void){
 """
 
 
-def probe(kind, image, graph, mod):
+def probe(kind, image, graph, mod, budget=4096):
     power = kind in ("gamecube","wii")
     base = 0x80000000 if power else 0
     size = (24 if power else 32) << 20
@@ -91,7 +91,7 @@ def probe(kind, image, graph, mod):
         src = td/"probe.c"
         src.write_text(PROBE)
         subprocess.run([CC,"-O0","-std=c11","-I",mod,src,mod/"guest.so","-lm",
-                        f"-DSP={sp}",f"-DRAM={size}u",f"-DBASE={base}u","-o",td/"probe"],
+                        f"-DPROBE_BUDGET={int(budget)}u", f"-DSP={sp}",f"-DRAM={size}u",f"-DBASE={base}u","-o",td/"probe"],
                        check=True)
         entries = sorted(map(int,graph["entries"]))
         p = subprocess.run([td/"probe"],input="".join(f"{a:x}\n" for a in entries),text=True,
@@ -131,17 +131,24 @@ def additions(kind,image,starts,prior):
     return sorted(extra-starts)
 
 
-def build(binary, fixtures, out, jobs, prior=()):
+def build(binary, fixtures, out, jobs, prior=(), bindings=None, supplemental=None):
     out.mkdir(parents=True)
     def translate(kind):
         img = fixtures/FILES[kind]
         _, starts = candidates(kind,img)
         pcs = out/(kind+".pcs")
         extra = additions(kind,img,starts,prior)
+        if supplemental:
+            known = json.loads(supplemental.read_text())[kind]
+            spans = executable(kind,img)
+            if not all(any(a <= va < b for a,b in spans) for va in known):
+                raise ValueError(f"{kind} supplemental entry outside text")
+            extra = sorted((set(extra) | set(known)) - set(starts))
         (out/(kind+".extra")).write_text("".join(f"{a:#x}\n" for a in extra))
         pcs.write_text("".join(f"{a:#x}\n" for a in sorted(starts)+extra))
         with (out/(kind+".graph")).open("w") as f:
-            subprocess.run([binary,kind,img,"--entries",pcs,"--module-dir",out/(kind+".mod")],
+            options = ["--bindings", bindings/(kind+".json")] if bindings else []
+            subprocess.run([binary,kind,img,"--entries",pcs,"--module-dir",out/(kind+".mod"),*options],
                            stdout=f,check=True)
     def compile_unit(path):
         subprocess.run([CC,"-std=c11","-O0","-ffp-contract=off","-fPIC","-c",path,
@@ -178,9 +185,11 @@ if __name__ == "__main__":
     parser.add_argument("-j",type=int,default=6)
     parser.add_argument("--extend-from",action="append",type=Path,default=[],
                         help="prior output on the same inputs, repeat once per earlier round")
+    parser.add_argument("--bindings",type=Path,help="directory of PLATFORM.json trace manifests")
+    parser.add_argument("--supplemental",type=Path,help="fixed extra PCs by platform, excluded from counts")
     args = parser.parse_args()
     start = time.monotonic()
-    build(args.binary.resolve(),args.fixtures,args.output,args.j,args.extend_from)
+    build(args.binary.resolve(),args.fixtures,args.output,args.j,args.extend_from,args.bindings,args.supplemental)
     with ThreadPoolExecutor(args.j) as pool:
         results = list(pool.map(lambda k: check(args.fixtures,args.output,k),FILES))
     print(json.dumps({"results":results,"seconds":time.monotonic()-start},indent=2))

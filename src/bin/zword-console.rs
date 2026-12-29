@@ -24,6 +24,9 @@ struct Args {
     /// Maximum number of instruction nodes
     #[arg(long, default_value_t = 4096)]
     limit: usize,
+    /// Include observed guest targets from an image-specific JSON binding manifest.
+    #[arg(long, conflicts_with = "rel_base")]
+    bindings: Option<PathBuf>,
     /// Add a possible indirect target (repeatable)
     #[arg(long,value_parser=number)]
     target: Vec<u32>,
@@ -78,7 +81,7 @@ fn run(args: Args) -> Res<()> {
         Image {
             entry: base,
             symbols: Default::default(),
-            sections: vec![(base, bytes)],
+            sections: vec![(base, bytes.clone())],
         }
     } else if let Some(base) = args.rel_base {
         if arch != Target::Power {
@@ -87,6 +90,21 @@ fn run(args: Args) -> Res<()> {
         console::power::rel(&bytes, base)?
     } else {
         arch.load(&bytes)?
+    };
+    let observations = if let Some(ref manifest) = args.bindings {
+        if args.rel_base.is_some() {
+            return Err("runtime bindings require a fixed image".into());
+        }
+        read_bindings(
+            manifest,
+            &args.platform,
+            arch,
+            &img,
+            &bytes,
+            args.raw_base.is_some(),
+        )?
+    } else {
+        Bindings::new()
     };
     let entry = if args.entry == "entry" {
         img.entry
@@ -120,6 +138,7 @@ fn run(args: Args) -> Res<()> {
             &roots,
             2_000_000,
             &[],
+            &observations,
         )?;
         if graph.gaps.values().any(|s| s == "instruction limit") {
             return Err("shared image exceeds node limit".into());
@@ -148,6 +167,7 @@ fn run(args: Args) -> Res<()> {
             &roots,
             args.limit,
             &args.stop_at,
+            &observations,
         )
     };
     let mut layout = plan(&args.target)?;

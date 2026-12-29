@@ -40,6 +40,8 @@ pub fn mask(n: u32) -> u32 {
 }
 
 mod analysis;
+mod bindings;
+pub use bindings::{Bindings, read_bindings};
 mod emit;
 pub mod power;
 pub mod ps2;

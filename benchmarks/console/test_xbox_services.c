@@ -1,0 +1,339 @@
+/* Build against a generated Xbox replay.h. All addresses are guest addresses. */
+#ifndef Z_CONSOLE_SERVICES
+#define Z_CONSOLE_SERVICES 1
+#endif
+#include "replay.h"
+#include <assert.h>
+#include <stdio.h>
+
+static u8 ram[0x40000];
+static CPU cpu;
+static CPU *const s=&cpu;
+static ZXbox x;
+enum { SP=0x1100, PTR=0x1400, OUT=0x1500, DATA=0x1800, HEAP=0x8000 };
+
+static void reset(void) {
+    cpu=(CPU){.mem=ram,.base=0x1000,.size=sizeof ram};
+    memset(ram,0,sizeof ram);
+    x=(ZXbox){0};
+    zx_bind(s,&x);
+    assert(s->service==zx_service && s->platform==&x);
+}
+
+/* Exercise the same ABI as the lifted import thunks. An unsupported service
+ * must leave the live registers, return address and caller's cleanup intact. */
+static u32 call(const char *name,int ok,u32 bytes,const u32 *args) {
+    assert(!s->fault && zx_supports(name));
+    s->r[4]=SP;
+    wr32(s,SP,0x12345678);
+    for (u32 i=0;i<bytes;i+=4) wr32(s,SP+4+i,args[i/4]);
+    CPU old=*s;
+    int error=s->service(s,name,0x4000);
+    assert((error==0)==ok);
+    assert(!s->fault && rd32(s,SP)==0x12345678);
+    if (ok) assert(s->r[4]==SP+bytes+4);
+    else assert(!memcmp(old.r,s->r,sizeof old.r));
+    return (u32)s->r[0];
+}
+#define K(id,name,n) "xboxkrnl!" #id ":" #name ":stdcall:" #n
+#define CALL(id,name,n,...) call(K(id,name,n),1,n,(u32[]){__VA_ARGS__})
+#define MISS(id,name,n,...) call(K(id,name,n),0,n,(u32[]){__VA_ARGS__})
+
+static void test_abi(void) {
+    reset();
+    s->r[4]=SP;
+    assert(!zx_supports(NULL) && !zx_supports(K(53,InterlockedIncrement,4)));
+    assert(s->service(s,K(1,AvGetSavedDataAddress,8),0) && s->r[4]==SP);
+    CALL(4,AvSetSavedDataAddress,4,DATA);
+    assert(CALL(1,AvGetSavedDataAddress,0,0)==DATA);
+    s->r[1]=PTR; s->r[2]=9;
+    wr32(s,PTR,UINT32_MAX);
+    assert(!call("xboxkrnl!53:InterlockedIncrement:fastcall:4",1,0,NULL));
+    assert(rd32(s,PTR)==0);
+    assert(call("xboxkrnl!52:InterlockedDecrement:fastcall:4",1,0,NULL)==UINT32_MAX);
+    assert(call("xboxkrnl!54:InterlockedExchange:fastcall:8",1,0,NULL)==UINT32_MAX);
+    assert(rd32(s,PTR)==9);
+    s->r[1]=SP;
+    call("xboxkrnl!54:InterlockedExchange:fastcall:8",0,0,NULL);
+    assert(CALL(301,RtlNtStatusToDosError,4,0xc0000034)==2);
+    assert(CALL(301,RtlNtStatusToDosError,4,0x80070005)==5);
+    MISS(301,RtlNtStatusToDosError,4,0xc1234567);
+    MISS(289,RtlInitAnsiString,8,SP,DATA);
+    CALL(289,RtlInitAnsiString,8,PTR,0);
+    assert(!rd64(s,PTR));
+    s->r[4]=s->base+s->size-4;
+    assert(s->service(s,K(4,AvSetSavedDataAddress,4),0));
+    assert(s->fault==1 && s->r[4]==s->base+s->size-4 && x.av_saved==DATA);
+}
+
+static void test_msr(void) {
+    reset();
+    const u64 snapshot=UINT64_C(0x89abcdef01234567);
+    s->r[0]=42; s->r[1]=0x2a; s->r[2]=99;
+    s->flags=0x246; s->r[4]=SP;
+    assert(s->service(s,"xbox.rdmsr",0x14780c));
+    assert(s->service(s,"xbox.wrmsr",0));
+    assert(s->r[0]==42 && s->r[2]==99);
+    x.msr[0]=(ZXMsr){.valid=true,.index=0x2a,.value=snapshot};
+    assert(!s->service(s,"xbox.rdmsr",0x14780c));
+    assert(s->r[0]==0x01234567 && s->r[2]==0x89abcdef);
+    assert(s->service(s,"xbox.wrmsr",0)); /* read-only, even for the same value */
+    x.msr[0].write_mask=UINT64_C(0x0000000100000001);
+    s->r[0]^=2;
+    assert(s->service(s,"xbox.wrmsr",0) && x.msr[0].value==snapshot);
+    s->r[0]^=3; s->r[2]^=1;
+    assert(!s->service(s,"xbox.wrmsr",0));
+    assert(x.msr[0].value==(snapshot^x.msr[0].write_mask));
+    s->r[0]=s->r[2]=0;
+    x.msr[1]=x.msr[0];
+    assert(s->service(s,"xbox.rdmsr",0x14780c) && !s->r[0] && !s->r[2]);
+    x.msr[1].valid=false;
+    assert(!s->service(s,"xbox.rdmsr",0x14780c));
+    assert(s->r[0]==0x01234566 && s->r[2]==0x89abcdee);
+    assert(s->flags==0x246 && s->r[1]==0x2a && s->r[4]==SP && !s->fault);
+}
+
+static void test_clocks(void) {
+    reset();
+    MISS(126,KeQueryPerformanceCounter,0,0);
+    assert(s->service(s,"xbox.rdtsc",0));
+    assert(s->service(s,"xbox.cpuid",0));
+    s->r[0]=1; s->r[1]=0;
+    x.cpuid[0].valid=true; x.cpuid[0].leaf=1; x.cpuid[0].eax=10;
+    x.cpuid[0].ebx=11; x.cpuid[0].ecx=12; x.cpuid[0].edx=13;
+    assert(!s->service(s,"xbox.cpuid",0));
+    assert(s->r[0]==10 && s->r[1]==12 && s->r[2]==13 && s->r[3]==11 && s->r[4]==SP);
+    assert(!s->service(s,"xbox.wbinvd",0));
+    x.counter_hz=3; x.tsc_hz=733000000; x.tsc=UINT32_MAX;
+    assert(CALL(127,KeQueryPerformanceFrequency,0,0)==3 && s->r[2]==0);
+    wr64(s,PTR,0u-UINT64_C(5000000));
+    assert(CALL(99,KeDelayExecutionThread,12,0,0,PTR)==0 && x.counter==1);
+    CALL(99,KeDelayExecutionThread,12,0,0,PTR);
+    assert(CALL(126,KeQueryPerformanceCounter,0,0)==3 && s->r[2]==0);
+    assert(!s->service(s,"xbox.rdtsc",0) && s->r[2]==1 && s->r[0]==732999999);
+    CALL(128,KeQuerySystemTime,4,OUT);
+    assert(rd64(s,OUT)==10000000);
+    wr64(s,PTR,UINT64_C(116444736000000000)); /* 1970-01-01, Thursday */
+    CALL(305,RtlTimeToTimeFields,8,PTR,OUT);
+    assert(rd16(s,OUT)==1970 && rd16(s,OUT+2)==1 && rd16(s,OUT+4)==1 && rd16(s,OUT+14)==4);
+    assert(CALL(304,RtlTimeFieldsToTime,8,OUT,DATA)==1);
+    assert(rd64(s,DATA)==rd64(s,PTR));
+    wr16(s,OUT,1900); wr16(s,OUT+2,2); wr16(s,OUT+4,29);
+    assert(CALL(304,RtlTimeFieldsToTime,8,OUT,DATA)==0);
+    wr16(s,OUT,2000); wr16(s,OUT+12,987);
+    assert(CALL(304,RtlTimeFieldsToTime,8,OUT,DATA)==1);
+    CALL(305,RtlTimeToTimeFields,8,DATA,PTR);
+    assert(rd16(s,PTR+12)==987 && rd16(s,PTR+14)==2);
+    wr64(s,PTR,INT64_MAX);
+    CALL(305,RtlTimeToTimeFields,8,PTR,OUT);
+    assert(rd16(s,OUT)==30828 && rd16(s,OUT+2)==9);
+}
+
+static void test_memory(void) {
+    reset();
+    MISS(165,MmAllocateContiguousMemory,4,1);
+    x.heap_base=HEAP; x.heap_physical=0x2000; x.heap_bytes=0x6000;
+    u32 p=CALL(166,MmAllocateContiguousMemoryEx,20,5000,0x2000,0x5fff,0x4000,4);
+    assert(p==HEAP+0x2000);
+    assert(CALL(173,MmGetPhysicalAddress,4,p+23)==0x4017);
+    assert(CALL(180,MmQueryAllocationSize,4,p)==8192);
+    assert(!CALL(165,MmAllocateContiguousMemory,4,8193));
+    assert(CALL(165,MmAllocateContiguousMemory,4,8192)==HEAP);
+    CALL(175,MmLockUnlockBufferPages,12,p,5000,0);
+    MISS(171,MmFreeContiguousMemory,4,p);
+    CALL(175,MmLockUnlockBufferPages,12,p,5000,1);
+    CALL(178,MmPersistContiguousMemory,12,p,5000,1);
+    MISS(171,MmFreeContiguousMemory,4,p);
+    CALL(178,MmPersistContiguousMemory,12,p,5000,0);
+    CALL(171,MmFreeContiguousMemory,4,p);
+    MISS(171,MmFreeContiguousMemory,4,p);
+    assert(CALL(165,MmAllocateContiguousMemory,4,1)==p);
+}
+
+static void test_vm(void) {
+    reset();
+    enum { VM=0x10000 };
+    wr32(s,OUT,4097);
+    MISS(184,NtAllocateVirtualMemory,20,PTR,0,OUT,0x3000,4);
+    wr32(s,VM,123);
+    x.vm_base=VM; x.vm_bytes=0x30000;
+    assert(!z_in(s,VM-1,2) && s->fault==1);
+    s->fault=0;
+    assert(!CALL(184,NtAllocateVirtualMemory,20,PTR,0,OUT,0x2000,4));
+    assert(rd32(s,PTR)==VM && rd32(s,OUT)==8192);
+    assert(!z_in(s,VM,1) && s->fault==1);
+    s->fault=0;
+    assert(CALL(184,NtAllocateVirtualMemory,20,PTR,0,OUT,0x3000,4)==0xc0000018);
+    wr32(s,PTR,VM+1); wr32(s,OUT,64);
+    assert(!CALL(184,NtAllocateVirtualMemory,20,PTR,0,OUT,0x1000,4));
+    assert(rd32(s,PTR)==VM && rd32(s,OUT)==4096 && !rd32(s,VM));
+    wr32(s,VM,1234);
+    assert(!CALL(184,NtAllocateVirtualMemory,20,PTR,0,OUT,0x1000,4));
+    assert(rd32(s,VM)==1234);
+    assert(!z_in(s,VM+4095,2) && s->fault==1);
+    s->fault=0;
+    wr32(s,OUT,8192);
+    assert(!CALL(184,NtAllocateVirtualMemory,20,PTR,0,OUT,0x1000,4));
+    assert(z_in(s,VM-2,8194));
+    assert(!CALL(199,NtFreeVirtualMemory,12,PTR,OUT,0x4000));
+    assert(!z_in(s,VM,1) && s->fault==1);
+    s->fault=0;
+    assert(!CALL(184,NtAllocateVirtualMemory,20,PTR,0,OUT,0x1000,4));
+    assert(!rd32(s,VM));
+    wr32(s,OUT,0); wr32(s,PTR,VM+4096);
+    assert(CALL(199,NtFreeVirtualMemory,12,PTR,OUT,0x8000)==0xc000009f);
+    wr32(s,PTR,VM);
+    assert(!CALL(199,NtFreeVirtualMemory,12,PTR,OUT,0x8000));
+    assert(rd32(s,OUT)==8192 && rd32(s,PTR)==VM);
+    assert(!zx_vm_access(&x,VM,1));
+    wr32(s,PTR,0); wr32(s,OUT,0x10000);
+    assert(!CALL(184,NtAllocateVirtualMemory,20,PTR,0,OUT,0x101000,4));
+    assert(rd32(s,PTR)==0x30000 && zx_vm_access(&x,0x3ffff,2));
+    wr32(s,PTR,0); wr32(s,OUT,0x30000);
+    assert(CALL(184,NtAllocateVirtualMemory,20,PTR,0,OUT,0x3000,4)==0xc0000017);
+    assert(!rd32(s,PTR) && rd32(s,OUT)==0x30000);
+    MISS(184,NtAllocateVirtualMemory,20,PTR,0,OUT,0x3000,2);
+    MISS(199,NtFreeVirtualMemory,12,PTR,OUT,0xc000);
+}
+
+static void test_state(void) {
+    reset();
+    MISS(104,KeGetCurrentThread,0,0);
+    x.thread=DATA; x.irql=2;
+    assert(CALL(104,KeGetCurrentThread,0,0)==DATA);
+    assert(CALL(103,KeGetCurrentIrql,0,0)==2);
+    assert(CALL(238,NtYieldExecution,0,0)==0x40000024);
+    CALL(291,RtlInitializeCriticalSection,4,PTR);
+    CALL(277,RtlEnterCriticalSection,4,PTR);
+    assert(CALL(306,RtlTryEnterCriticalSection,4,PTR)==1);
+    assert(rd32(s,PTR+16)==1 && rd32(s,PTR+20)==2 && rd32(s,PTR+24)==DATA);
+    ++x.thread;
+    assert(!CALL(306,RtlTryEnterCriticalSection,4,PTR));
+    MISS(294,RtlLeaveCriticalSection,4,PTR);
+    --x.thread;
+    CALL(294,RtlLeaveCriticalSection,4,PTR);
+    CALL(294,RtlLeaveCriticalSection,4,PTR);
+    assert(rd32(s,PTR+16)==UINT32_MAX && rd32(s,PTR+24)==0);
+    CALL(107,KeInitializeDpc,12,PTR,0x10000,DATA);
+    assert(rd32(s,PTR+12)==0x10000 && rd32(s,PTR+16)==DATA);
+    assert(!CALL(137,KeRemoveQueueDpc,4,PTR));
+    wr8(s,PTR+2,1);
+    wr32(s,PTR+4,OUT); wr32(s,PTR+8,OUT);
+    wr32(s,OUT,PTR+4); wr32(s,OUT+4,PTR+4);
+    assert(CALL(137,KeRemoveQueueDpc,4,PTR)==1 && rd32(s,OUT)==OUT && rd32(s,OUT+4)==OUT);
+    MISS(44,HalGetInterruptVector,8,3,OUT);
+    x.irq[3].valid=true; x.irq[3].irql=6; x.irq[3].vector=0x33;
+    assert(CALL(44,HalGetInterruptVector,8,3,OUT)==0x33 && rd8(s,OUT)==6);
+    MISS(24,ExQueryNonVolatileSetting,20,7,PTR,OUT,4,PTR+4);
+    x.settings[0].index=7; x.settings[0].type=4; x.settings[0].length=4; x.settings[0].buffer=DATA;
+    wr32(s,DATA,3);
+    assert(CALL(24,ExQueryNonVolatileSetting,20,7,PTR,OUT,2,PTR+4)==0xc0000023);
+    assert(rd32(s,PTR+4)==4);
+    assert(!CALL(24,ExQueryNonVolatileSetting,20,7,PTR,OUT,8,PTR+4));
+    assert(rd64(s,OUT)==3 && rd32(s,PTR)==4);
+}
+
+static void test_interrupts(void) {
+    reset();
+    ZXInterrupt binding={0};
+    x.text_base=0x3000; x.text_size=0x1000;
+    MISS(109,KeInitializeInterrupt,28,PTR,0x3300,DATA,0x33,6,1,0);
+    x.irq[3].valid=true; x.irq[3].vector=0x33; x.irq[3].irql=6;
+    x.irq[4]=x.irq[3];
+    MISS(44,HalGetInterruptVector,8,3,OUT);
+    x.irq[4].valid=false;
+    MISS(109,KeInitializeInterrupt,28,PTR,0x3300,DATA,0x33,5,1,0);
+    MISS(109,KeInitializeInterrupt,28,PTR,0x4000,DATA,0x33,6,1,0);
+    MISS(109,KeInitializeInterrupt,28,0x3100,0x3300,DATA,0x33,6,1,0);
+    MISS(98,KeConnectInterrupt,4,PTR);
+    CALL(109,KeInitializeInterrupt,28,PTR,0x3300,DATA,0x33,6,1,0);
+    assert(rd32(s,PTR)==0x3300 && rd32(s,PTR+4)==DATA && rd32(s,PTR+8)==3);
+    assert(rd32(s,PTR+12)==6 && rd8(s,PTR+18)==1 && !rd32(s,PTR+20));
+    assert(!zx_interrupt_target(s,0x33,&binding));
+    assert(CALL(98,KeConnectInterrupt,4,PTR)==1 && rd8(s,PTR+16)==1);
+    assert(!CALL(98,KeConnectInterrupt,4,PTR));
+    assert(zx_interrupt_target(s,0x33,&binding));
+    assert(binding.object==PTR && binding.routine==0x3300 && binding.context==DATA);
+    assert(binding.bus==3 && binding.irql==6 && binding.mode==1 && binding.connected);
+    assert(!zx_interrupt_target(s,0x34,&binding));
+    wr32(s,PTR,0x3301);
+    assert(!zx_interrupt_target(s,0x33,&binding));
+    MISS(100,KeDisconnectInterrupt,4,PTR);
+    wr32(s,PTR,0x3300);
+    CALL(109,KeInitializeInterrupt,28,OUT,0x3340,0,0x33,6,0,0);
+    assert(!CALL(98,KeConnectInterrupt,4,OUT));
+    assert(CALL(100,KeDisconnectInterrupt,4,PTR)==1 && !rd8(s,PTR+16));
+    assert(!zx_interrupt_target(s,0x33,&binding));
+    assert(!CALL(100,KeDisconnectInterrupt,4,PTR));
+    assert(CALL(98,KeConnectInterrupt,4,OUT)==1);
+    MISS(49,HalReturnToFirmware,4,5);
+    assert(!x.firmware_valid);
+    wr32(s,SP+4,2);
+    assert(!s->service(s,K(49,HalReturnToFirmware,4),0));
+    assert(s->fault==ZX_FIRMWARE_TRANSFER && x.firmware_valid && x.firmware_routine==2);
+    assert(s->r[4]==SP && s->r[0]==1);
+    assert(zx_interrupt_target(s,0x33,&binding) && binding.routine==0x3340);
+    assert(s->fault==ZX_FIRMWARE_TRANSFER);
+}
+
+static void test_handles(void) {
+    reset();
+    assert(!CALL(189,NtCreateEvent,16,PTR,0,1,1));
+    u32 event=rd32(s,PTR);
+    assert(!CALL(233,NtWaitForSingleObject,12,event,0,0));
+    MISS(233,NtWaitForSingleObject,12,event,0,0);
+    wr64(s,DATA,10);
+    assert(CALL(234,NtWaitForSingleObjectEx,16,event,0,0,DATA)==0x102 && x.time_100ns==10);
+    assert(!CALL(205,NtPulseEvent,8,event,OUT) && rd32(s,OUT)==0);
+    assert(!CALL(187,NtClose,4,event));
+    MISS(187,NtClose,4,event);
+    x.thread=DATA;
+    assert(!CALL(192,NtCreateMutant,12,PTR,0,1));
+    u32 mutant=rd32(s,PTR);
+    assert(!CALL(233,NtWaitForSingleObject,12,mutant,0,0));
+    assert(!CALL(221,NtReleaseMutant,8,mutant,OUT) && rd32(s,OUT)==UINT32_MAX);
+    assert(!CALL(221,NtReleaseMutant,8,mutant,OUT) && rd32(s,OUT)==0);
+    assert(CALL(221,NtReleaseMutant,8,mutant,OUT)==0xc0000046);
+    assert(!CALL(193,NtCreateSemaphore,16,PTR,0,0,2));
+    u32 sem=rd32(s,PTR);
+    assert(!CALL(222,NtReleaseSemaphore,12,sem,2,OUT) && rd32(s,OUT)==0);
+    assert(CALL(222,NtReleaseSemaphore,12,sem,1,OUT)==0xc0000047);
+    assert(!CALL(233,NtWaitForSingleObject,12,sem,0,0));
+    assert(!CALL(222,NtReleaseSemaphore,12,sem,1,OUT) && rd32(s,OUT)==1);
+}
+
+static void test_files(void) {
+    reset();
+    enum { NAME=0x2000, OBJ=0x2100, IO=0x2200, BYTES=0x2300 };
+    wr32(s,NAME,0x6362615c); /* guest ANSI path */
+    CALL(289,RtlInitAnsiString,8,OBJ+16,NAME);
+    assert(rd16(s,OBJ+16)==4 && rd16(s,OBJ+18)==5);
+    wr32(s,OBJ+4,OBJ+16);
+    MISS(202,NtOpenFile,24,PTR,0xc0000000,OBJ,IO,3,0x60);
+    x.files[0]=(ZXFile){.path=NAME,.length=4,.buffer=BYTES,.capacity=20,.writable=true};
+    assert(!CALL(190,NtCreateFile,36,PTR,0xc0000000,OBJ,IO,0,0,3,1,0x60));
+    u32 h=rd32(s,PTR);
+    assert(h && rd32(s,IO+4)==1);
+    wr32(s,DATA,0xabcdef12);
+    assert(!CALL(236,NtWriteFile,32,h,0,0,0,IO,DATA,4,0) && rd32(s,IO+4)==4);
+    assert(!CALL(211,NtQueryInformationFile,20,h,IO,OUT,8,14) && rd64(s,OUT)==4);
+    assert(!CALL(210,NtQueryFullAttributesFile,8,OBJ,OUT) && rd64(s,OUT+40)==4);
+    assert(CALL(219,NtReadFile,32,h,0,0,0,IO,OUT,4,0)==0xc0000011);
+    wr64(s,OUT,0);
+    assert(!CALL(226,NtSetInformationFile,20,h,IO,OUT,8,14));
+    MISS(219,NtReadFile,32,h,0,PTR,0,IO,OUT,8,0);
+    assert(!CALL(219,NtReadFile,32,h,0,0,0,IO,OUT,8,0));
+    assert(rd32(s,OUT)==0xabcdef12 && rd32(s,IO+4)==4);
+    assert(CALL(236,NtWriteFile,32,h,0,0,0,IO,DATA,17,0)==0xc000007f);
+    assert(CALL(202,NtOpenFile,24,PTR,0x80000000,OBJ,IO,1,0x60)==0xc0000043);
+    assert(!CALL(187,NtClose,4,h));
+    assert(!CALL(202,NtOpenFile,24,PTR,0x80000000,OBJ,IO,1,0x60));
+    assert(CALL(236,NtWriteFile,32,rd32(s,PTR),0,0,0,IO,DATA,4,0)==0xc0000022);
+}
+
+int main(void) {
+    test_abi(); test_msr(); test_clocks(); test_memory(); test_vm(); test_state(); test_interrupts();
+    test_handles(); test_files();
+    puts("Xbox services OK");
+    return 0;
+}

@@ -1,0 +1,341 @@
+{
+  "comparisons": {
+    "xbox": [
+      {
+        "function": "m_cpy",
+        "pc": "0x13bd0",
+        "cases": 64,
+        "linked": true,
+        "outputs_sha256": "46e6b8601a95552e0fca3f5d6868f3f1c44eb1438254661b8856c26bf8e0aa47"
+      },
+      {
+        "function": "m_xps",
+        "pc": "0x13ce0",
+        "cases": 64,
+        "linked": true,
+        "outputs_sha256": "a65e781880b088704672775070d46446eafc9e6df9232fe8cc6955fa162de943"
+      },
+      {
+        "function": "m_ident",
+        "pc": "0x14010",
+        "cases": 64,
+        "linked": true,
+        "outputs_sha256": "38dbcec641a28fa2f7a419a5ddc43f5ac8da570fcc381c55bc71baef34593f62"
+      },
+      {
+        "function": "m_basis",
+        "pc": "0x140e0",
+        "cases": 64,
+        "linked": true,
+        "outputs_sha256": "c64f0474e2c172fcd786623df846c8de7ba772f4463b53e72420d35efa752aca"
+      },
+      {
+        "function": "m_xlt",
+        "pc": "0x141d0",
+        "cases": 64,
+        "linked": true,
+        "outputs_sha256": "0ab7c343bc882d6ababcb423a576d0e8bd13a92258cfd44a44d28bf67c1a8de2"
+      },
+      {
+        "function": "m_scl",
+        "pc": "0x142b0",
+        "cases": 64,
+        "linked": true,
+        "outputs_sha256": "63caacd673c45202eb6f47450c35f2033c81311e8fbf909ce4e34114031d4960"
+      }
+    ],
+    "gamecube": [
+      {
+        "function": "CvtRGB",
+        "entry": "0x800032a0",
+        "kind": "game",
+        "cases": 131072,
+        "linked": true,
+        "generated_sha256": "1755ab09b04ff444804ee5aa7aa8e5897f00983f87b51f340350f52072adbfc6"
+      },
+      {
+        "function": "u8array_to_u32",
+        "entry": "0x80010658",
+        "kind": "library",
+        "cases": 8192,
+        "linked": true,
+        "generated_sha256": "e2a28f4c1612f0f331a5ca8ebf3b0ccafe30cb4de04a844e16ecd55e7fd2a151"
+      },
+      {
+        "function": "u32_to_u8array",
+        "entry": "0x80010688",
+        "kind": "library",
+        "cases": 8192,
+        "linked": true,
+        "generated_sha256": "ad97da204b6461649ef765377fb9b64754b7dec2df8ac951d27a308baade7586"
+      },
+      {
+        "function": "updateFrames_draw",
+        "entry": "0x80008a50",
+        "kind": "inline",
+        "cases": 590,
+        "linked": false,
+        "generated_sha256": "52d5591a02c2abc88a100790079db313e5d4277e6c0d1d8bffe743df1da9ec4a"
+      },
+      {
+        "function": "updateFrames_play",
+        "entry": "0x8000e398",
+        "kind": "inline",
+        "cases": 590,
+        "linked": false,
+        "generated_sha256": "311fcccd140517c589dc78c4be0fe22c38911077aadc6711aa6debff357d9007"
+      },
+      {
+        "function": "checkLevelFinishedModeFree",
+        "entry": "0x8000e898",
+        "kind": "inline",
+        "cases": 4096,
+        "linked": false,
+        "generated_sha256": "3c767c8370fe9fc3500049363e91a744ce9b1cccd08e3c6544921d111dc04319"
+      }
+    ],
+    "wii": [
+      {
+        "function": "CvtRGB",
+        "entry": "0x800041a0",
+        "kind": "game",
+        "cases": 131072,
+        "linked": true,
+        "generated_sha256": "e61ac0852d3d5bc5377b38a38542e09e4e0760dc0a7cf99fd7079378e69fb643"
+      },
+      {
+        "function": "u8array_to_u32",
+        "entry": "0x80012cf8",
+        "kind": "library",
+        "cases": 8192,
+        "linked": true,
+        "generated_sha256": "2991a01c59f60f8746d4ba41e58f429160fe6c5079199268292e6bb9d2922d41"
+      },
+      {
+        "function": "u32_to_u8array",
+        "entry": "0x80012d28",
+        "kind": "library",
+        "cases": 8192,
+        "linked": true,
+        "generated_sha256": "e65488618ed906978f6e9195a9b32f6a05007cb6f12889480dde56847a5682bb"
+      },
+      {
+        "function": "updateFrames_draw",
+        "entry": "0x8000a8c8",
+        "kind": "inline",
+        "cases": 590,
+        "linked": false,
+        "generated_sha256": "6d95725f87e77050a3b2d38c9c7aacb4674693e567dc0900a18834255288abee"
+      },
+      {
+        "function": "updateFrames_play",
+        "entry": "0x80010d64",
+        "kind": "inline",
+        "cases": 590,
+        "linked": false,
+        "generated_sha256": "4d94741036fc50d1ecb0606d23b39cae237e5374208066b27713d557c8b0f2ce"
+      },
+      {
+        "function": "checkLevelFinishedModeFree",
+        "entry": "0x80011304",
+        "kind": "inline",
+        "cases": 4096,
+        "linked": false,
+        "generated_sha256": "6bf07f9807ea42602b65e0d0754c53881a2c6a43d81777b83aa0f361e215012d"
+      }
+    ],
+    "ps2": [
+      {
+        "name": "TextureAtlas::fit",
+        "entry": "0x102430",
+        "oracle": "original C++ body with host adapters",
+        "cases": 4096,
+        "linked": true,
+        "mismatches": 0,
+        "faults": 0
+      },
+      {
+        "name": "GamePad::isActuatorOn",
+        "entry": "0x118f20",
+        "oracle": "original C++ body with host adapters",
+        "cases": 4096,
+        "linked": true,
+        "mismatches": 0,
+        "faults": 0
+      },
+      {
+        "name": "RenderEntity::translateLightShadow",
+        "entry": "0x11f1b8",
+        "oracle": "original C++ body with host adapters",
+        "cases": 4096,
+        "linked": true,
+        "mismatches": 0,
+        "faults": 0
+      },
+      {
+        "name": "EnemyEntity::playerInRange",
+        "entry": "0x1215c8",
+        "oracle": "original C++ body with host adapters",
+        "cases": 4096,
+        "linked": true,
+        "mismatches": 0,
+        "faults": 0
+      },
+      {
+        "name": "ps2math::mod",
+        "entry": "0x100228",
+        "oracle": "C fmodf",
+        "cases": 4096,
+        "linked": true,
+        "mismatches": 0,
+        "faults": 0
+      }
+    ]
+  },
+  "checks": [
+    "pass image binding, live indirect call, new target and missing destination",
+    "pass cross-shard calls, return, holes and shared REP budget",
+    "pass weak call and alternate entry gamecube",
+    "pass weak call and alternate entry ps2",
+    "pass quantize-pair-alias",
+    "pass big-endian-and-bounds",
+    "pass stop-at-before-budget",
+    "pass budget",
+    "pass likely-annulled-slot",
+    "pass delay-before-branch",
+    "pass mmi-and-vu0",
+    "pass x87",
+    "pass sse",
+    "pass vtable-and-guest-stack",
+    "pass frame-args-and-ret",
+    "pass ppc-msr-sprg",
+    "pass ppc-reversed-word",
+    "pass ppc-ctr",
+    "pass jalr-latch",
+    "pass ee-likely-break",
+    "pass unbound-syscall",
+    "pass rep-movs",
+    "pass mul-bswap",
+    "pass lock-cmpxchg",
+    "pass fixed-reg-call",
+    "pass other-entry",
+    "pass unsupported xbox",
+    "pass unsupported ps2",
+    "pass unsupported gamecube",
+    "pass unsupported wii"
+  ],
+  "rust_tests": 29,
+  "rust": "rustc 1.98.1 (48a229cea 2026-09-01)",
+  "compiler": "cc (Ubuntu 13.3.0-6ubuntu2~24.04.2) 13.3.0",
+  "capstone": "5.0.7",
+  "sanitizers": [
+    "PowerPC services passed",
+    "PowerPC services passed",
+    "PS2 services passed",
+    "Xbox services OK"
+  ],
+  "input_sha256": {
+    "xbox": "10c7c715239ce10daca8679cd693af8e4f6867a40ab729269a05ff5cef50ab47",
+    "gamecube": "ea9d0577523c1b476bcd3be98dcb4e1612c5d689e7617ecd27cd69cc042c2e30",
+    "wii": "c1787aa5410f0a66d03bd2eee3e20375d4eb5d755267ec05ebc97d5a18d8c57b",
+    "ps2": "25faee2f98483f7f86d0dd7043e7b506c998728989347c8a38ae8af49c0a1af4"
+  },
+  "validation": {
+    "gamecube": {
+      "dispatch": {
+        "sites": 180,
+        "targets": [
+          "0x80003180",
+          "0x8007d114"
+        ],
+        "injected_transfers": 360,
+        "kernel_sites": 0,
+        "kernel_protocol_checks": 0,
+        "guarded_imports": 0,
+        "patched_slots": 0,
+        "failures": 0
+      },
+      "service_sites": 27,
+      "hashes": {
+        "4096/gamecube.log": "badc868673ada45dfc18f6e93c838ad18e2a8f7e0f0d91ac5c9b0440c855ad56",
+        "4096/gamecube-entries.csv": "d1cd3ce8b787ef7397900ffdb813c967861bb27f9e9be6e2d845ec55e9f98576",
+        "4096/gamecube.control": "2bba6146645319b957af8c168c67e34f1c86aa831f8b810fcaa16e68a383294b",
+        "65536/gamecube.log": "97f9c74718b797ea4ed7e94a8ff65cc560e63a89a23c5d807ea5bc3d6f5ea8be",
+        "65536/gamecube-entries.csv": "f6ecf832d99aa433a019fd42174e70454d8a970efd40bf450b2220fb4624fa58",
+        "65536/gamecube.control": "75a6656c2b9a226f7c140b4d7b35ecb780c17b003148de5ddbd5b65e47d14887"
+      }
+    },
+    "wii": {
+      "dispatch": {
+        "sites": 185,
+        "targets": [
+          "0x80004080",
+          "0x80098a78"
+        ],
+        "injected_transfers": 370,
+        "kernel_sites": 0,
+        "kernel_protocol_checks": 0,
+        "guarded_imports": 0,
+        "patched_slots": 0,
+        "failures": 0
+      },
+      "service_sites": 28,
+      "hashes": {
+        "4096/wii.log": "e93232e567b68eb2748fc542204dc789fe9c012c4b8f3f2a99a6752d59ea276c",
+        "4096/wii-entries.csv": "cef66cbd4280b5842b7fd3097ffc0870a2af59a04e4f5cd293e06e31c9b70023",
+        "4096/wii.control": "5815b41b21b7741cfab6424c19c956676fadc4afed644d1c0d77583344680fa0",
+        "65536/wii.log": "5c619fbcc5dc8853861c39769d3322701ab80bf8a929f8fbe4e73998af124b34",
+        "65536/wii-entries.csv": "bbf988eaf5e6bfe176795d48fa94c7ae135fb9b85cc9587ece1bbed178ae1a60",
+        "65536/wii.control": "45c0489670fbb492f2594f3c83b778f9a8c1e9d95a34024e5edac7da2f5005a9"
+      }
+    },
+    "ps2": {
+      "dispatch": {
+        "sites": 141,
+        "targets": [
+          "0x100228",
+          "0x135bd8"
+        ],
+        "injected_transfers": 282,
+        "kernel_sites": 0,
+        "kernel_protocol_checks": 0,
+        "guarded_imports": 0,
+        "patched_slots": 0,
+        "failures": 0
+      },
+      "service_sites": 61,
+      "hashes": {
+        "4096/ps2.log": "0d5f538fda1791571a08ec1dba02ec365b84c9d42adfc1d4d02df3f193217930",
+        "4096/ps2-entries.csv": "1d09d0632cca84544e651073f448226213bb04b33bbd2c1c844b312adedac88f",
+        "4096/ps2.control": "4a9cf562304e1e9ada7e6bd6c9ba25cfcddb87e16fd76ef9651d6c08254a1491",
+        "65536/ps2.log": "c775518ff85ec174706570c9eefe54be44d6eccb48af91f545e5855b59a9ae68",
+        "65536/ps2-entries.csv": "48a8bb5a2380659135b0b20e48291567c35a5142ea1dce3df0b445e716483db3",
+        "65536/ps2.control": "b3476b3c2fbdb6f311fef368f0d2be14edc3b30c7c4f020396393a1e2d437d28"
+      }
+    },
+    "xbox": {
+      "dispatch": {
+        "sites": 1155,
+        "targets": [
+          "0x11000",
+          "0x1dcef0"
+        ],
+        "injected_transfers": 2310,
+        "kernel_sites": 229,
+        "kernel_protocol_checks": 726,
+        "guarded_imports": 13,
+        "patched_slots": 13,
+        "failures": 0
+      },
+      "service_sites": 239,
+      "hashes": {
+        "4096/xbox.log": "a3e6e2a74e710fc8e8fc8c9d7758f5ea594215430fa41f930a230b9c7e969591",
+        "4096/xbox-entries.csv": "3fcc8653d2f9fef3b2a182e614728d7bb7c7552ba2407780ba8a5640376a440f",
+        "4096/xbox.control": "bd3e8c76106483f76b034a51f8e3e96ba48a3ee326b3da37a9892fc432a56bfd",
+        "65536/xbox.log": "f016164d17044de8697e2db5f7a6106757e3a8d1e60a6431abbdfe35e9d0acc1",
+        "65536/xbox-entries.csv": "4e69223dd4f2c10ef86d9e74afd84be4e164ec9890ea8a4d1839256291106b03",
+        "65536/xbox.control": "0e624f4e45976677c39328e61095ea030db91519512e4d4b7501cd28c1a2833d"
+      }
+    }
+  }
+}

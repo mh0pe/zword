@@ -388,6 +388,20 @@ pub fn lift(bytes: &[u8], pc: u32) -> Res<Step> {
         Int3 => {flow=Flow::Trap; "s->fault=13;".into()}
         Cpuid => { reads=mask(0)|mask(1); writes=15; flow=Flow::Service("xbox.cpuid".into()); String::new() }
         Rdtsc => { reads=0; writes=mask(0)|mask(2); flow=Flow::Service("xbox.rdtsc".into()); String::new() }
+        // Privileged register access is delegated to the guest profile.
+        // Intel SDM Vol. 2 RDMSR/WRMSR use ECX as the selector and EDX:EAX as data.
+        Rdmsr => {
+            reads=mask(1);
+            writes=mask(0)|mask(2);
+            flow=Flow::Service("xbox.rdmsr".into());
+            String::new()
+        }
+        Wrmsr => {
+            reads=mask(0)|mask(1)|mask(2);
+            writes=0;
+            flow=Flow::Service("xbox.wrmsr".into());
+            String::new()
+        }
         // Single-CPU flat-memory profile. Interrupt delivery and caches aren't
         // modeled. CLI still clears IF, PUSHFD exposes it, and SFENCE orders stores.
         Cli => "s->flags&=~0x200u;".into(),
@@ -960,6 +974,18 @@ fn sse(i: &Instruction) -> Res<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn model_specific_register_services() {
+        for (opcode, name, reads, writes) in
+            [(0x32, "xbox.rdmsr", 2, 5), (0x30, "xbox.wrmsr", 7, 0)]
+        {
+            let step = lift(&[0x0f, opcode], 0x14780c).unwrap();
+            assert_eq!((step.len, step.reads, step.writes), (2, reads, writes));
+            assert!(matches!(step.flow, Flow::Service(id) if id == name));
+            assert!(step.c.is_empty());
+            assert!(lift(&[0xf0, 0x0f, opcode], 0).is_err());
+        }
+    }
     #[test]
     fn guest_abi() {
         assert!(lift(&[0xc2, 0x08, 0], 0).unwrap().c.contains("+12u"));

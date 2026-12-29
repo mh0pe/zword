@@ -1,6 +1,6 @@
 # Console C translation and validation
 
-`zword-console` translates a guest routine or shared code graph into C11 with explicit CPU state. [The current coverage report](coverage/README.md) includes the four-platform rerun, caller requirements, per-address results and the replay procedure. The companion CLI does not change the interface to `zword decompile --emit-c`.
+`zword-console` translates a guest routine or shared code graph into C11 with explicit CPU state. See the [service profiles and observed callback bindings](runtime/README.md) for the latest four-platform replay. The [strict coverage report](coverage/README.md) records independent translation, calling requirements and per-address results. The companion CLI does not change the interface to `zword decompile --emit-c`.
 
 [Translator](../../src/console) · [Command line](../../src/bin/zword-console.rs) · [Current comparisons](coverage/comparisons.json) · [Original baseline](results.json)
 

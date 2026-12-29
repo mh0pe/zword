@@ -18,6 +18,7 @@ pub struct Layout {
     pub fixed: BTreeMap<u32, u32>,
     pub candidates: BTreeMap<u32, Vec<u32>>,
     pub services: BTreeMap<u32, String>,
+    pub observations: Bindings,
     pub guarded_imports: BTreeMap<u32, (u32, u32, u32, String)>,
     pub known_branches: BTreeMap<u32, bool>,
     pub callbacks: BTreeMap<u32, (u32, u32, i32)>,
@@ -54,6 +55,7 @@ pub fn analyze(
     roots: &[u32],
     limit: usize,
     stop_at: &[u32],
+    observed: &Bindings,
 ) -> Res<Layout> {
     let entry = *roots.first().ok_or("no entries")?;
     let mut work = VecDeque::from(roots.to_vec());
@@ -157,6 +159,11 @@ pub fn analyze(
                 fixed.insert(pc, dst);
                 options = vec![dst];
             } else {
+                if let Some(edges) = observed.get(&pc) {
+                    options.extend_from_slice(edges);
+                    options.sort_unstable();
+                    options.dedup();
+                }
                 if !options.is_empty() {
                     candidates.insert(pc, options.clone());
                 }
@@ -259,6 +266,11 @@ pub fn analyze(
             }
         }
     }
+    let observations = observed
+        .iter()
+        .filter(|(a, _)| sites.contains(a) && !fixed.contains_key(a))
+        .map(|(&a, v)| (a, v.clone()))
+        .collect();
     let indirect = sites
         .into_iter()
         .filter(|p| !fixed.contains_key(p))
@@ -276,6 +288,7 @@ pub fn analyze(
         callbacks,
         known_branches,
         guarded_imports,
+        observations,
     })
 }
 fn regs(bits: u32) -> Vec<u32> {
@@ -336,7 +349,7 @@ impl Layout {
         let slots = self.code.values().filter(|x| x.slot.is_some()).count();
         json!({"entry":self.entry,"symbol":img.symbols.get(&self.entry),"architecture":format!("{:?}",self.arch),
    "instruction_nodes":self.code.len(),"delay_slots":slots,"gaps":self.gaps,"indirect_sites":self.indirect,"block_exits":self.stops,
-   "guarded_imports":self.guarded_imports,"constant_branches":self.known_branches,"fixed_targets":self.fixed,"guarded_targets":self.candidates,"callback_loads":self.callbacks,"services":self.services,
+   "runtime_bindings":self.observations,"guarded_imports":self.guarded_imports,"constant_branches":self.known_branches,"fixed_targets":self.fixed,"guarded_targets":self.candidates,"callback_loads":self.callbacks,"services":self.services,
    "coverage":if self.gaps.is_empty()&&self.indirect.is_empty()&&self.services.is_empty(){"static"}else{"partial"},
    "abi":{"profile":abi,"live_in_gprs":regs(inputs),"possible_integer_arguments":regs(inputs&args),
    "return_sites":rets,"closed_leaf":closed,
@@ -391,7 +404,7 @@ impl Layout {
             .map(|&pc| (pc, flags.get(&pc).copied().unwrap_or(0)))
             .collect();
         json!({"flags":{"gap":1,"dynamic":2,"service":4},"entries":rows,"instruction_nodes":self.code.len(),
-            "gaps":self.gaps,"indirect_sites":self.indirect,"guarded_imports":self.guarded_imports,"constant_branches":self.known_branches,"fixed_targets":self.fixed,"guarded_targets":self.candidates,
+            "gaps":self.gaps,"indirect_sites":self.indirect,"runtime_bindings":self.observations,"guarded_imports":self.guarded_imports,"constant_branches":self.known_branches,"fixed_targets":self.fixed,"guarded_targets":self.candidates,
             "callback_loads":self.callbacks,"services":self.services})
     }
 }

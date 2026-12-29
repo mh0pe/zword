@@ -2,13 +2,18 @@ use super::*;
 use std::fmt::Write;
 fn header(arch: Target) -> String {
     format!(
-        "#define Z_BIG {}\n{}\n{}\n",
+        "#define Z_BIG {}\n{}\n{}\n#ifdef Z_CONSOLE_SERVICES\n{}\n#endif\n",
         u8::from(arch == Target::Power),
         include_str!("cpu.h"),
         match arch {
             Target::Power => power::HELPERS,
             Target::Ps2 => ps2::HELPERS,
             Target::Xbox => xbox::HELPERS,
+        },
+        match arch {
+            Target::Power => include_str!("services/power.h"),
+            Target::Ps2 => include_str!("services/ps2.h"),
+            Target::Xbox => include_str!("services/xbox.h"),
         }
     )
 }
@@ -115,20 +120,19 @@ fn emit_case(c: &mut String, layout: &Layout, pc: u32, n: &analysis::Node) {
     }
     c.push_str("if(s->fault) return s->fault;\n");
     match &n.step.flow {
-        Flow::Trap => writeln!(c, "return s->fault=9;"),
-        Flow::Service(_) | Flow::Next => writeln!(c, "s->pc={next}u;"),
-        Flow::Jump(a) | Flow::Call(a) => writeln!(c, "s->pc={a}u;"),
-        Flow::CondReturn(expr) => writeln!(
-            c,
-            "if({expr}){{if(!nesting) return 0; --nesting; s->pc=zret;}}else s->pc={next}u;"
-        ),
-        Flow::TailService(_) | Flow::Return => {
-            writeln!(c, "if(!nesting) return 0; --nesting; s->pc=zret;")
+            Flow::Trap=>writeln!(c,"return s->fault=9;"),
+            Flow::Service(_) | Flow::Next => writeln!(c, "s->pc={next}u;"),
+            Flow::Jump(a) | Flow::Call(a) => writeln!(c, "s->pc={a}u;"),
+            Flow::CondReturn(expr) => writeln!(
+                c,
+                "if({expr}){{if(!nesting) return 0; --nesting; s->pc=zret;}}else s->pc={next}u;"
+            ),
+            Flow::TailService(_) | Flow::Return => writeln!(c, "if(!nesting) return 0; --nesting; s->pc=zret;"),
+            Flow::Branch(_, a) | Flow::Likely(_, a) => writeln!(c, "s->pc=ztake?{a}u:{next}u;"),
+            Flow::IndirectCall(_) | Flow::Indirect(_) => writeln!(c,
+                "if(s->trace && s->trace->transfer)s->trace->transfer(s,{pc}u,zdst,{}u,nesting);s->pc=zdst;",u8::from(call)) ,
         }
-        Flow::Branch(_, a) | Flow::Likely(_, a) => writeln!(c, "s->pc=ztake?{a}u:{next}u;"),
-        Flow::IndirectCall(_) | Flow::Indirect(_) => writeln!(c, "s->pc=zdst;"),
-    }
-    .unwrap();
+        .unwrap();
     c.push_str("break;}\n");
 }
 
@@ -144,6 +148,15 @@ pub fn module(layout: &Layout, path: &std::path::Path) -> Res<()> {
         "replay.h",
         header(layout.arch) + "\nint zrun_at(CPU *,u32 entry,u32 budget);\n",
     )?;
+    fs::write(
+        path.join("nodes.bin"),
+        layout
+            .code
+            .keys()
+            .flat_map(|v| v.to_le_bytes())
+            .collect::<Vec<_>>(),
+    )
+    .map_err(|e| e.to_string())?;
     let include = "#include \"replay.h\"\n";
     let mut driver = String::from(include);
     let mut cases = String::new();
