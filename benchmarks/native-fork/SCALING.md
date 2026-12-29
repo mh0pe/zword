@@ -29,7 +29,7 @@ most expensive image is last and the second most expensive is next to last.
   and two expensive images with roughly a 2 to 1 imbalance. After any reversal,
   positions 1, 3, 5 and 7 use 33 cores and positions 2, 4 and 6 use 15. Each
   lane overlaps one import ahead and one verifier behind. Every child inherits
-  its lane's CPU mask. Extra cores can increase contention. Try 22,10 at 32
+  its lane's CPU mask. Extra cores can increase contention. Try 22,10 and 24,8 at 32
   cores or 11,5 at 16. Omit the parallel options for a single image.
 * **Ordering.** `--estimate-costs` uses the address gap to the next entry,
   capped at 16 KiB with 64 bytes of fixed overhead. This estimates relative
@@ -38,7 +38,14 @@ most expensive image is last and the second most expensive is next to last.
   ordered edge including recursion. Images without a call order keep their
   existing behavior. The direct CLI equivalent is `ZWORD_FUNCTION_SPAN=1`.
 * **Validation.** `--verify native` streams the TSV and calculates the full
-  file hash and all three ordered content digests. Unsupported encodings use
+  file hash and all three ordered content digests. One reader hashes the
+  original bytes and validates addresses and statuses. Two workers consume
+  the same batches in order. One handles decoded text and the other checks
+  metadata and canonicalized details. These threads share the lane's CPU
+  mask. Each queue holds at most two batches. A batch ends at the first
+  complete line at or beyond 512 KiB, or at EOF. A single large line can
+  exceed that target. Keep the same verifier executable and digest across
+  every comparison, including controls. Unsupported encodings use
   the Python parser. Check each item's verification field for the actual
   method. The default is the full Python parser. `--verify trusted` requires
   complete trusted reference receipts and first checks every byte by digest.

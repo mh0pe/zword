@@ -96,56 +96,126 @@ fn field(hasher: &mut Sha256, bytes: &[u8]) {
     hasher.update(bytes);
 }
 
-fn scan(mut file: impl BufRead) -> Result<Value, Error> {
-    let mut raw = Sha256::new();
+// Keep each SHA-256 stream ordered. A batch is read once and shared with
+// two workers. Queues put a fixed bound on lookahead even for huge files.
+#[derive(Default)]
+struct Batch {
+    bytes: Vec<u8>,
+    // Four exclusive ends: address, status, text, and metadata.
+    rows: Vec<[usize; 4]>,
+}
+impl Batch {
+    fn read(file: &mut impl BufRead) -> Result<Self, Error> {
+        let mut batch = Self::default();
+        let bytes = &mut batch.bytes;
+        while bytes.len() < 512 * 1024 {
+            let start = bytes.len();
+            if file.read_until(b'\n', bytes)? == 0 {
+                break;
+            }
+            let end = bytes.len() - usize::from(bytes.last() == Some(&b'\n'));
+            let mut tabs = memchr::memchr_iter(b'\t', &bytes[start..end]);
+            let mut next = || tabs.next().map(|i| start + i).ok_or(Error::ReferenceParser);
+            batch.rows.push([next()?, next()?, next()?, end]);
+        }
+        Ok(batch)
+    }
+}
+
+type Batches = std::sync::mpsc::Receiver<std::sync::Arc<Batch>>;
+
+fn semantic_digest(input: Batches) -> Result<Sha256, Error> {
     let mut semantic = Sha256::new();
+    let mut content = Vec::new();
+    for batch in input {
+        let mut start = 0;
+        for &[a, b, c, end] in &batch.rows {
+            let addr = &batch.bytes[start..a];
+            let status = &batch.bytes[a + 1..b];
+            let text = &batch.bytes[b + 1..c];
+            content.clear();
+            STANDARD
+                .decode_vec(text, &mut content)
+                .map_err(|_| Error::ReferenceParser)?;
+            std::str::from_utf8(&content).map_err(|_| Error::ReferenceParser)?;
+            field(&mut semantic, addr);
+            field(&mut semantic, status);
+            field(&mut semantic, &content);
+            start = end + 1;
+        }
+    }
+    Ok(semantic)
+}
+
+fn metadata_digests(input: Batches) -> Result<(Sha256, Sha256), Error> {
     let mut pins = Sha256::new();
     let mut details = Sha256::new();
-    let mut line = Vec::new();
     let mut canonical_row = String::new();
-    let mut counts = BTreeMap::<String, u64>::new();
-    let mut rows = 0u64;
-    loop {
-        line.clear();
-        if file.read_until(b'\n', &mut line)? == 0 {
-            break;
+    for batch in input {
+        for &[_, _, c, end] in &batch.rows {
+            let metadata = &batch.bytes[c + 1..end];
+            field(&mut pins, metadata);
+            let mut parsed: Value =
+                serde_json::from_slice(metadata).map_err(|_| Error::ReferenceParser)?;
+            let map = parsed.as_object_mut().ok_or(Error::ReferenceParser)?;
+            map.remove("graph_artifact_id");
+            map.remove("decompilation_artifact_id");
+            if let Some(Value::Object(text)) = map.get_mut("text") {
+                text.remove("decompilation_artifact_id");
+            }
+            canonical_row.clear();
+            canonical(&parsed, &mut canonical_row)?;
+            canonical_row.push('\n');
+            details.update(canonical_row.as_bytes());
         }
-        raw.update(&line);
-        let row = line.strip_suffix(b"\n").unwrap_or(&line);
-        let mut fields = row.splitn(4, |&b| b == b'\t');
-        let addr = fields.next().ok_or(Error::ReferenceParser)?;
-        let status = fields.next().ok_or(Error::ReferenceParser)?;
-        let text = fields.next().ok_or(Error::ReferenceParser)?;
-        let metadata = fields.next().ok_or(Error::ReferenceParser)?;
-        let digits = addr.strip_prefix(b"0x").unwrap_or(addr);
-        if digits.is_empty()
-            || !digits.iter().all(u8::is_ascii_hexdigit)
-            || !matches!(status, b"complete" | b"partial")
-        {
-            return Err(Error::ReferenceParser);
-        }
-        let content = STANDARD.decode(text).map_err(|_| Error::ReferenceParser)?;
-        std::str::from_utf8(&content).map_err(|_| Error::ReferenceParser)?;
-        field(&mut semantic, addr);
-        field(&mut semantic, status);
-        field(&mut semantic, &content);
-        field(&mut pins, metadata);
-        let mut parsed: Value =
-            serde_json::from_slice(metadata).map_err(|_| Error::ReferenceParser)?;
-        let map = parsed.as_object_mut().ok_or(Error::ReferenceParser)?;
-        map.remove("graph_artifact_id");
-        map.remove("decompilation_artifact_id");
-        if let Some(Value::Object(text)) = map.get_mut("text") {
-            text.remove("decompilation_artifact_id");
-        }
-        canonical_row.clear();
-        canonical(&parsed, &mut canonical_row)?;
-        canonical_row.push('\n');
-        details.update(canonical_row.as_bytes());
-        let key = std::str::from_utf8(status).map_err(|_| Error::ReferenceParser)?;
-        *counts.entry(key.to_owned()).or_default() += 1;
-        rows += 1;
     }
+    Ok((pins, details))
+}
+
+fn scan(mut file: impl BufRead) -> Result<Value, Error> {
+    let mut raw = Sha256::new();
+    let mut counts = BTreeMap::<&str, u64>::new();
+    let mut rows = 0u64;
+    let (semantic, (pins, details)) = std::thread::scope(|scope| -> Result<_, Error> {
+        let (text_tx, text_rx) = std::sync::mpsc::sync_channel(2);
+        let (meta_tx, meta_rx) = std::sync::mpsc::sync_channel(2);
+        let text = scope.spawn(move || semantic_digest(text_rx));
+        let meta = scope.spawn(move || metadata_digests(meta_rx));
+        loop {
+            let batch = std::sync::Arc::new(Batch::read(&mut file)?);
+            if batch.rows.is_empty() {
+                break;
+            }
+            let mut start = 0;
+            for &[a, b, _, end] in &batch.rows {
+                let addr = &batch.bytes[start..a];
+                let digits = addr.strip_prefix(b"0x").unwrap_or(addr);
+                if digits.is_empty() || !digits.iter().all(u8::is_ascii_hexdigit) {
+                    return Err(Error::ReferenceParser);
+                }
+                let key = match &batch.bytes[a + 1..b] {
+                    b"complete" => "complete",
+                    b"partial" => "partial",
+                    _ => return Err(Error::ReferenceParser),
+                };
+                *counts.entry(key).or_default() += 1;
+                rows += 1;
+                start = end + 1;
+            }
+            text_tx
+                .send(batch.clone())
+                .map_err(|_| Error::ReferenceParser)?;
+            meta_tx
+                .send(batch.clone())
+                .map_err(|_| Error::ReferenceParser)?;
+            raw.update(&batch.bytes);
+        }
+        drop((text_tx, meta_tx));
+        Ok((
+            text.join().expect("text worker")?,
+            meta.join().expect("metadata worker")?,
+        ))
+    })?;
     if rows == 0 {
         return Err(Error::ReferenceParser);
     }
@@ -180,6 +250,74 @@ fn main() -> ExitCode {
         Err(Error::Io(e)) => {
             eprintln!("TSV read failed: {e}");
             ExitCode::FAILURE
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ordered_fingerprints_across_batches() {
+        let pad = "a".repeat(840_000);
+        let metadata = r#"{"text":{"decompilation_artifact_id":"drop","a":42},"graph_artifact_id":"omit","decompilation_artifact_id":"also omit"}"#;
+        let a = format!("0x123\tcomplete\t{}\t{metadata}\n", STANDARD.encode(&pad));
+        let b = "ABC\tpartial\tYg==\t{\t\"z\":2}";
+        let input = format!("{a}{a}{b}");
+        let mut semantic = Sha256::new();
+        let mut pins = Sha256::new();
+        for _ in 0..2 {
+            field(&mut semantic, b"0x123");
+            field(&mut semantic, b"complete");
+            field(&mut semantic, pad.as_bytes());
+            field(&mut pins, metadata.as_bytes());
+        }
+        field(&mut semantic, b"ABC");
+        field(&mut semantic, b"partial");
+        field(&mut semantic, b"b");
+        field(&mut pins, b"{\t\"z\":2}");
+        let details = b"{\"text\": {\"a\": 42}}\n{\"text\": {\"a\": 42}}\n{\"z\": 2}\n";
+        let actual = scan(BufReader::with_capacity(97, input.as_bytes())).unwrap();
+        assert_eq!(
+            actual,
+            json!({
+                "rows": 3, "counts": {"partial":1,"complete":2},
+                "bytes_sha256":format!("{:x}",Sha256::digest(input.as_bytes())),
+                "semantic":format!("{:x}",semantic.finalize()),
+                "pins_and_metadata":format!("{:x}",pins.finalize()),
+                "details":format!("{:x}",Sha256::digest(details)),
+            })
+        );
+    }
+
+    #[test]
+    fn rejects_invalid_fields_and_requests_fallback() {
+        for row in [
+            "",
+            "1\tcomplete\tYQ==",
+            "0x\tcomplete\tYQ==\t{}",
+            "1\tfailed\tYQ==\t{}",
+            "1\tcomplete\t!\t{}",
+            "1\tcomplete\t/w==\t{}",
+            "1\tpartial\tYQ==\t[]",
+            "1\tpartial\tYQ==\t{\"float\":1.5}",
+            "1\tpartial\tYQ==\tbroken",
+        ] {
+            assert!(
+                matches!(scan(row.as_bytes()), Err(Error::ReferenceParser)),
+                "{row}"
+            );
+        }
+    }
+
+    #[test]
+    fn worker_rejection_cancels_bounded_queue() {
+        let huge = "A".repeat(540_000);
+        let rows = format!("1\tcomplete\t{huge}\t{{}}\n").repeat(6);
+        for bad in ["1\tcomplete\t!\t{}\n", "1\tcomplete\tYQ==\t[]\n"] {
+            let data = format!("{bad}{rows}");
+            assert!(matches!(scan(data.as_bytes()), Err(Error::ReferenceParser)));
         }
     }
 }

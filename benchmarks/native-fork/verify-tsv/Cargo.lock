@@ -191,6 +191,7 @@ name = "zword-verify-tsv"
 version = "0.1.0"
 dependencies = [
  "base64",
+ "memchr",
  "serde_json",
  "sha2",
 ]
