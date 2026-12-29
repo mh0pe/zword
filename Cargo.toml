@@ -23,7 +23,12 @@ exclude = [
 [target.'cfg(all(target_endian = "little", any(all(any(target_arch = "x86_64", target_arch = "aarch64"), any(target_os = "linux", target_os = "macos", target_os = "windows", target_os = "android", target_os = "ios")), all(target_arch = "arm", any(target_os = "linux", target_os = "android")))))'.dependencies]
 ring = { version = "=0.17.14", default-features = false, optional = true }
 
+[target.'cfg(target_os = "linux")'.dependencies]
+io-uring = { version = "=0.7.17", optional = true }
+
 [features]
+# Probe io_uring for private Linux TSV files. Portable writes remain available.
+async-export = ["dep:io-uring"]
 default = ["blake3-sections"]
 # Opt-in CPU-dispatched SHA-256 on supported hosts. The normal build keeps
 # the existing RustCrypto dispatch path for these operations.

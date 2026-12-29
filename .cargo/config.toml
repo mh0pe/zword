@@ -26,3 +26,4 @@ rustflags = ["-C", "link-arg=-Wl,--dynamicbase,--nxcompat,--high-entropy-va"]
 [alias]
 native-cli = "build --locked --release --bin zword --features native-sha256,mimalloc --target-dir target/native-cli"
 native-standard = "build --locked --release --bin zword --features native-sha256 --target-dir target/native-standard"
+native-async = "build --locked --release --bin zword --features native-sha256,mimalloc,async-export --target-dir target/native-async"

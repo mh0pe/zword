@@ -2,7 +2,13 @@ use std::collections::{BTreeMap, VecDeque};
 use std::fs;
 #[cfg(not(target_os = "macos"))]
 use std::fs::OpenOptions;
-use std::io::{BufWriter, Read, Seek, SeekFrom, Write};
+#[cfg(not(unix))]
+use std::io::Read;
+use std::io::{BufWriter, Write};
+#[cfg(any(not(unix), test))]
+use std::io::{Seek, SeekFrom};
+#[cfg(unix)]
+use std::os::unix::fs::FileExt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
@@ -334,10 +340,15 @@ pub fn export_pseudocode_with_workers(
     Ok(rows)
 }
 
+#[cfg(all(target_os = "linux", feature = "async-export"))]
+type ExportWriter = super::uring::Writer;
+#[cfg(not(all(target_os = "linux", feature = "async-export")))]
+type ExportWriter = fs::File;
+
 struct ExportFile {
     output: PathBuf,
     temporary: Option<PathBuf>,
-    writer: Option<BufWriter<fs::File>>,
+    writer: Option<BufWriter<ExportWriter>>,
     sealed: bool,
     #[cfg(target_os = "macos")]
     parent: MacExportParent,
@@ -347,8 +358,18 @@ struct ExportFile {
     sealed_file: Option<fs::File>,
 }
 
+fn sync_export(file: &fs::File) -> std::io::Result<()> {
+    let _timing = crate::wall::enter(crate::wall::Stage::ExportSync);
+    file.sync_all()
+}
+
 impl ExportFile {
     fn open(output: &Path) -> Result<Self> {
+        #[cfg(not(all(target_os = "linux", feature = "async-export")))]
+        ensure!(
+            std::env::var_os("ZWORD_EXPORT_IO").is_none_or(|x| x != "required"),
+            "required io_uring needs a Linux async-export build"
+        );
         #[cfg(target_os = "macos")]
         let parent_guard = MacExportParent::open(output)?;
         #[cfg(target_os = "macos")]
@@ -387,6 +408,15 @@ impl ExportFile {
         );
         #[cfg(not(target_os = "macos"))]
         let output = output.to_path_buf();
+        #[cfg(all(target_os = "linux", feature = "async-export"))]
+        let file =
+            match super::uring::Mode::current().and_then(|mode| ExportWriter::new(file, mode)) {
+                Ok(writer) => writer,
+                Err(error) => {
+                    let _ = fs::remove_file(&temporary);
+                    return Err(error.into());
+                }
+            };
         Ok(Self {
             output,
             temporary: Some(temporary),
@@ -401,16 +431,20 @@ impl ExportFile {
         })
     }
 
-    fn writer(&mut self) -> &mut BufWriter<fs::File> {
+    fn writer(&mut self) -> &mut BufWriter<ExportWriter> {
         self.writer.as_mut().expect("private export has a writer")
     }
 
     fn finish_writing(&mut self) -> Result<fs::File> {
-        self.writer
+        let writer = self
+            .writer
             .take()
             .context("private export has no writer")?
             .into_inner()
-            .map_err(|error| error.into_error().into())
+            .map_err(|error| error.into_error())?;
+        #[cfg(all(target_os = "linux", feature = "async-export"))]
+        let writer = writer.finish()?;
+        Ok(writer)
     }
 
     fn detach_for_sync(&mut self) -> Result<ExportSeal> {
@@ -440,7 +474,7 @@ impl ExportFile {
                 .as_deref()
                 .is_some_and(crate::capsule::omit_draft_sync)
             {
-                file.sync_all()?;
+                sync_export(&file)?;
             }
             file
         };
@@ -452,7 +486,7 @@ impl ExportFile {
                 .as_deref()
                 .is_some_and(crate::capsule::omit_draft_sync)
             {
-                file.sync_all()?;
+                sync_export(&file)?;
             }
         }
         let temporary = self
@@ -526,7 +560,7 @@ impl ExportSeal {
             .as_deref()
             .is_some_and(crate::capsule::omit_draft_sync)
         {
-            file.sync_all()?;
+            sync_export(file)?;
         }
         Ok(())
     }
@@ -658,6 +692,11 @@ struct PendingSpool {
 
 impl PendingSpool {
     fn open(output: &Path) -> Result<Self> {
+        #[cfg(not(all(target_os = "linux", feature = "async-export")))]
+        ensure!(
+            std::env::var_os("ZWORD_EXPORT_IO").is_none_or(|x| x != "required"),
+            "required io_uring needs a Linux async-export build"
+        );
         #[cfg(target_os = "macos")]
         let parent = MacExportParent::open(output)?;
         #[cfg(target_os = "macos")]
@@ -702,8 +741,14 @@ impl PendingSpool {
             .context("export spool size overflow")?;
         ensure!(end <= MAX_SPOOL_BYTES, "fresh export spool limit reached");
         let file = self.file.as_mut().expect("open export spool");
-        file.seek(SeekFrom::Start(self.bytes))?;
-        file.write_all(encoded)?;
+        // Appends interleave with replay at unrelated offsets.
+        #[cfg(unix)]
+        file.write_all_at(encoded, self.bytes)?;
+        #[cfg(not(unix))]
+        {
+            file.seek(SeekFrom::Start(self.bytes))?;
+            file.write_all(encoded)?;
+        }
         let row = SpilledRow {
             offset: self.bytes,
             bytes,
@@ -715,6 +760,7 @@ impl PendingSpool {
 
     fn replay(&mut self, sink: &mut ExportSink, row: &SpilledRow) -> Result<()> {
         let file = self.file.as_mut().expect("open export spool");
+        #[cfg(not(unix))]
         file.seek(SeekFrom::Start(row.offset))?;
         // Only the still-private archive receives bytes before this check
         // finishes. A mismatch discards it before it can be linked.
@@ -725,6 +771,9 @@ impl PendingSpool {
         while remaining != 0 {
             let len = remaining.min(buffer.len() as u64) as usize;
             let chunk = &mut buffer[..len];
+            #[cfg(unix)]
+            file.read_exact_at(chunk, row.offset + (row.bytes - remaining))?;
+            #[cfg(not(unix))]
             file.read_exact(chunk)?;
             verified.update(&*chunk);
             sink.write_pending(chunk)?;
@@ -2200,13 +2249,22 @@ mod tests {
         let output = scratch.0.join("export.tsv");
         let mut spool = PendingSpool::open(&output)?;
         let path = spool.path.clone();
+        #[cfg(unix)]
+        spool.file.as_mut().unwrap().seek(SeekFrom::Start(3))?;
         let second = spool.append(b"second\n")?;
         let first = spool.append(b"first\n")?;
         let mut sink = ExportSink::File(ExportFile::open(&output)?);
         spool.replay(&mut sink, &first)?;
         let scratch_address = spool.scratch.as_ptr();
+        // Interleave writes and noncontiguous reads, including a row with
+        // two full scratch buffers and a short final read.
+        let third_bytes = vec![b'x'; 32 * 1024 + 11];
+        let third = spool.append(&third_bytes)?;
         spool.replay(&mut sink, &second)?;
+        spool.replay(&mut sink, &third)?;
         assert_eq!(scratch_address, spool.scratch.as_ptr());
+        #[cfg(unix)]
+        assert_eq!(spool.file.as_mut().unwrap().stream_position()?, 3);
         drop(spool);
         assert!(!path.try_exists()?);
         assert!(!output.try_exists()?);
@@ -2214,7 +2272,9 @@ mod tests {
             unreachable!()
         };
         assert!(file.publish(|| true)?);
-        assert_eq!(fs::read(output)?, b"first\nsecond\n");
+        let mut expected = b"first\nsecond\n".to_vec();
+        expected.extend_from_slice(&third_bytes);
+        assert_eq!(fs::read(output)?, expected);
         Ok(())
     }
 
@@ -2238,10 +2298,11 @@ mod tests {
         let scratch = Scratch::new("export-spool-integrity");
         let output = scratch.0.join("export.tsv");
         let mut spool = PendingSpool::open(&output)?;
-        let row = spool.append(b"row\n")?;
+        spool.append(b"prefix\n")?;
+        let row = spool.append(&vec![b'x'; 16 * 1024 + 1])?;
         let file = spool.file.as_mut().unwrap();
-        file.seek(SeekFrom::Start(row.offset))?;
-        file.write_all(b"new\n")?;
+        file.seek(SeekFrom::Start(row.offset + row.bytes - 1))?;
+        file.write_all(b"!")?;
         let mut sink = ExportSink::File(ExportFile::open(&output)?);
         let error = spool.replay(&mut sink, &row).unwrap_err();
         assert!(error.to_string().contains("failed SHA-256 verification"));

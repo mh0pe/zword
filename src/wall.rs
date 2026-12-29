@@ -58,7 +58,9 @@ stages!(
     Summary,
     InferTypes,
     Layout,
-    Print
+    Print,
+    ExportSync,
+    ExportWait
 );
 
 struct Sink {

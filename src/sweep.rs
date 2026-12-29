@@ -74,6 +74,8 @@ mod inventory;
 #[cfg(test)]
 mod large_pe_import_tests;
 mod placement;
+#[cfg(all(target_os = "linux", feature = "async-export"))]
+mod uring;
 
 use inventory::InventoryIndex;
 
