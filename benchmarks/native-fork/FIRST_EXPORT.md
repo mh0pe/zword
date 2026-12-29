@@ -66,6 +66,9 @@ runtime-dispatched byte scanning and hashing without a host-specific CPU flag.
 
 ### Overlap separate images
 
+See [Scaling verified exports](SCALING.md) for simultaneous sweeps,
+per-function profiling, first-run cost estimates and native validation.
+
 Run the following from the checkout with the manifest and reference from
 the comparison harness. Choose a new output directory for each run.
 
@@ -76,7 +79,7 @@ python3 -B benchmarks/native-fork/waterfall.py "$BIN" "$MANIFEST" "$OUT/batch" -
 python3 -B benchmarks/native-fork/waterfall.py "$BIN" "$MANIFEST" "$OUT/serial" --reference "$REFERENCE" --workers 4 --serial
 ```
 
-The batch runner imports one image ahead and verifies one behind, with
+By default the batch runner imports one image ahead and verifies one behind, with
 one full sweep at a time. A slow verifier holds up the following sweep.
 A failed command or comparison cancels publication. The output directory
 contains verified TSV files and a summary with elapsed seconds for each

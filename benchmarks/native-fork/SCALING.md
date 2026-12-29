@@ -1,0 +1,91 @@
+# Scaling verified first exports on Linux
+
+Start with a private manifest in the [comparison format](README.md). A first
+export uses a new store for every image. The filesystem cache can stay warm.
+For an end-to-end measurement time the entire Python command, including startup,
+verification and publication. Keep the same worker budget, input order, storage
+and verifier when comparing CLI versions.
+
+## First export without training
+
+Run these commands from the repository root. Set MANIFEST to the manifest
+path and OUT to an existing private directory. The destination must be new.
+
+```sh
+cargo native-async
+B=benchmarks/native-fork
+cargo build --release --locked --manifest-path "$B/verify-tsv/Cargo.toml" --target-dir "$B/verify-tsv/target"
+BIN="$PWD/target/native-async/release/zword"
+python3 -B "$B/waterfall.py" "$BIN" "$MANIFEST" "$OUT/fresh" \
+  --workers 48 --parallel-images 2 --worker-split 33,15 \
+  --estimate-costs --verify native
+```
+
+Add `--reference "$REFERENCE"` to require equality with the independent
+stock receipts. Omit it when creating new exports. Use `--reverse` if the
+most expensive image is last and the second most expensive is next to last.
+
+* **Placement.** The example assumes at least 48 available physical cores
+  and two expensive images with roughly a 2 to 1 imbalance. After any reversal,
+  positions 1, 3, 5 and 7 use 33 cores and positions 2, 4 and 6 use 15. Each
+  lane overlaps one import ahead and one verifier behind. Every child inherits
+  its lane's CPU mask. Extra cores can increase contention. Try 22,10 at 32
+  cores or 11,5 at 16. Omit the parallel options for a single image.
+* **Ordering.** `--estimate-costs` uses the address gap to the next entry,
+  capped at 16 KiB with 64 bytes of fixed overhead. This estimates relative
+  costs before any function runs. The scheduler ranks prerequisites by the
+  longest dependent chain. It preserves the original direction of every
+  ordered edge including recursion. Images without a call order keep their
+  existing behavior. The direct CLI equivalent is `ZWORD_FUNCTION_SPAN=1`.
+* **Validation.** `--verify native` streams the TSV and calculates the full
+  file hash and all three ordered content digests. Unsupported encodings use
+  the Python parser. Check each item's verification field for the actual
+  method. The default is the full Python parser. `--verify trusted` requires
+  complete trusted reference receipts and first checks every byte by digest.
+  Use it only on already validated reference data.
+* **Isolation.** Keep a single batch on a benchmark VM at a time. For one
+  lane, pin the parent to one hardware thread per allowed physical core with
+  taskset. For multiple lanes the runner handles placement. Check the lane
+  assignments in summary.json. A batch publishes only after every image
+  succeeds. The internal wall_s stops before the final verifier binary check,
+  receipt write and publication. Overlapping stage durations cannot be summed.
+
+## Profile individual functions
+
+Build a separate instrumented executable. The following example assumes an
+importable image, its label in LABEL and a fresh store. Supply a private
+absolute OUT directory and an absolute file path in IMAGE. For raw firmware
+use firmware select with the architecture and base from the manifest.
+
+```sh
+cargo build --locked --release --bin zword --target-dir target/measured \
+  --features native-sha256,async-export,function-profile
+PROF="$PWD/target/measured/release/zword"
+mkdir -m 700 "$OUT/costs" "$OUT/profile-store" "$OUT/profile-state"
+export ZWORD_STATE_DIR="$OUT/profile-state"
+ID=$("$PROF" import "$IMAGE" --store "$OUT/profile-store" | python3 -c 'import sys,json; print(json.load(sys.stdin)["binary_id"])')
+ZWORD_FUNCTION_PROFILE="$OUT/costs/$LABEL.csv" "$PROF" sweep-export "$ID" \
+  --store "$OUT/profile-store" --workers 8 --output "$OUT/profile.tsv"
+unset ZWORD_STATE_DIR
+```
+
+The trace records attempts between image opening and result handling.
+Linux thread CPU nanoseconds and raw user cycles may be missing. Counters
+can undercount when multiplexed. Allocation requests include reallocations
+and requested bytes are cumulative. Neither measures peak memory. Stage
+entries count visits, including nested work. Instrumentation adds overhead.
+
+For a separate uninstrumented run replace `--estimate-costs` with
+`--costs "$OUT/costs"`. Pass a directory of LABEL.csv traces. A supplied
+file hash records what the runner offered. The CLI accepts only complete,
+bounded traces with one matching row per index and address, and otherwise
+uses its original order. It prefers CPU time and falls back to elapsed time.
+The direct CLI takes one file via ZWORD_FUNCTION_COSTS. Profiles contain
+addresses and should stay private. They supply no analysis results.
+
+## Repeat exports
+
+Use [revisions.py](../../tools/zword_fleet/README.md) with a private cache
+to skip byte-identical images across releases. It checks the toolchain,
+configuration, input digest and base address. Every changed image receives
+a fresh sweep. Report cache hits separately from first-export timings.

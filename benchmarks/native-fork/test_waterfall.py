@@ -158,6 +158,35 @@ class Waterfall(unittest.TestCase):
             waterfall.run(self.binary, self.manifest, self.dest, reference=ref, verify="trusted")
         self.assertFalse(self.dest.exists())
 
+    def test_cost_hints_are_explicit_and_only_for_sweeps(self):
+        with self.assertRaisesRegex(ValueError, "either measured or estimated"):
+            waterfall.run(self.binary, self.manifest, self.dest,
+                          estimate_costs=True, costs=self.root)
+        real = subprocess.run
+
+        def inspect(argv, **kwargs):
+            env = kwargs["env"]
+            self.assertNotIn("ZWORD_FUNCTION_COSTS", env)
+            self.assertNotIn("ZWORD_FUNCTION_PROFILE", env)
+            self.assertEqual(env.get("ZWORD_FUNCTION_SPAN"),
+                             "1" if argv[1] == "sweep-export" else None)
+            return real(argv, **kwargs)
+
+        with patch.dict(os.environ, ZWORD_FUNCTION_SPAN="1", ZWORD_FUNCTION_COSTS="other",
+                        ZWORD_FUNCTION_PROFILE="other"), patch.object(subprocess, "run", inspect):
+            result = waterfall.run(self.binary, self.manifest, self.dest, estimate_costs=True)
+        self.assertTrue(result["estimated_costs"])
+        self.assertTrue(all("cost_profile_sha256" not in row for row in result["items"]))
+
+    def test_measured_costs_only_apply_to_matching_labels(self):
+        rows = json.loads(self.manifest.read_text())
+        path = self.root / (rows[0]["label"] + ".csv")
+        path.write_text("sample")
+        result = waterfall.run(self.binary, self.manifest, self.dest, costs=self.root)
+        self.assertEqual(result["items"][0]["cost_profile_sha256"], waterfall.digest(path))
+        self.assertTrue(all("cost_profile_sha256" not in r for r in result["items"][1:]))
+        self.assertNotIn("estimated_costs", result)
+
     def test_lane_placement_and_validation(self):
         with patch.object(waterfall, "physical_cpus", return_value=[0, 4, 5, 10, 20]):
             self.assertEqual(waterfall.allocations(5, 2, None), [[0, 4, 5], [10, 20]])
