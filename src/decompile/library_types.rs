@@ -1286,6 +1286,11 @@ impl Typing {
         let params = calls::argument_registers(convention)
             .iter()
             .map(|register| {
+                // Without a group no LiveIn can supply a typed parameter.
+                // Preserve every ABI slot and still inspect the return.
+                if self.group_of.is_empty() {
+                    return None;
+                }
                 let var = (0..function.vars.len())
                     .filter_map(|var| VarId::try_from(var).ok())
                     .find(|&var| function.var_is(var, register))?;
@@ -1722,7 +1727,15 @@ pub fn void_call_results(
         pointer_evidence: false,
         forwarded_pointers: false,
     };
-    pass.bodies = pass.collect_bodies(callee_types);
+    // This preliminary pass has void_tails disabled. A body can only
+    // establish void on x86-64 here. Defer all other body queries to the
+    // full typing pass, where their parameters and X8 evidence are used.
+    if matches!(
+        pass.convention,
+        Some(CallConvention::SysvAmd64 | CallConvention::MicrosoftX64)
+    ) {
+        pass.bodies = pass.collect_bodies(callee_types);
+    }
     let tails_void = function.blocks.iter().enumerate().all(|(index, block)| {
         !matches!(block.term, Terminator::TailCall { .. })
             || table
@@ -2118,7 +2131,7 @@ impl<'a> Pass<'a> {
         let Some(profile) = profile else {
             return bodies;
         };
-        let mut asked: Vec<u64> = Vec::new();
+        let mut asked = smallvec::SmallVec::<[u64; 8]>::new();
         for call in &self.table.calls {
             let Some(target) = self.body_target(call) else {
                 continue;

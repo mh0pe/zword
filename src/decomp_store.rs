@@ -6,6 +6,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use crate::content_hash::Sha256 as FastSha256;
 use anyhow::{Context, Result, ensure};
 use base64::{
     Engine,
@@ -13,7 +14,6 @@ use base64::{
 };
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use sha2::{Digest, Sha256};
-use sha2_fast::{Digest as FastDigest, Sha256 as FastSha256};
 
 use crate::analysis::{AnalysisStatus, BoundaryConfidence};
 use crate::batch_pack;
@@ -499,11 +499,11 @@ impl Manifest {
                     })))
     }
 
-    fn summary(&self, artifact_id: &str) -> SavedDecompilation {
+    fn summary(&self, artifact_id: impl Into<String>) -> SavedDecompilation {
         SavedDecompilation {
             binary_id: self.binary_id.clone(),
             address: self.address,
-            artifact_id: artifact_id.to_owned(),
+            artifact_id: artifact_id.into(),
             graph_artifact_id: self.graph_artifact_id.clone(),
             store_version: self.store_version,
             analyzer_version: self.analyzer_version.clone(),
@@ -953,16 +953,15 @@ fn stage_parts_batch<S: Serialize + ?Sized>(
     let mut encoder = batch_pack::EntryEncoder::new();
     let mut encoded = encode_decompilation(&mut encoder, binary_id, graph_artifact_id, parts)?;
     crate::store::trust::attest(&encoded.artifact_id);
-    // The manifest is encoded and not read again: its library types move
-    // to the summary instead of being copied.
+    // The encoded artifact ID and library types can move to the summary.
     let library_types = encoded.manifest.library_types.take();
-    let mut summary = encoded.manifest.summary(&encoded.artifact_id);
+    let mut summary = encoded.manifest.summary(encoded.artifact_id);
     summary.library_types = library_types;
     // An artifact file with this ID is read before any container. Publish
     // nothing that a damaged file would shadow.
     if let Some(directory) = directory
         && let Some((mut storage, existing)) =
-            read_function_dir_manifest(root, &directory, binary_id, entry, &encoded.artifact_id)?
+            read_function_dir_manifest(root, &directory, binary_id, entry, &summary.artifact_id)?
     {
         verify_blobs(&mut storage, &existing)?;
         return Ok((summary, None));
@@ -1149,77 +1148,44 @@ fn encode_decompilation<S: Serialize + ?Sized>(
             write_json_blob(&mut pack, ssa_document)?,
         )
     };
-    let diagnostics = encode_json_blob(&mut pack, &decomp.unknowns, MAX_CHUNK_BYTES as u64, false)?;
-    let mut chunks = Vec::new();
-    if derive && compact_chunks_are_line_limited(&decomp.lines) {
-        // No chunk can reach the byte limit, so the sizing pass below would
-        // cut only at the line limit: the same chunks, without its JSON.
-        for (index, lines) in decomp
-            .lines
-            .chunks(MAX_DECOMPILATION_PAGE_LINES)
-            .enumerate()
-        {
-            save_compact_chunk(
-                &mut pack,
-                lines,
-                &mut chunks,
-                index * MAX_DECOMPILATION_PAGE_LINES,
-            )?;
+    let diagnostics = encode_diagnostics(&mut pack, &decomp.unknowns)?;
+    let mut chunks = Vec::with_capacity(decomp.lines.len().div_ceil(MAX_DECOMPILATION_PAGE_LINES));
+    if derive {
+        // A wide page only needs exact sizing for that page. Start the
+        // next bound at the actual cut, which need not be a multiple of 128.
+        let mut offset = 0;
+        while offset < decomp.lines.len() {
+            let remaining = &decomp.lines[offset..];
+            let page = &remaining[..remaining.len().min(MAX_DECOMPILATION_PAGE_LINES)];
+            let count = compact_chunk_len(page)?;
+            save_compact_chunk(&mut pack, &page[..count], &mut chunks, offset)?;
+            offset += count;
         }
     } else {
-        // The JSON chunk of the legacy encoding; the compact encoding stores
-        // the lines themselves and only measures their JSON.
         let mut encoded = Vec::new();
-        let mut encoded_len = 0;
         let mut line_bytes = Vec::new();
         let mut offset = 0;
         let mut line_count = 0;
-        // Chunks are cut by the size of their JSON lines in either encoding, so
-        // a page served from any chunk fits the page byte limit.
-        let mut save = |pack: &mut _, encoded: &mut Vec<u8>, offset, line_count| {
-            if derive {
-                save_compact_chunk(
-                    pack,
-                    &decomp.lines[offset..offset + line_count],
-                    &mut chunks,
-                    offset,
-                )
-            } else {
-                save_chunk(pack, encoded, &mut chunks, offset, line_count)
-            }
-        };
         for line in &decomp.lines {
-            let line_len = if derive {
-                let mut counter = LimitedWriter::new(io::sink(), (MAX_CHUNK_BYTES - 2) as u64);
-                serde_json::to_writer(&mut counter, line)
-                    .context("encoding pseudocode line within storage limit")?;
-                counter.bytes as usize
-            } else {
-                line_bytes.clear();
-                serde_json::to_writer(
-                    LimitedWriter::new(&mut line_bytes, (MAX_CHUNK_BYTES - 2) as u64),
-                    line,
-                )
-                .context("encoding pseudocode line within storage limit")?;
-                line_bytes.len()
-            };
-            if encoded_len + line_len + 2 > MAX_CHUNK_BYTES
+            line_bytes.clear();
+            serde_json::to_writer(
+                LimitedWriter::new(&mut line_bytes, (MAX_CHUNK_BYTES - 2) as u64),
+                line,
+            )
+            .context("encoding pseudocode line within storage limit")?;
+            if encoded.len() + line_bytes.len() + 2 > MAX_CHUNK_BYTES
                 || line_count == MAX_DECOMPILATION_PAGE_LINES
             {
-                save(&mut pack, &mut encoded, offset, line_count)?;
+                save_chunk(&mut pack, &mut encoded, &mut chunks, offset, line_count)?;
                 offset += line_count;
                 line_count = 0;
-                encoded_len = 0;
             }
-            encoded_len += 1 + line_len;
-            if !derive {
-                encoded.push(if line_count == 0 { b'[' } else { b',' });
-                encoded.extend_from_slice(&line_bytes);
-            }
+            encoded.push(if line_count == 0 { b'[' } else { b',' });
+            encoded.extend_from_slice(&line_bytes);
             line_count += 1;
         }
         if line_count > 0 {
-            save(&mut pack, &mut encoded, offset, line_count)?;
+            save_chunk(&mut pack, &mut encoded, &mut chunks, offset, line_count)?;
         }
     }
     let hir_blob = match (hir, &mut documents) {
@@ -1289,13 +1255,15 @@ fn encode_decompilation<S: Serialize + ?Sized>(
         library_types: decomp.library_types.clone(),
         layout: (!ir_recorded).then_some(IR_UNRECORDED_LAYOUT),
     };
-    let mut manifest_bytes = Vec::new();
+    // Reserve the common single-page case once. Unusually large manifests
+    // still grow under the same limit.
+    let mut manifest_bytes = Vec::with_capacity(2048);
     serde_json::to_writer(
         LimitedWriter::new(&mut manifest_bytes, MAX_MANIFEST_BYTES as u64),
         &manifest,
     )?;
     let manifest_digest = Sha256::digest(&manifest_bytes);
-    let artifact_id = format!("{manifest_digest:x}");
+    let artifact_id = crate::analysis::hex(&manifest_digest);
     let payload_bytes = manifest.blobs().map(|blob| blob.bytes).sum();
     Ok(EncodedDecompilation {
         manifest,
@@ -1533,14 +1501,36 @@ fn open_batch_manifest(
         "a decompilation pack is never derived"
     );
     let (bytes, payload) = located.open(MAX_MANIFEST_BYTES as u64, paged)?;
-    let artifact_id = format!("{:x}", Sha256::digest(&bytes));
-    let manifest = PACK_MANIFESTS.get_or_decode(&artifact_id, payload_bytes, bytes, |bytes| {
-        let mut manifest = decode_manifest(bytes, &artifact_id, binary_id, address)?;
+    // For a non-derived entry this is the digest of the very bytes open
+    // returned, computed when the container checked the manifest prefix.
+    let artifact_id = located.artifact_id()?;
+    let manifest = decode_batch_manifest(binary_id, address, &artifact_id, payload_bytes, bytes)?;
+    Ok((BlobStorage::Batch(Box::new(payload)), manifest, artifact_id))
+}
+
+fn decode_batch_manifest(
+    binary_id: &str,
+    address: u64,
+    artifact_id: &str,
+    payload_bytes: u64,
+    bytes: Vec<u8>,
+) -> Result<Arc<Manifest>> {
+    let decode = |bytes: &[u8]| -> Result<Manifest> {
+        let decoded = serde_json::from_slice(bytes)
+            .with_context(|| format!("decoding semantic JSON {artifact_id}"))?;
+        let mut manifest = validate_manifest(decoded, binary_id, address)?;
         manifest.index_pack(payload_bytes)?;
         Ok(manifest)
-    })?;
+    };
+    // Each scoped export worker visits a pin once. Sharing the interactive
+    // manifest cache here takes its lock and evicts unrelated pages. The
+    // manifest bytes are still freshly pinned, decoded and validated.
+    if batch_pack::is_export_worker() {
+        return decode(&bytes).map(Arc::new);
+    }
+    let manifest = PACK_MANIFESTS.get_or_decode(artifact_id, payload_bytes, bytes, decode)?;
     validate_manifest_identity(&manifest, binary_id, address)?;
-    Ok((BlobStorage::Batch(Box::new(payload)), manifest, artifact_id))
+    Ok(manifest)
 }
 
 fn cache_path(directory: &Path, graph_artifact_id: &str, profile: &SemanticProfile) -> PathBuf {
@@ -1769,13 +1759,9 @@ fn verify_blobs(storage: &mut BlobStorage, manifest: &Manifest) -> Result<()> {
             hasher.update(&scratch[..bytes]);
             remaining -= bytes as u64;
         }
-        let digest: String = hasher
-            .finalize()
-            .iter()
-            .map(|byte| format!("{byte:02x}"))
-            .collect();
+        let digest = hasher.finalize();
         ensure!(
-            digest == blob.sha256,
+            FastSha256::matches_hex(&digest, &blob.sha256),
             "SHA-256 verification failed for semantic blob {}",
             blob.sha256
         );
@@ -1940,6 +1926,30 @@ pub(crate) fn visit_capsule_lines(
     visit_verified_lines(storage, &manifest, artifact_id, graph_artifact_id, visit)
 }
 
+thread_local! {
+    // One initialized buffer per export thread. Only the freshly read prefix
+    // is ever passed on to verification or decoding.
+    static LINE_SCRATCH: std::cell::Cell<Vec<u8>> = const { std::cell::Cell::new(Vec::new()) };
+}
+
+struct LineScratch(Vec<u8>);
+
+impl LineScratch {
+    fn take() -> Self {
+        // The visitor can reenter export. Own the allocation across callbacks
+        // so a nested visitor gets independent storage.
+        Self(LINE_SCRATCH.take())
+    }
+}
+
+impl Drop for LineScratch {
+    fn drop(&mut self) {
+        if self.0.capacity() <= MAX_CHUNK_BYTES {
+            let _ = LINE_SCRATCH.try_with(|slot| slot.set(std::mem::take(&mut self.0)));
+        }
+    }
+}
+
 fn visit_verified_lines(
     mut storage: BlobStorage,
     manifest: &Manifest,
@@ -1951,6 +1961,24 @@ fn visit_verified_lines(
         graph_artifact_id == Some(manifest.graph_artifact_id.as_str()),
         "decompilation graph does not match the sweep result"
     );
+    if manifest.line_encoding == Some(line_codec::LINE_ENCODING) {
+        let mut scratch = LineScratch::take();
+        for chunk in &manifest.chunks {
+            // An export walks each chunk once. Avoid filling the interactive
+            // page cache and allocating a SourceLine and token vector per line.
+            let bytes = storage.read_blob_into(&chunk.blob, &mut scratch.0)?;
+            verify_chunk(&chunk.blob, bytes)?;
+            let lines = line_codec::verified_text(bytes, MAX_DECOMPILATION_PAGE_LINES)?;
+            ensure!(
+                lines.len() == chunk.line_count,
+                "pseudocode chunk has an unexpected line count"
+            );
+            for text in lines {
+                visit(text)?;
+            }
+        }
+        return Ok(manifest.summary(artifact_id));
+    }
     for chunk in &manifest.chunks {
         let decoded = storage.read_line_chunk(&chunk.blob, manifest.line_encoding)?;
         ensure!(
@@ -2021,20 +2049,56 @@ impl BlobStorage {
     }
 
     fn read_blob(&mut self, blob: &SemanticBlob) -> Result<Vec<u8>> {
+        let mut bytes = Vec::new();
+        self.read_blob_into(blob, &mut bytes)?;
+        Ok(bytes)
+    }
+
+    fn read_blob_into<'a>(
+        &mut self,
+        blob: &SemanticBlob,
+        bytes: &'a mut Vec<u8>,
+    ) -> Result<&'a [u8]> {
         // The size comes from the manifest. Memory grows with the bytes
         // actually read, so a manifest that claims 256 MiB over a small
         // file costs what the file holds, not what it claims.
         const FIRST_READ: u64 = 1024 * 1024;
-        let mut bytes = Vec::with_capacity(blob.bytes.min(FIRST_READ) as usize);
+        if blob.bytes <= FIRST_READ
+            && let Self::Batch(reader) = self
+        {
+            let n = blob.bytes as usize;
+            // read_blob_at fills the entire slice or fails. Keep earlier
+            // initialization even across shorter rows to avoid zeroing it again.
+            if bytes.len() < n {
+                if bytes.capacity() > MAX_CHUNK_BYTES / 2 && n <= MAX_CHUNK_BYTES {
+                    bytes.reserve_exact(n - bytes.len());
+                }
+                bytes.resize(n, 0);
+            }
+            let prefix = &mut bytes[..n];
+            reader.read_blob_at(blob.pack_offset, prefix)?;
+            return Ok(prefix);
+        }
+        bytes.clear();
+        bytes.reserve_exact(blob.bytes.min(FIRST_READ) as usize);
         self.seek_blob(blob, 0)?
             .take(blob.bytes)
-            .read_to_end(&mut bytes)?;
+            .read_to_end(bytes)?;
         ensure!(
             bytes.len() as u64 == blob.bytes,
             "semantic blob is shorter than its manifest says"
         );
         Ok(bytes)
     }
+}
+
+fn verify_chunk(blob: &SemanticBlob, bytes: &[u8]) -> Result<()> {
+    ensure!(
+        FastSha256::matches_hex(&FastSha256::digest(bytes), &blob.sha256),
+        "SHA-256 verification failed for pseudocode chunk {}",
+        blob.sha256
+    );
+    Ok(())
 }
 
 /// Decode the verified bytes of one line chunk, through the shared cache.
@@ -2054,11 +2118,7 @@ fn decode_line_chunk(
         let lines: Vec<SourceLine> = match encoding {
             None => decode_hashed_json(bytes, &blob.sha256)?,
             Some(_) => {
-                ensure!(
-                    format!("{:x}", Sha256::digest(bytes)) == blob.sha256,
-                    "SHA-256 verification failed for pseudocode chunk {}",
-                    blob.sha256
-                );
+                verify_chunk(blob, bytes)?;
                 line_codec::decode(bytes, MAX_DECOMPILATION_PAGE_LINES)?
             }
         };
@@ -2104,40 +2164,37 @@ fn read_manifest(
     address: u64,
     artifact_id: &str,
 ) -> Result<(BlobStorage, Arc<Manifest>)> {
+    let _timing = crate::wall::enter(crate::wall::Stage::Manifest);
     validate_digest(artifact_id)?;
     // Every pinned read of a semantic artifact comes through here.
     crate::store::trust::require(root, artifact_id, "decompilation")?;
     let directory = function_dir(root, binary_id, address)?;
-    // An artifact's own files are read first. Sweep output has none and is
-    // read from the batch container that holds it.
-    if let Some(found) =
-        read_function_dir_manifest(root, &directory, binary_id, address, artifact_id)?
+    // Recheck the function directory on every streaming lookup. If it
+    // does not exist neither local name can resolve. All other outcomes,
+    // including permission failures, retain the regular local precedence.
+    let missing = batch_pack::is_export_worker()
+        && fs::metadata(&directory).is_err_and(|e| e.kind() == io::ErrorKind::NotFound);
+    if !missing
+        && let Some(found) =
+            read_function_dir_manifest(root, &directory, binary_id, address, artifact_id)?
     {
         return Ok(found);
     }
     let packs = batch_pack::directory(root, binary_id)?;
-    let located = batch_pack::find(
-        &packs,
-        address,
-        batch_pack::Kind::Semantic,
-        Some(artifact_id),
-    )?
-    .into_iter()
-    .next()
-    // The error an absent artifact has always had: its file was not found.
-    .ok_or_else(|| io::Error::from(io::ErrorKind::NotFound))
-    .with_context(|| {
-        format!(
-            "opening {}",
-            content_path(&directory, "decompilation", artifact_id).display()
-        )
-    })?;
-    let (storage, manifest, found) = open_batch_manifest(&located, binary_id, address, true)?;
-    ensure!(
-        found == artifact_id,
-        "batch container manifest failed SHA-256 verification"
-    );
-    Ok((storage, manifest))
+    let located =
+        batch_pack::find_pinned(&packs, address, batch_pack::Kind::Semantic, artifact_id)?
+            // The error an absent artifact has always had: its file was not found.
+            .ok_or_else(|| io::Error::from(io::ErrorKind::NotFound))
+            .with_context(|| {
+                format!(
+                    "opening {}",
+                    content_path(&directory, "decompilation", artifact_id).display()
+                )
+            })?;
+    let payload_bytes = located.payload_bytes();
+    let (bytes, payload) = located.into_semantic(artifact_id, MAX_MANIFEST_BYTES as u64)?;
+    let manifest = decode_batch_manifest(binary_id, address, artifact_id, payload_bytes, bytes)?;
+    Ok((BlobStorage::Batch(Box::new(payload)), manifest))
 }
 
 /// Open the pack file or the loose manifest of one artifact, if either exists.
@@ -2217,7 +2274,10 @@ fn decode_manifest(
     binary_id: &str,
     address: u64,
 ) -> Result<Manifest> {
-    let manifest: Manifest = decode_hashed_json(bytes, artifact_id)?;
+    validate_manifest(decode_hashed_json(bytes, artifact_id)?, binary_id, address)
+}
+
+fn validate_manifest(manifest: Manifest, binary_id: &str, address: u64) -> Result<Manifest> {
     validate_manifest_identity(&manifest, binary_id, address)?;
     validate_digest(&manifest.graph_artifact_id)?;
     require_fileset_ldg_schema(manifest.semantic_profile, manifest.ir_schema_version)?;
@@ -2995,7 +3055,7 @@ fn pack_path(directory: &Path, digest: &str) -> PathBuf {
 
 fn decode_hashed_json<T: DeserializeOwned>(bytes: &[u8], digest: &str) -> Result<T> {
     ensure!(
-        format!("{:x}", Sha256::digest(bytes)) == digest,
+        FastSha256::matches_hex(&FastSha256::digest(bytes), digest),
         "SHA-256 verification failed for semantic JSON {digest}"
     );
     serde_json::from_slice(bytes).with_context(|| format!("decoding semantic JSON {digest}"))
@@ -3032,6 +3092,26 @@ fn save_chunk(
 
 fn write_json_blob<T: Serialize>(pack: &mut impl Write, value: &T) -> Result<SemanticBlob> {
     encode_json_blob(pack, value, MAX_BLOB_BYTES, true)
+}
+
+/// A complete analysis often has no diagnostics. Avoid an 8 KiB serializer
+/// buffer and a fresh digest for the same two bytes on every such function.
+fn encode_diagnostics(pack: &mut impl Write, unknowns: &[Unknown]) -> Result<SemanticBlob> {
+    if !unknowns.is_empty() {
+        return encode_json_blob(pack, &unknowns, MAX_CHUNK_BYTES as u64, false);
+    }
+    const EMPTY: &[u8] = b"[]";
+    static DIGEST: OnceLock<String> = OnceLock::new();
+    pack.write_all(EMPTY)?;
+    Ok(SemanticBlob {
+        sha256: DIGEST
+            .get_or_init(|| crate::analysis::hex(&FastSha256::digest(EMPTY)))
+            .clone(),
+        bytes: EMPTY.len() as u64,
+        page_hashes: Vec::new(),
+        derived: false,
+        pack_offset: 0,
+    })
 }
 
 /// Hash derived documents in slot order while keeping each length bounded.
@@ -3140,6 +3220,26 @@ fn compact_chunks_are_line_limited(lines: &[SourceLine]) -> bool {
         }
     }
     true
+}
+
+/// The caller caps this window at the line limit. Preserve the JSON
+/// delimiters and byte limit used by the original row-by-row sizing pass.
+fn compact_chunk_len(page: &[SourceLine]) -> Result<usize> {
+    if compact_chunks_are_line_limited(page) {
+        return Ok(page.len());
+    }
+    let mut bytes = 0;
+    for (index, line) in page.iter().enumerate() {
+        let mut counter = LimitedWriter::new(io::sink(), (MAX_CHUNK_BYTES - 2) as u64);
+        serde_json::to_writer(&mut counter, line)
+            .context("encoding pseudocode line within storage limit")?;
+        let line_len = counter.bytes as usize;
+        if bytes + line_len + 2 > MAX_CHUNK_BYTES {
+            return Ok(index);
+        }
+        bytes += line_len + 1;
+    }
+    Ok(page.len())
 }
 
 /// Store lines in the compact encoding, each part under its column.
@@ -11412,6 +11512,29 @@ mod tests {
     const GRAPH_ID: &str = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
     const ENTRY: u64 = 0x401000;
 
+    #[test]
+    fn diagnostic_fast_path_preserves_json_and_manifest_fields() -> Result<()> {
+        let diagnostic = Unknown {
+            address: Some(ENTRY),
+            reason: "unresolved effect".to_owned(),
+            code: None,
+        };
+        for unknowns in [Vec::new(), vec![diagnostic]] {
+            let mut expected = Vec::new();
+            let canonical =
+                encode_json_blob(&mut expected, &unknowns, MAX_CHUNK_BYTES as u64, false)?;
+            let mut actual = Vec::new();
+            let encoded = encode_diagnostics(&mut actual, &unknowns)?;
+            assert_eq!(actual, expected);
+            assert_eq!(
+                serde_json::to_vec(&encoded)?,
+                serde_json::to_vec(&canonical)?
+            );
+            assert_eq!(encoded.pack_offset, canonical.pack_offset);
+        }
+        Ok(())
+    }
+
     struct TestStore(PathBuf);
 
     impl TestStore {
@@ -12322,9 +12445,16 @@ mod tests {
         lines[0].text = "x".repeat(MAX_CHUNK_BYTES / 6);
         assert!(!compact_chunks_are_line_limited(&lines));
         assert!(serde_json::to_vec(&lines)?.len() <= MAX_CHUNK_BYTES);
+        assert_eq!(compact_chunk_len(&lines)?, 2);
+        for line in &mut lines {
+            line.text = "x".repeat(MAX_CHUNK_BYTES * 2 / 3);
+        }
+        assert_eq!(compact_chunk_len(&lines)?, 1);
+        assert_eq!(compact_chunk_len(&lines[1..])?, 1);
         lines[0].text = "\0".repeat(MAX_CHUNK_BYTES / 6);
         assert!(!compact_chunks_are_line_limited(&lines));
         assert!(serde_json::to_vec(&lines[0])?.len() > MAX_CHUNK_BYTES - 2);
+        assert!(compact_chunk_len(&lines).is_err());
         Ok(())
     }
 
@@ -14982,6 +15112,77 @@ mod tests {
                 "profile 36 output moved; the artifacts are now:\n{listing}"
             );
         }
+        Ok(())
+    }
+
+    #[test]
+    fn line_scratch_reuses_initialized_bytes_across_reentry_and_unwind() {
+        let mut outer = LineScratch::take();
+        outer.0 = vec![11; 512];
+        let ptr = outer.0.as_ptr();
+        let result = std::panic::catch_unwind(|| {
+            let mut nested = LineScratch::take();
+            assert!(nested.0.is_empty());
+            nested.0.resize(16, 22);
+            panic!("visitor failed");
+        });
+        assert!(result.is_err());
+        let returned = LineScratch::take();
+        assert_eq!(returned.0, [22; 16]);
+        assert_eq!(outer.0, [11; 512]);
+        drop(returned);
+        drop(outer);
+        let mut next = LineScratch::take();
+        assert_eq!(next.0.as_ptr(), ptr);
+        assert_eq!(next.0.len(), 512);
+        next.0.resize(MAX_CHUNK_BYTES + 1, 0);
+        drop(next);
+        assert_eq!(LineScratch::take().0.capacity(), 0);
+    }
+
+    #[test]
+    fn line_scratch_checks_only_fresh_complete_prefixes() -> Result<()> {
+        let root = TestStore::new()?;
+        let data = b"abcdefghij";
+        let mut entry = batch_pack::EntryEncoder::new();
+        entry.write_column(batch_pack::COLUMN_GENERAL, &data[..4])?;
+        entry.write_column(batch_pack::COLUMN_EXTRA, &data[4..])?;
+        let kind = batch_pack::Kind::Semantic;
+        let mut writer = batch_pack::BatchWriter::new(&root.0, BINARY_ID)?;
+        writer.append(entry.finish(ENTRY, kind, b"{}".to_vec())?)?;
+        writer.commit()?;
+        let directory = batch_pack::directory(&root.0, BINARY_ID)?;
+        let located = batch_pack::find(&directory, ENTRY, kind, None)?
+            .pop()
+            .context("expected test entry")?;
+        let (_, reader) = located.open(1024, false)?;
+        let mut storage = BlobStorage::Batch(Box::new(reader));
+        let mut scratch = vec![0xff; 32];
+        let mut blob = SemanticBlob {
+            sha256: String::new(),
+            bytes: 0,
+            page_hashes: Vec::new(),
+            derived: false,
+            pack_offset: 0,
+        };
+        for range in [0..10, 1..3, 2..10, 6..6] {
+            let expected = &data[range.clone()];
+            blob.sha256 = format!("{:x}", Sha256::digest(expected));
+            blob.bytes = expected.len() as u64;
+            blob.pack_offset = range.start as u64;
+            let read = storage.read_blob_into(&blob, &mut scratch)?;
+            assert_eq!(read, expected);
+            verify_chunk(&blob, read)?;
+            assert_eq!(scratch.len(), 32);
+            assert_eq!(scratch[31], 0xff);
+        }
+        blob.bytes = 5;
+        assert!(storage.read_blob_into(&blob, &mut scratch).is_err());
+        blob.bytes = 4;
+        let read = storage.read_blob_into(&blob, &mut scratch)?;
+        assert_eq!(read, b"ghij");
+        assert!(verify_chunk(&blob, read).is_err());
+        assert_eq!(storage.read_blob(&blob)?, b"ghij");
         Ok(())
     }
 

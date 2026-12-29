@@ -30,6 +30,8 @@ pub(crate) use aarch64_system_ir::TINDEX;
 #[path = "arm32_ir.rs"]
 mod arm32_ir;
 pub(crate) mod mips_delay;
+#[path = "thumb_guard.rs"]
+mod thumb_guard;
 #[path = "x86_16_ir.rs"]
 mod x86_16_ir;
 #[path = "x86_32_ir.rs"]
@@ -4884,6 +4886,9 @@ pub(crate) fn lift_function_for_profile(
         profile.has_outputs_025_later(),
         tag_schema,
     );
+    if profile.has_outputs_026() && profile.has_arm32_predicated_effects() {
+        thumb_guard::apply(graph, &mut ir, profile.ir_schema);
+    }
     if profile.has_darwin_exit() {
         mark_darwin_exits(graph, &mut ir);
     }

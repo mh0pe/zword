@@ -401,6 +401,10 @@ fn unused_at_returns(ir: &FunctionIr, convention: PairConvention, root: &str) ->
         .flat_map(|block| &block.instructions)
         .map(|instruction| instruction_use(instruction, schema, root, convention))
         .collect();
+    // Only a definition can move the initial state out of Left::Nothing.
+    if !all_uses.iter().any(|step| step.defines) {
+        return BTreeSet::new();
+    }
     let uses = |position: usize| &all_uses[span(position)];
     let index: InputMap<u64, usize> = ir
         .blocks
@@ -814,7 +818,10 @@ pub(crate) fn written_returns(
             block
                 .instructions
                 .iter()
-                .map(|instruction| {
+                // Only the last decisive instruction matters. Effects inside
+                // it must stay in order: an identity write can undo a call.
+                .rev()
+                .find_map(|instruction| {
                     let mut result = None;
                     for effect in &instruction.effects {
                         match effect {
@@ -838,7 +845,6 @@ pub(crate) fn written_returns(
                     }
                     result
                 })
-                .fold(None, |last, step| step.or(last))
         })
         .collect();
     let index: InputMap<u64, usize> = ir
@@ -963,10 +969,7 @@ fn before_every_return(
     let last_steps: Vec<Option<bool>> = ir
         .blocks
         .iter()
-        .map(|block| {
-            let steps = block.instructions.iter().map(&step);
-            steps.fold(None, |last, step| step.or(last))
-        })
+        .map(|block| block.instructions.iter().rev().find_map(&step))
         .collect();
     let index: InputMap<u64, usize> = ir
         .blocks

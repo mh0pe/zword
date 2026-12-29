@@ -235,6 +235,9 @@ pub enum IssueKind {
     /// Nothing says in which registers the function gets its parameters and
     /// returns its result (`no_convention`).
     ConventionNotKnown,
+    /// ARM VFP live-outs have explicit machine expressions. Their role in
+    /// the source signature is still undecided, even with full rendering.
+    ArmVfpExitState,
 }
 
 impl IssueKind {
@@ -1462,6 +1465,35 @@ fn is_zero(value: &usize) -> bool {
     *value == 0
 }
 
+// Scratch for the use-count and taint pass. Keep a bounded amount per
+// thread. Taking it out of the slot also permits a nested recount.
+#[derive(Default)]
+struct RecountArena {
+    uses: Vec<u32>,
+    pending: Vec<ValueId>,
+    offsets: Vec<u32>,
+    users: Vec<ValueId>,
+    tainted: Vec<bool>,
+}
+
+thread_local! {
+    static RECOUNT_ARENA: std::cell::Cell<RecountArena> = std::cell::Cell::default();
+}
+
+impl RecountArena {
+    fn recycle(self) {
+        let bytes = 4
+            * (self.uses.capacity()
+                + self.pending.capacity()
+                + self.offsets.capacity()
+                + self.users.capacity())
+            + self.tainted.capacity();
+        if bytes <= 256 * 1024 {
+            RECOUNT_ARENA.with(|slot| slot.set(self));
+        }
+    }
+}
+
 impl Function {
     pub fn value(&self, id: ValueId) -> &Value {
         &self.values[id as usize]
@@ -1673,19 +1705,40 @@ impl Function {
     /// Recompute every value's use count and taint from the operations and
     /// terminators as they are now.
     pub fn recount(&mut self) {
-        let _ = self.recount_charging(|_| Ok(()));
+        self.recount_with_unknowns();
+    }
+
+    /// The root list also answers the simplifier's final status check.
+    pub(super) fn recount_with_unknowns(&mut self) -> bool {
+        self.recount_inner(|_| Ok(())).expect("uncharged recount")
     }
 
     /// The construction pass charges for the same operand count and each
     /// tainted value visited. Leave the function unchanged on exhaustion.
     pub(super) fn recount_charging(
         &mut self,
-        mut charge: impl FnMut(u64) -> Result<(), super::limits::LimitHit>,
+        charge: impl FnMut(u64) -> Result<(), super::limits::LimitHit>,
     ) -> Result<(), super::limits::LimitHit> {
+        self.recount_inner(charge).map(|_| ())
+    }
+
+    fn recount_inner(
+        &mut self,
+        mut charge: impl FnMut(u64) -> Result<(), super::limits::LimitHit>,
+    ) -> Result<bool, super::limits::LimitHit> {
         let count = self.values.len();
-        let mut uses = vec![0u32; count];
+        let mut arena = RECOUNT_ARENA.with(std::cell::Cell::take);
+        let RecountArena {
+            uses,
+            pending,
+            offsets,
+            users,
+            tainted,
+        } = &mut arena;
+        uses.clear();
+        uses.resize(count, 0);
         let mut edges = 0;
-        let mut pending = Vec::new();
+        pending.clear();
         for (index, value) in self.values.iter().enumerate() {
             value.op.for_each_operand(|operand| {
                 uses[operand as usize] += 1;
@@ -1699,12 +1752,16 @@ impl Function {
         charge(edges + count as u64)?;
         // Terminators are counted as uses but do not propagate taint. Keep
         // the value-only counts available long enough to build their offsets.
-        let mut offsets = Vec::new();
-        if !pending.is_empty() {
+        // An unknown used only at a terminator taints no other value.
+        // Such functions need neither a reverse graph nor a worklist walk.
+        let propagates = pending.iter().any(|&id| uses[id as usize] != 0);
+        let has_unknowns = !pending.is_empty();
+        if propagates {
+            offsets.clear();
             offsets.reserve_exact(count + 1);
             offsets.push(0u32);
             let mut offset = 0;
-            for &reads in &uses {
+            for &reads in uses.iter() {
                 offset += reads;
                 offsets.push(offset);
             }
@@ -1714,16 +1771,22 @@ impl Function {
                 .term
                 .for_each_operand(|operand| uses[operand as usize] += 1);
         }
-        if pending.is_empty() {
-            for (value, uses) in self.values.iter_mut().zip(uses) {
-                value.uses = uses;
-                value.tainted = false;
+        if !propagates {
+            // Preserve the charge for every root, before mutating the function.
+            for _ in pending.iter() {
+                charge(1)?;
             }
-            return Ok(());
+            for (value, &uses) in self.values.iter_mut().zip(uses.iter()) {
+                value.uses = uses;
+                value.tainted = matches!(value.op, Op::Unknown { .. });
+            }
+            arena.recycle();
+            return Ok(has_unknowns);
         }
 
         let edge_count = offsets[count];
-        let mut users = vec![0u32; edge_count as usize];
+        users.clear();
+        users.resize(edge_count as usize, 0);
         // Fill backwards from the end of each range. Lists retain the
         // forward value order, without a separate cursor array.
         for (index, value) in self.values.iter().enumerate().rev() {
@@ -1735,8 +1798,9 @@ impl Function {
         }
         offsets.copy_within(1.., 0);
         offsets[count] = edge_count;
-        let mut tainted = vec![false; count];
-        for &id in &pending {
+        tainted.clear();
+        tainted.resize(count, false);
+        for &id in pending.iter() {
             tainted[id as usize] = true;
         }
         while let Some(value) = pending.pop() {
@@ -1748,11 +1812,14 @@ impl Function {
                 }
             }
         }
-        for (value, (uses, tainted)) in self.values.iter_mut().zip(uses.into_iter().zip(tainted)) {
+        for (value, (&uses, &tainted)) in
+            self.values.iter_mut().zip(uses.iter().zip(tainted.iter()))
+        {
             value.uses = uses;
             value.tainted = tainted;
         }
-        Ok(())
+        arena.recycle();
+        Ok(has_unknowns)
     }
 
     /// Check the structural invariants every pass must preserve. Used by
@@ -1927,6 +1994,30 @@ mod recount_tests {
     use super::*;
 
     #[test]
+    fn terminal_unknowns_charge_once_without_propagating() {
+        let mut program = Sketch::new();
+        let unknown = program.unknown(64);
+        let known = program.int(64);
+        program.returns(0, &[unknown, unknown, known]);
+        let mut f = program.finish();
+        for value in &mut f.values {
+            value.uses = u32::MAX;
+            value.tainted = true;
+        }
+        let before = f.values.clone();
+        let mut budget = Budget::new(2);
+        budget.enter(Stage::Taint);
+        assert!(f.recount_charging(|cost| budget.spend(cost)).is_err());
+        assert_eq!(f.values, before);
+        let mut budget = Budget::new(3);
+        budget.enter(Stage::Taint);
+        f.recount_charging(|cost| budget.spend(cost)).unwrap();
+        assert_eq!(budget.remaining(), 0);
+        assert_eq!((f.value(unknown).uses, f.value(unknown).tainted), (2, true));
+        assert_eq!((f.value(known).uses, f.value(known).tainted), (1, false));
+    }
+
+    #[test]
     fn counts_duplicate_reads_and_charges_taint_without_partial_updates() {
         for unknown in [false, true] {
             let mut program = Sketch::new();
@@ -1970,7 +2061,7 @@ mod recount_tests {
                     );
                     let persisted = serde_json::to_vec(&actual).unwrap();
                     let mut uncharged = input.clone();
-                    uncharged.recount();
+                    assert_eq!(uncharged.recount_with_unknowns(), unknown);
                     assert_eq!(serde_json::to_vec(&uncharged).unwrap(), persisted);
                 }
             }

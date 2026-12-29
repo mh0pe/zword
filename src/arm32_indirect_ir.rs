@@ -140,6 +140,25 @@ pub(super) fn lift(
             if !indirect_branch(record, decoded) {
                 return None;
             }
+            // The Thumb graph resolves a single target only when a
+            // dominating T16 literal load names a mapped Thumb function.
+            // Dynamic BX, table branches and unresolved modes stay open.
+            if mode == ArmMode::Thumb
+                && rm < 8
+                && record.thumb_it.is_none()
+                && record.jump_table.is_none()
+                && let [address] = &record.successors[..]
+                && *address <= u64::from(u32::MAX)
+                && *address & 1 == 0
+            {
+                return Some((
+                    LiftStatus::Exact,
+                    vec![Effect::Branch {
+                        target: ControlTarget::Direct { address: *address },
+                        condition: None,
+                    }],
+                ));
+            }
             Some(partial(
                 Effect::Branch {
                     target: ControlTarget::Indirect { value: read(rm) },

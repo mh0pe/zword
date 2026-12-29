@@ -281,7 +281,7 @@ impl Found {
                 all.push(to);
             }
             if bytes.len() < length {
-                return (bytes.len() as u64 / 4 >= certain).then_some(());
+                return ((bytes.len() as u64 >> 2) >= certain).then_some(());
             }
             length *= 4;
             if length > 4 * MAX_ROWS {

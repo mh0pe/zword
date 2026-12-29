@@ -20,7 +20,7 @@ def later_text_byte(packs):
         with pack.open("rb") as stream:
             stream.seek(-32, os.SEEK_END)
             magic, index = struct.unpack("<8sQ", stream.read(16))
-            if magic != b"ZWDBAT03":
+            if magic not in (b"ZWDBAT03", b"ZWDBAT04"):
                 raise AssertionError("unexpected batch format")
             stream.seek(index)
             _, count = struct.unpack("<II", stream.read(8))
@@ -36,7 +36,7 @@ def later_text_byte(packs):
             if offset != index:
                 raise AssertionError("invalid segment sizes")
             if target is not None:
-                return pack, target
+                return pack, target, magic
     raise AssertionError("no later text segment in the completed sweep")
 
 
@@ -105,7 +105,10 @@ class OrderedExportTest(unittest.TestCase):
 
             packs = store / "objects" / bid[:2] / bid / "packs"
             self.assertTrue(packs.resolve(strict=True).is_relative_to(store))
-            pack, offset = later_text_byte(packs)
+            pack, offset, magic = later_text_byte(packs)
+            info = json.loads(subprocess.check_output([engine, "hash-info"]))
+            self.assertEqual(magic.decode(), info.get("batch_sections", {}).get("write_format", "ZWDBAT03"))
+            algorithm = "BLAKE3" if magic == b"ZWDBAT04" else "SHA-256"
             with pack.open("r+b") as stream:
                 stream.seek(offset)
                 saved = stream.read(1)
@@ -116,7 +119,7 @@ class OrderedExportTest(unittest.TestCase):
                 self.assertEqual(list(output.iterdir()), [])
                 self.assertEqual(failure["status"], "error")
                 self.assertIn("exporting candidate", failure["message"])
-                self.assertIn("batch container section failed SHA-256", failure["message"])
+                self.assertIn(f"batch container section failed {algorithm}", failure["message"])
             finally:
                 with pack.open("r+b") as stream:
                     stream.seek(offset)

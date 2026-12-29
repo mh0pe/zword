@@ -73,6 +73,9 @@ mod in_flight;
 mod inventory;
 #[cfg(test)]
 mod large_pe_import_tests;
+mod placement;
+#[cfg(all(target_os = "linux", feature = "async-export"))]
+mod uring;
 
 use inventory::InventoryIndex;
 
@@ -7495,6 +7498,8 @@ pub struct SweepRunner {
 /// The immutable inputs one candidate's analysis needs. Workers that may
 /// outlive a run-to-completion call share it by reference count.
 struct CandidateContext {
+    // Additional wide text waiting for the publication thread.
+    wide_text_bytes: Arc<AtomicUsize>,
     root: PathBuf,
     binary_id: String,
     go_calls: GoCallIndex,
@@ -8671,6 +8676,7 @@ impl SweepRunner {
             _containers: batch_pack::HeldContainers::new(root, &manifest.binary_id)?,
             local_claims: Mutex::new(vec![false; addresses.len()]),
             context: Arc::new(CandidateContext {
+                wide_text_bytes: Arc::default(),
                 root: root.to_owned(),
                 binary_id: manifest.binary_id.clone(),
                 go_calls: OnceLock::new(),
@@ -9600,6 +9606,7 @@ fn read_sweep_entries(
     range: std::ops::Range<usize>,
     index: Option<&sweep_results::ResultIndex>,
 ) -> Result<Vec<SweepEntry>> {
+    let _stage = crate::wall::enter(crate::wall::Stage::ResultPage);
     let offset = range.start;
     let mut entries: Vec<_> = manifest
         .candidates(root, directory, range.clone())?
@@ -9768,6 +9775,7 @@ fn analyze_candidate(
     fresh_text: Option<&mut Option<export::FreshText>>,
     callee_names: Option<&SweepCalleeNames>,
 ) -> CandidateOutcome {
+    let _timing = crate::wall::enter(crate::wall::Stage::Analyze);
     let (root, binary_id) = (context.root.as_path(), context.binary_id.as_str());
     let (profile, semantic_profile) = (context.analysis_profile, context.semantic_profile);
     let stored_profile = context.stored_profile;
@@ -9909,6 +9917,7 @@ fn analyze_candidate(
                     } else {
                         Published::Files
                     };
+                    let _stage = crate::wall::enter(crate::wall::Stage::GraphStore);
                     let (artifact_id, staged) = stage_function_in_batch(
                         root,
                         binary_id,
@@ -10024,24 +10033,26 @@ fn analyze_candidate(
         // A caller decompiled under another profile asks under another one:
         // its read makes the same text when this graph selects the same
         // profile from it.
-        let also: Vec<semantic_profiles::ProfileId> = match (signature, callees.as_deref()) {
-            (Some(shadow), Some(names)) => names
-                .stored_reads()
-                .map(|reads| reads.asked_profiles())
-                .unwrap_or_default()
-                .into_iter()
-                .filter(|&asked| asked != shadow.id)
-                .filter(|&asked| {
-                    // The read answers nothing for an incomplete graph,
-                    // whatever the profile.
-                    graph.status != AnalysisStatus::Complete
-                        || semantic_profiles::profile(asked).is_some_and(|asked| {
-                            facts.select_with_callees(asked, &graph, names).id == shadow.id
-                        })
-                })
-                .collect(),
-            _ => Vec::new(),
-        };
+        let also: smallvec::SmallVec<[semantic_profiles::ProfileId; 4]> =
+            match (signature, callees.as_deref()) {
+                (Some(shadow), Some(names)) => names
+                    .stored_reads()
+                    .map(|reads| reads.sweep_profiles())
+                    .unwrap_or_default()
+                    .into_iter()
+                    .filter(|&asked| asked != shadow.id)
+                    .filter(|&asked| {
+                        // The read answers nothing for an incomplete graph,
+                        // whatever the profile.
+                        graph.status != AnalysisStatus::Complete
+                            || semantic_profiles::profile(asked).is_some_and(|asked| {
+                                facts.select_with_callees(asked, &graph, names).id == shadow.id
+                            })
+                    })
+                    .chain([shadow.id])
+                    .collect(),
+                _ => smallvec::SmallVec::new(),
+            };
         let publish_signature =
             |names: &callees::CalleeNames,
              shadow: &'static SemanticProfile,
@@ -10053,9 +10064,8 @@ fn analyze_candidate(
                     && let Some(reads) = names.stored_reads()
                 {
                     // One answer for every profile it answers under.
-                    let profiles: Vec<semantic_profiles::ProfileId> =
-                        also.iter().copied().chain([shadow.id]).collect();
-                    reads.publish_signature(address, &profiles, answer.map(Arc::new));
+                    debug_assert_eq!(also.last(), Some(&shadow.id));
+                    reads.publish_signature(address, &also, answer.map(Arc::new));
                 }
             };
         // The read answers nothing for an incomplete graph.
@@ -10162,6 +10172,7 @@ fn analyze_candidate(
                     ensure!(!abandoned(), ABANDONED_ANALYSIS);
                     let answers = answers.as_ref();
                     if let Some(packs) = staging.as_deref_mut() {
+                        let _stage = crate::wall::enter(crate::wall::Stage::TextStore);
                         let (saved, staged) = stage_output_in_batch(
                             root,
                             binary_id,
@@ -10172,8 +10183,11 @@ fn analyze_candidate(
                                 && !(no_function_files && output.decompilation.entry == address),
                         )?;
                         if let Some(fresh) = fresh_text.filter(|_| !reused && staged.is_some()) {
-                            *fresh =
-                                export::FreshText::capture(&saved, &output.decompilation.lines);
+                            *fresh = export::FreshText::capture(
+                                &saved,
+                                &output.decompilation.lines,
+                                &context.wide_text_bytes,
+                            );
                             #[cfg(test)]
                             if matches!(fault, Some(Fault::OversizedExportText))
                                 && let Some(text) = fresh

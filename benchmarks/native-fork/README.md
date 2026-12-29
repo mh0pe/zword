@@ -6,6 +6,14 @@ checks the bytes, and starts a fresh Zword store for each build and round.
 The host page cache stays in place. Run a pilot first to warm the input files
 and catch unsupported formats.
 
+## Native CLI
+
+Run `cargo native-cli` and set `CANDIDATE="$PWD/target/native-cli/release/zword"`
+for the fast export build. Use `cargo native-standard` for its system allocator
+control. See [first export](FIRST_EXPORT.md) for the matched commands and
+peak memory tradeoff. The PGO and SHA-256 experiments below have their
+own build settings.
+
 ## Input and output
 
 Create a JSON array. Each object must have a unique short `label`, a `path`
@@ -142,3 +150,162 @@ counters from builds that provide them. The OS cache stays warm. The
 paired comparison shares a host and storage, so compare per-round values
 and medians, including CPU and peak RSS. Suite times sum only the export
 commands. Setup is recorded separately.
+
+## Throughput build
+
+Use Linux x86-64 with glibc, Python 3.11 or later, the checkout's Rust
+toolchain and the native build prerequisites. Run from the repository root.
+Pick a new directory outside the checkout, with no whitespace or percent
+sign in its path. Allow space for two complete builds.
+
+```sh
+rustup component add llvm-tools-preview
+cargo fetch --locked
+python3 -B benchmarks/native-fork/build_throughput.py ../zword-pgo -j 4
+export ZWORD="$PWD/../zword-pgo/optimized/x86_64-unknown-linux-gnu/release/zword"
+"$ZWORD" --version
+python3 -B -m unittest discover -s benchmarks/native-fork
+```
+
+This optional CLI uses the existing mimalloc feature and Rust
+profile-guided optimization. It trains a locked release build on first
+and repeat exports of the host's /usr/bin/{ls,sed,gzip,tar} and the
+repository's ARM64 and MIPS pads ELF fixtures. The default training run
+requests four workers. The inputs are read as data. The script checks
+that replay reuses completed work and returns identical bytes. It removes
+the temporary stores and writes training input, profile and binary digests
+to `receipt.json`. Different host programs can produce different profiles.
+Keep evaluation images separate.
+
+The ordinary release build still uses its default allocator. The
+distribution build and its release checks are independent. Compare
+matched ordinary releases to measure code changes and test this CLI
+separately to capture allocator and compiler effects. Run the pair
+harness with a new output directory and swap CPU lanes over an even
+number of rounds. Include peak RSS when choosing the build for a
+memory-constrained worker.
+
+## Compare SHA-256 implementations
+
+On a [supported host](../../docs/native-performance.md#sha-256-v1-and-hardware-acceleration), the optional native backend
+can be built independently of the allocator and profile-guided optimization.
+The example uses Linux CPU affinity and process accounting. Use one checkout
+and leave the two target directories separate.
+
+```sh
+cargo build --release --locked --bin zword --target-dir target/portable
+cargo build --release --locked --bin zword --features native-sha256 --target-dir target/native
+portable=target/portable/release/zword
+native=target/native/release/zword
+"$portable" hash-info
+"$native" hash-info
+python3 -B benchmarks/native-fork/paired_replay.py "$portable" "$native" private.json hash-pair --rounds 2
+python3 -B benchmarks/native-fork/cross_store.py "$portable" "$native" private.json cross.jsonl
+```
+
+The cross-store check writes with each executable and reads with the other.
+It requires an unchanged sweep ID, zero recomputation and identical export
+fingerprints, including the full TSV digest. It creates temporary private
+stores and saves only a receipt. When stock 0.2.6 is one of the readers,
+set `ZWORD_BATCH_FORMAT=03` for the entire cross-store comparison.
+
+To test the breaking section format and its downgrade, pass a stock
+executable and a candidate built with the default features. The second
+test needs two different controller images first in the private manifest.
+
+```sh
+python3 -B benchmarks/native-fork/test_explicit_migration.py "$stock" "$native" private.json migration.json --all
+python3 -B benchmarks/native-fork/test_migration_edges.py "$stock" "$native" private.json recovery.json
+```
+
+Both checks create disposable native projects. See the
+[project format guide](../../docs/batch-formats.md) before migrating a real store.
+
+For a tuned CLI, add `--native-sha256` to the throughput build command.
+It selects the same features for both compilation passes. To isolate the
+backend effect, use the same training profile and allocator in both builds.
+Report first and repeat times separately.
+
+Distribution notices for feature builds should use the same features as the
+build. For native SHA-256, the repository notice generator includes ring's
+LICENSE, LICENSE-BoringSSL, LICENSE-other-bits and untrusted's LICENSE.txt.
+The ISC allowances in deny.toml apply only to those pinned packages.
+
+
+## Check the native backend on another host
+
+Use the same feature on each host. The two library tests exercise standard
+digest vectors plus streamed, cloned and one-shot states over boundary
+sizes. Cross-compilation checks code generation or types depending on the
+command. Only execution on the target gives a native performance result.
+
+```sh
+cargo test --lib --locked content_hash::
+cargo test --lib --locked --features native-sha256 content_hash::
+cargo build --locked --release --bin zword --features native-sha256
+target/release/zword hash-info
+```
+
+For a cross build, install the Rust target and its SDK, set the target C
+compiler, then add `--target <triple>` to the build. The executable lands
+under `target/<triple>/release` and uses the target's filename convention.
+The profile-guided helper above remains specific to Linux x86-64.
+
+## Exclusive wall timing
+
+See [the timing guide](../../docs/wall-timing.md) to trace a single export,
+or use `trace_sweep.py` for the complete manifest. Use `wall_trace.py` to
+summarize a trace. Keep the performance trials separate from trace collection.
+
+## Dedicated Linux runtime comparison
+
+Use a machine reserved for the comparison. Build and test first. Avoid background
+compilation, training, file transfers or other benchmark programs on the same VM.
+The runner executes one CLI process at a time and chooses one logical CPU per
+reported core. The guest topology alone cannot establish physical host isolation.
+
+Use an existing stock `replay.py` observations file as the reference. The script
+checks the input fingerprints and the full ordered TSV digest on both exports.
+Use three distinct build labels. Rotate the builds within each input, so every
+build sees each position once over the three rounds. Input order reverses for
+even rounds. Use `--reverse` for the opposite ordering on a second runtime.
+
+```sh
+python3 -B benchmarks/native-fork/isolated.py "$MANIFEST" "$REFERENCE" "$OUTPUT" \
+  --build stock "$STOCK" --build current "$CURRENT" --build revised "$REVISED" \
+  --workers 4 --rounds 3
+```
+
+The default number of rounds equals the number of builds. A round uses a new store
+for each build and input, followed by its zero-work replay. Each measured command
+starts after import or selection and ends before output verification. Trace and
+I/O counters are off. The operating system page cache stays warm. For speed
+comparisons use the median of complete round totals. Report first export and
+cached replay separately. Compare the two local builds with identical compiler
+options and disclose any additional tuning separately.
+
+### Activity checks
+
+The harness records an idle sample before timing and reads Linux CPU ticks at
+each command boundary. It rejects excess busy time on the selected CPUs after
+deducting child CPU time, busy time on other CPUs, and time stolen by the
+hypervisor. The first two limits are each 2% of selected CPU capacity, the last
+is 1%. All three include two clock ticks per guest CPU for rounding at the
+boundaries. Short measurements have limited sensitivity to interference.
+The process wall time itself is never adjusted. A rejected first export or replay
+causes a retry of the entire pair in a fresh store. Retain rejected rows and
+filter on `accepted` for results. The harness stops after six unsuccessful
+attempts. Inspect runtime sessions and the recorded activity before attributing
+a timing change to the implementation.
+
+The optional `--lane-guard` mode is for a dedicated guest where other logical
+CPUs show activity when an export runs. It also requires a quiet sample on
+all guest CPUs before every input group. During each command it applies
+the busy-time and steal-time thresholds to the selected CPUs. Both modes
+check CPU time of other visible processes present at both boundaries against
+the 2% threshold, with the same tick margin. The lane mode records activity
+on the remaining logical CPUs for disclosure. Such activity can include
+storage and system services or unrelated work. It can affect shared execution
+resources. These checks cannot identify short-lived tasks between samples,
+measure hypervisor scheduling precisely or establish exclusive physical
+cores. Keep runs from different protocols separate.

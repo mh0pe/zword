@@ -176,6 +176,8 @@ use super::{
 use crate::arm32::ArmMode;
 use crate::image::{ClosureSlot, Image};
 
+mod thumb_context;
+
 /// Rounds in which the members of one component are examined again, for
 /// the plans of releases before 0.2.5.
 const MAX_ROUNDS: usize = 8;
@@ -223,12 +225,13 @@ pub(super) fn applies(isa: InstructionSet) -> bool {
 /// Calls in `graph` that evidence says do not return, as
 /// [`super::noreturn_calls`] reports them, with callee proofs taken from
 /// the closure.
-pub(super) fn calls(
+pub(super) fn calls<'a>(
     image: &Image,
-    graph: &FunctionGraph,
+    graph: &'a FunctionGraph,
     isa: InstructionSet,
+    sites: Option<&mut super::FallthroughCalls<'a>>,
 ) -> Vec<(u64, String)> {
-    noreturn_calls_by(image, graph, isa, true, &mut |target, call| {
+    noreturn_calls_by(image, graph, isa, sites, true, &mut |target, call| {
         target_evidence(image, target, isa, call)
     })
     .into_iter()
@@ -245,11 +248,79 @@ fn target_evidence(
     call: &InstructionRecord,
 ) -> Option<(String, bool)> {
     named_noreturn_target(image, target, isa).or_else(|| {
-        stays_in_isa(isa, call)
-            .then(|| proof(image, target, isa))
-            .flatten()
+        if !stays_in_isa(isa, call) {
+            return None;
+        }
+        proof(image, target, isa)
             .map(|proof| proof_evidence(image, proof))
+            .or_else(|| thumb_context_evidence(image, target, isa))
     })
+}
+
+/// This is intentionally site-local evidence. A restored LR need not point
+/// to a caller, but what the runtime put there is not a fact of the image.
+/// Keep the independent dead-site check in noreturn_calls_by, including
+/// withdrawal if the literal is no longer loaded. Do not seed the closure.
+fn thumb_context_evidence(
+    image: &Image,
+    target: u64,
+    isa: InstructionSet,
+) -> Option<(String, bool)> {
+    if isa != InstructionSet::Arm32(ArmMode::Thumb) || !image.is_arm32_static_executable() {
+        return None;
+    }
+    let read = |address: u64, dst: &mut [u8], code: bool| {
+        // Both the instructions and the pool supplying the absolute
+        // address must be fixed. The saved words themselves are runtime data.
+        if !super::thumb_adr::read_only(image, address, address + dst.len() as u64) {
+            return false;
+        }
+        if code
+            && (!is_candidate(image, address, isa)
+                || observed_arm_mode_with(image, address, true) != Some(ArmMode::Thumb)
+                || is_import_stub(image, address, isa))
+        {
+            return false;
+        }
+        let len = dst.len();
+        image
+            .read_code_into(address, dst)
+            .is_ok_and(|bytes| bytes.len() == len)
+    };
+    let call = |address: u64, bytes: &[u8]| {
+        let (callee, mode) = crate::arm32::direct_call(ArmMode::Thumb, bytes, address)?;
+        (mode == ArmMode::Thumb).then_some(callee)
+    };
+    let (ctx, via) = if let Some(ctx) = thumb_context::derive(target, read, call) {
+        (ctx, String::new())
+    } else {
+        // At most one straight-line helper. Its own terminal call must end at
+        // a referenced constant, and the outer call still needs a dead site.
+        let (next, status) = thumb_context::forwarder(target, read, call)?;
+        if !super::thumb_adr::read_only(image, target, target.checked_add(28)?)
+            || image.is_executable_address(status)
+        {
+            return None;
+        }
+        let ctx = thumb_context::derive(next, read, call)?;
+        if (ctx.base..ctx.end).contains(&status) {
+            return None;
+        }
+        (ctx, format!(" via direct helper 0x{next:x}"))
+    };
+    if image.info.segments.iter().any(|s| {
+        let end = s.address.saturating_add(s.file_size.min(s.memory_size));
+        s.executable && ctx.base.max(s.address) < ctx.end.min(end)
+    }) {
+        return None;
+    }
+    Some((
+        format!(
+            "Thumb saved-context transfer at 0x{:x} restores SP from [0x{:x}] and branches to LR from [0x{:x}] assuming a valid saved context{via}",
+            ctx.restore, ctx.sp, ctx.lr
+        ),
+        true,
+    ))
 }
 
 /// The closure's proof that the function at `target` does not return.
@@ -552,6 +623,7 @@ impl Search<'_> {
                 image,
                 &graph,
                 isa,
+                None,
                 self.catchable_weak(),
                 &mut |callee, _| named_noreturn_target(image, callee, isa),
             );
@@ -857,6 +929,7 @@ impl Search<'_> {
             image,
             graph,
             isa,
+            None,
             self.catchable_weak(),
             &mut |callee, call| {
                 named_noreturn_target(image, callee, isa).or_else(|| {

@@ -718,6 +718,11 @@ fn access_slots(
     if root.as_bytes().first() != names.first()?.as_bytes().first() {
         return None;
     }
+    // AAPCS32 core and vector names both start with "arm_". Do not
+    // search all eight D registers on every access to a core register.
+    if vfp && !root.starts_with("arm_d") {
+        return None;
+    }
     let index = names.iter().position(|name| *name == root)?;
     if !vfp {
         return Some((1 << index, None));
@@ -2064,7 +2069,11 @@ fn follow(
     let mut exits = BTreeSet::new();
     let mut found = Flow::default();
     // The slots still untouched at the end of each block.
-    let mut left = vec![0u16; ir.blocks.len()];
+    let mut left = if complete {
+        Vec::new()
+    } else {
+        vec![0u16; ir.blocks.len()]
+    };
     // What each slot may hold.
     let mut states: Vec<Option<State>> = vec![None; ir.blocks.len()];
     let entry = index.get(&ir.entry).copied()?;
@@ -2073,21 +2082,23 @@ fn follow(
         valued: 0,
         left: None,
     }));
-    // Asked once: the blocks are gone through more than once.
-    let core: Vec<Vec<bool>> = ir
-        .blocks
-        .iter()
-        .map(|block| {
-            let instructions = block.instructions.iter();
-            instructions.map(|one| a64 && is_core(one)).collect()
-        })
-        .collect();
-    // Only the sites tell what `live` is for: `valued`, and SOLE, which every
-    // reader of `returned`, `others` and `integer` leaves out.
-    let live: Vec<Vec<u32>> = match asked {
-        Asked::Callee => core.iter().map(|core| vec![0; core.len()]).collect(),
-        _ => live_after(ir, &index, names, vfp, &core),
-    };
+    // The callee walk never skips a core instruction. Its liveness
+    // masks are all zero, so neither per-block table is needed there.
+    let around = (asked != Asked::Callee).then(|| {
+        let core: Vec<Vec<bool>> = ir
+            .blocks
+            .iter()
+            .map(|block| {
+                block
+                    .instructions
+                    .iter()
+                    .map(|one| a64 && is_core(one))
+                    .collect()
+            })
+            .collect();
+        let live = live_after(ir, &index, names, vfp, &core);
+        (live, core)
+    });
     let pictured = pictured(ir, convention);
     // Slots open for another reason than a call through a pointer.
     let mut unknown = 0u16;
@@ -2115,8 +2126,11 @@ fn follow(
             let Some(mut flowing) = states[position] else {
                 continue;
             };
-            let around = live[position].iter().zip(&core[position]);
-            for (instruction, (live, &core)) in block.instructions.iter().zip(around) {
+            let row = around
+                .as_ref()
+                .map(|(live, core)| (&live[position], &core[position]));
+            for (at, instruction) in block.instructions.iter().enumerate() {
+                let (live, core) = row.map_or((0, false), |(live, core)| (live[at], core[at]));
                 // The integer result register says nothing at a call.
                 if asked == Asked::Sites && core {
                     continue;
@@ -2463,7 +2477,10 @@ fn follow(
                     });
                 }
             }
-            left[position] = mask(&flowing.merged().held, &|slot| slot & ENTRY != 0);
+            // The incomplete-graph fallback alone needs this per-block union.
+            if !complete {
+                left[position] = mask(&flowing.merged().held, &|slot| slot & ENTRY != 0);
+            }
             let condition = match block
                 .instructions
                 .last()

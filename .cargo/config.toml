@@ -20,3 +20,10 @@ rustflags = ["-C", "link-arg=-Wl,--dynamicbase,--nxcompat,--high-entropy-va"]
 #            Guard (-C control-flow-guard) is not enabled: no MSVC build with
 #            it has been tested yet. See SECURITY.md, "Build and release
 #            hardening".
+
+# Native export builds use separate directories so a control build can
+# never replace the fleet runner's fast executable.
+[alias]
+native-cli = "build --locked --release --bin zword --features native-sha256,mimalloc --target-dir target/native-cli"
+native-standard = "build --locked --release --bin zword --features native-sha256 --target-dir target/native-standard"
+native-async = "build --locked --release --bin zword --features native-sha256,mimalloc,async-export --target-dir target/native-async"

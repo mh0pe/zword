@@ -220,6 +220,70 @@ pub struct Records {
     pub control: Vec<bool>,
 }
 
+// One worker can keep one set of dense pass arrays. Taking ownership
+// leaves an empty slot for nested analyses. Keep no references to the
+// input and no expression keys. Large functions use ordinary allocations.
+#[derive(Default)]
+struct RewriteArena {
+    forward: Vec<ValueId>,
+    ring: Vec<ValueId>,
+    block_of: Vec<u32>,
+    label: Vec<u64>,
+    previous: Vec<u32>,
+    next: Vec<u32>,
+    head: Vec<u32>,
+    parents: Vec<u32>,
+    dom_enter: Vec<u32>,
+    dom_leave: Vec<u32>,
+    user_offsets: Vec<u32>,
+    users: Vec<u32>,
+    queue: VecDeque<ValueId>,
+    queued: Vec<bool>,
+    rewrites: Vec<u8>,
+    stale: Vec<bool>,
+}
+
+thread_local! {
+    static REWRITE_ARENA: std::cell::Cell<RewriteArena> = std::cell::Cell::default();
+}
+
+impl RewriteArena {
+    fn bytes(&self) -> usize {
+        4 * (self.forward.capacity()
+            + self.ring.capacity()
+            + self.block_of.capacity()
+            + self.previous.capacity()
+            + self.next.capacity()
+            + self.head.capacity()
+            + self.parents.capacity()
+            + self.dom_enter.capacity()
+            + self.dom_leave.capacity()
+            + self.user_offsets.capacity()
+            + self.users.capacity()
+            + self.queue.capacity())
+            + 8 * self.label.capacity()
+            + self.queued.capacity()
+            + self.rewrites.capacity()
+            + self.stale.capacity()
+    }
+
+    fn recycle(self) {
+        if self.bytes() <= 512 * 1024 {
+            REWRITE_ARENA.with(|slot| slot.set(self));
+        }
+    }
+}
+
+fn initialized<T: Copy>(mut storage: Vec<T>, len: usize, fill: T) -> Vec<T> {
+    storage.clear();
+    storage.reserve_exact(len);
+    storage.resize(len, fill);
+    storage
+}
+
+// Resolving every value is cheaper when many aliases are installed.
+const SPARSE_FORWARDS: usize = 64;
+
 /// The rewriting state a rule sees.
 pub struct Cx<'a> {
     function: &'a mut Function,
@@ -227,6 +291,9 @@ pub struct Cx<'a> {
     limit: Option<Stage>,
     /// The value each value was replaced by; itself while it stands.
     forward: Vec<ValueId>,
+    has_forward: bool,
+    forwarded: smallvec::SmallVec<[ValueId; 8]>,
+    parents: Vec<u32>,
     /// Circular lists of the values replaced by one value.
     ring: Vec<ValueId>,
     block_of: Vec<u32>,
@@ -248,6 +315,7 @@ pub struct Cx<'a> {
     queue: VecDeque<ValueId>,
     queued: Vec<bool>,
     rewrites: Vec<u8>,
+    stale: Vec<bool>,
     // Keys derive from untrusted input and use a randomly seeded keyed hasher; dense pipeline ids use `IdMap`.
     table: InputMap<Key, Slot>,
     /// Candidate lists of more than one value (`Slot::spill`).
@@ -386,12 +454,15 @@ impl<'a> Cx<'a> {
         if let Err(limit) = budget.spend(2 * count as u64 + blocks as u64) {
             return Err((budget, limit));
         }
-        let mut block_of = vec![NONE; count];
-        let mut label = vec![0u64; count];
-        let mut previous = vec![NONE; count];
-        let mut next = vec![NONE; count];
-        let mut head = vec![NONE; blocks];
+        let arena = REWRITE_ARENA.with(std::cell::Cell::take);
+        let mut block_of = initialized(arena.block_of, count, NONE);
+        let mut label = initialized(arena.label, count, 0);
+        let mut previous = initialized(arena.previous, count, NONE);
+        let mut next = initialized(arena.next, count, NONE);
+        let mut head = initialized(arena.head, blocks, NONE);
+        let mut placed = 0usize;
         for (index, block) in function.blocks.iter().enumerate() {
+            placed += block.phis.len() + block.body.len();
             let mut last = NONE;
             for (position, &id) in block.phis.iter().chain(&block.body).enumerate() {
                 block_of[id as usize] = index as u32;
@@ -405,58 +476,85 @@ impl<'a> Cx<'a> {
                 last = id;
             }
         }
-        // Dominator-tree intervals, by an explicit-stack walk.
-        // Each block's children, in block order, in one list: `child_start`
-        // has one more entry than blocks.
-        let parent = |index: usize, block: &super::hir::Block| {
-            (index > 0 && (block.idom as usize) < blocks && block.idom as usize != index)
-                .then_some(block.idom as usize)
+        // The intervals depend solely on the ordered immediate dominators.
+        // SCCP can change values without changing this tree. Check the entire
+        // sequence before reuse, including when the worker changed functions.
+        let mut parents = arena.parents;
+        let mut user_offsets = arena.user_offsets;
+        let mut users = arena.users;
+        let (dom_enter, dom_leave) = if blocks < 2 {
+            parents.clear();
+            (Vec::new(), Vec::new())
+        } else if parents.len() == blocks
+            && parents
+                .iter()
+                .copied()
+                .eq(function.blocks.iter().map(|b| b.idom))
+        {
+            (arena.dom_enter, arena.dom_leave)
+        } else {
+            parents.clear();
+            parents.extend(function.blocks.iter().map(|b| b.idom));
+            // Dominator-tree intervals, by an explicit-stack walk.
+            // Each block's children, in block order, in one list: `child_start`
+            // has one more entry than blocks.
+            let parent = |index: usize, block: &super::hir::Block| {
+                (index > 0 && (block.idom as usize) < blocks && block.idom as usize != index)
+                    .then_some(block.idom as usize)
+            };
+            // Count at the row itself. Inclusive prefix sums are end offsets.
+            // Fill from the back in reverse block order to get stable child
+            // order and the start offsets, without a second cursor array.
+            // Child ranges expire before operand ranges are constructed.
+            user_offsets = initialized(user_offsets, blocks + 1, 0);
+            let child_start = &mut user_offsets;
+            for (index, block) in function.blocks.iter().enumerate() {
+                if let Some(parent) = parent(index, block) {
+                    child_start[parent] += 1;
+                }
+            }
+            for index in 0..blocks {
+                child_start[index + 1] += child_start[index];
+            }
+            users = initialized(users, child_start[blocks] as usize, 0);
+            let child_list = &mut users;
+            for (index, block) in function.blocks.iter().enumerate().rev() {
+                if let Some(parent) = parent(index, block) {
+                    child_start[parent] -= 1;
+                    child_list[child_start[parent] as usize] = index as u32;
+                }
+            }
+            let child_start = child_start.as_slice();
+            let child_list = child_list.as_slice();
+            let children = |block: usize| {
+                &child_list[child_start[block] as usize..child_start[block + 1] as usize]
+            };
+            let mut dom_enter = initialized(arena.dom_enter, blocks, NONE);
+            let mut dom_leave = initialized(arena.dom_leave, blocks, 0);
+            let mut clock = 0u32;
+            let mut stack = smallvec::SmallVec::<[(u32, usize); 8]>::new();
+            if blocks > 0 {
+                dom_enter[0] = 0;
+                stack.push((0, 0));
+            }
+            while let Some((block, child)) = stack.last_mut() {
+                if let Some(&next) = children(*block as usize).get(*child) {
+                    *child += 1;
+                    clock += 1;
+                    dom_enter[next as usize] = clock;
+                    stack.push((next, 0));
+                } else {
+                    dom_leave[*block as usize] = clock;
+                    stack.pop();
+                }
+            }
+            (dom_enter, dom_leave)
         };
-        let mut child_start = vec![0u32; blocks + 1];
-        for (index, block) in function.blocks.iter().enumerate() {
-            if let Some(parent) = parent(index, block) {
-                child_start[parent + 1] += 1;
-            }
-        }
-        for index in 0..blocks {
-            child_start[index + 1] += child_start[index];
-        }
-        let mut child_list = vec![0u32; child_start[blocks] as usize];
-        let mut child_cursor = child_start.clone();
-        for (index, block) in function.blocks.iter().enumerate() {
-            if let Some(parent) = parent(index, block) {
-                child_list[child_cursor[parent] as usize] = index as u32;
-                child_cursor[parent] += 1;
-            }
-        }
-        drop(child_cursor);
-        let children = |block: usize| {
-            &child_list[child_start[block] as usize..child_start[block + 1] as usize]
-        };
-        let mut dom_enter = vec![NONE; blocks];
-        let mut dom_leave = vec![0u32; blocks];
-        let mut clock = 0u32;
-        let mut stack: Vec<(u32, usize)> = Vec::new();
-        if blocks > 0 {
-            dom_enter[0] = 0;
-            stack.push((0, 0));
-        }
-        while let Some((block, child)) = stack.last_mut() {
-            if let Some(&next) = children(*block as usize).get(*child) {
-                *child += 1;
-                clock += 1;
-                dom_enter[next as usize] = clock;
-                stack.push((next, 0));
-            } else {
-                dom_leave[*block as usize] = clock;
-                stack.pop();
-            }
-        }
-        let mut user_offsets = vec![0u32; count + 1];
+        user_offsets = initialized(user_offsets, count + 1, 0);
         for value in &function.values {
             value
                 .op
-                .for_each_operand(|operand| user_offsets[operand as usize + 1] += 1);
+                .for_each_operand(|operand| user_offsets[operand as usize] += 1);
         }
         for index in 0..count {
             user_offsets[index + 1] += user_offsets[index];
@@ -464,20 +562,34 @@ impl<'a> Cx<'a> {
         if let Err(limit) = budget.spend(u64::from(user_offsets[count])) {
             return Err((budget, limit));
         }
-        let mut users = vec![0u32; user_offsets[count] as usize];
-        let mut cursor = user_offsets.clone();
-        for (index, value) in function.values.iter().enumerate() {
+        users = initialized(users, user_offsets[count] as usize, 0);
+        // As above, turn ends into starts in place. Repeated reads
+        // by one operation must still appear with their full multiplicity.
+        for (index, value) in function.values.iter().enumerate().rev() {
             value.op.for_each_operand(|operand| {
-                users[cursor[operand as usize] as usize] = index as u32;
-                cursor[operand as usize] += 1;
+                let end = &mut user_offsets[operand as usize];
+                *end -= 1;
+                users[*end as usize] = index as u32;
             });
         }
+        let mut forward = arena.forward;
+        forward.clear();
+        forward.extend(0..count as ValueId);
+        let mut ring = arena.ring;
+        ring.clear();
+        ring.extend_from_slice(&forward);
+        let mut queue = arena.queue;
+        queue.clear();
+        queue.reserve_exact(placed);
         Ok(Self {
             function,
             budget,
             limit: None,
-            forward: (0..count as ValueId).collect(),
-            ring: (0..count as ValueId).collect(),
+            forward,
+            has_forward: false,
+            forwarded: smallvec::SmallVec::new(),
+            parents,
+            ring,
             block_of,
             label,
             previous,
@@ -489,9 +601,10 @@ impl<'a> Cx<'a> {
             users,
             extra_users: IdMap::default(),
             found_users: Vec::new(),
-            queue: VecDeque::new(),
-            queued: vec![false; count],
-            rewrites: vec![0; count],
+            queue,
+            queued: initialized(arena.queued, count, false),
+            rewrites: initialized(arena.rewrites, count, 0),
+            stale: initialized(arena.stale, count, false),
             // Numbering lists a key for about three values in ten, and
             // seldom for fewer than one in five: room for that many is
             // made at once, where growing to it would hash every key
@@ -698,6 +811,7 @@ impl<'a> Cx<'a> {
         room(&mut self.next);
         room(&mut self.queued);
         room(&mut self.rewrites);
+        room(&mut self.stale);
         self.forward.push(id);
         self.ring.push(id);
         self.block_of.push(block);
@@ -706,6 +820,7 @@ impl<'a> Cx<'a> {
         self.next.push(NONE);
         self.queued.push(false);
         self.rewrites.push(0);
+        self.stale.push(false);
         Some(id)
     }
 
@@ -1007,8 +1122,37 @@ impl<'a> Cx<'a> {
         }
     }
 
+    // Invalidate even an already queued reader. A prequeued operation may
+    // acquire an alias between its initial scheduling and its first visit.
+    fn invalidate(&mut self, user: ValueId) {
+        let index = user as usize;
+        if self.forward[index] == user && self.block_of[index] != NONE {
+            self.stale[index] = true;
+            self.enqueue(user);
+        }
+    }
+
     /// Queue everything that reads `v` or a value `v` stands for.
     fn requeue_users(&mut self, v: ValueId) {
+        // The common case has only the original row. Charge every
+        // operand, even duplicates, before changing the queue.
+        let index = v as usize;
+        if self.ring[index] == v
+            && (self.extra_users.is_empty() || !self.extra_users.contains_key(&v))
+        {
+            let range = if index + 1 < self.user_offsets.len() {
+                self.user_offsets[index] as usize..self.user_offsets[index + 1] as usize
+            } else {
+                0..0
+            };
+            if self.spend(1 + range.len() as u64) {
+                for offset in range {
+                    let user = self.users[offset];
+                    self.invalidate(user);
+                }
+            }
+            return;
+        }
         let mut found = std::mem::take(&mut self.found_users);
         found.clear();
         let mut member = v;
@@ -1030,9 +1174,7 @@ impl<'a> Cx<'a> {
         }
         if self.spend(found.len() as u64 + members) {
             for &user in &found {
-                if self.forward[user as usize] == user && self.block_of[user as usize] != NONE {
-                    self.enqueue(user);
-                }
+                self.invalidate(user);
             }
         }
         self.found_users = found;
@@ -1053,6 +1195,10 @@ impl<'a> Cx<'a> {
         }
         self.requeue_users(v);
         self.forward[v as usize] = target;
+        self.has_forward = true;
+        if self.forwarded.len() <= SPARSE_FORWARDS {
+            self.forwarded.push(v);
+        }
         self.ring.swap(v as usize, target as usize);
         let origin = self.function.values[v as usize].origin;
         if merge {
@@ -1131,11 +1277,20 @@ impl<'a> Cx<'a> {
     }
 
     fn process(&mut self, v: ValueId) {
+        if self.forward[v as usize] != v || self.limit.is_some() {
+            return;
+        }
+        // Only invalidated readers can have stale operands. Initial
+        // operands start exact, make and rewrite install resolved inputs,
+        // and forwarding visits the original and extra readers of every
+        // ring member. finish still handles unplaced values and limits.
+        if std::mem::take(&mut self.stale[v as usize]) && self.has_forward {
+            self.resolve_operands(v);
+        }
         loop {
-            if self.forward[v as usize] != v || self.limit.is_some() {
+            if self.limit.is_some() {
                 return;
             }
-            self.resolve_operands(v);
             let op = &self.function.values[v as usize].op;
             if op.is_leaf() {
                 return;
@@ -1183,6 +1338,15 @@ impl<'a> Cx<'a> {
     /// that value. Tarjan's algorithm over the phis finds the groups, each
     /// after the groups it reads from.
     fn collapse_phi_cycles(&mut self) {
+        // No budget is charged until a phi is visited.
+        if self
+            .function
+            .blocks
+            .iter()
+            .all(|block| block.phis.is_empty())
+        {
+            return;
+        }
         let count = self.function.values.len();
         let mut index = vec![NONE; count];
         let mut low = vec![0u32; count];
@@ -1306,14 +1470,27 @@ impl<'a> Cx<'a> {
 
     fn run(&mut self) {
         self.collapse_phi_cycles();
-        let order: Vec<ValueId> = self
-            .function
-            .blocks
-            .iter()
-            .flat_map(|block| block.phis.iter().chain(&block.body).copied())
-            .collect();
-        for id in order {
-            self.enqueue(id);
+        // Keep users queued by phi collapsing at the front, then append
+        // the remaining values directly in their original block order.
+        if self.queue.is_empty() {
+            // In the common case all initial IDs are distinct. Copy them
+            // as contiguous slices, reserving random membership probes
+            // for the sparse invalidations that follow.
+            for (pending, &owner) in self.queued.iter_mut().zip(&self.block_of) {
+                *pending = owner != NONE;
+            }
+            for block in &self.function.blocks {
+                self.queue.extend(block.phis.iter().copied());
+                self.queue.extend(block.body.iter().copied());
+            }
+        } else {
+            for block in &self.function.blocks {
+                for &id in block.phis.iter().chain(&block.body) {
+                    if !std::mem::replace(&mut self.queued[id as usize], true) {
+                        self.queue.push_back(id);
+                    }
+                }
+            }
         }
         while let Some(id) = self.queue.pop_front() {
             self.queued[id as usize] = false;
@@ -1327,50 +1504,103 @@ impl<'a> Cx<'a> {
         }
     }
 
+    // Every operand was installed by the original graph, make or rewrite.
+    // Resolving an operand can only follow another recorded forwarding.
+    // Collect readers of the entire set, including forwarded and unplaced
+    // readers. Their multiplicities mattered for charging and scheduling,
+    // but here each operation only needs one visit. The old worklist must
+    // have drained before its membership bits can be used for deduplication.
+    fn resolve_sparse(&mut self) -> bool {
+        let count = self.function.values.len();
+        if self.limit.is_some()
+            || !self.queue.is_empty()
+            || self.forwarded.len() > SPARSE_FORWARDS
+            || self.forwarded.len() > count / 4
+        {
+            return false;
+        }
+        self.found_users.clear();
+        let mut remaining = count / 2;
+        for &id in &self.forwarded {
+            let i = id as usize;
+            let original = if i + 1 < self.user_offsets.len() {
+                &self.users[self.user_offsets[i] as usize..self.user_offsets[i + 1] as usize]
+            } else {
+                &[][..]
+            };
+            let extra = self
+                .extra_users
+                .get(&id)
+                .map_or(&[][..], |row| row.as_slice());
+            let Some(left) = remaining.checked_sub(original.len() + extra.len()) else {
+                return false;
+            };
+            remaining = left;
+            for &user in original.iter().chain(extra) {
+                if !std::mem::replace(&mut self.queued[user as usize], true) {
+                    self.found_users.push(user);
+                }
+            }
+        }
+        while let Some(id) = self.found_users.pop() {
+            self.resolve_operands(id);
+        }
+        true
+    }
+
     /// Write the replacements into every operand and rebuild the block
     /// lists from the order the pass maintained. This runs whether or not
     /// the worklist finished: every replacement made so far is an equality.
     fn finish(mut self) -> (Budget, Option<Stage>) {
-        let count = self.function.values.len();
-        for id in 0..count {
-            self.resolve_operands(id as ValueId);
+        if self.has_forward {
+            if !self.resolve_sparse() {
+                for id in 0..self.function.values.len() {
+                    self.resolve_operands(id as ValueId);
+                }
+            }
+            let forward = &mut self.forward;
+            for block in &mut self.function.blocks {
+                block.term.map_operands(|operand| find_in(forward, operand));
+            }
         }
         for block in 0..self.function.blocks.len() {
-            let forward = &mut self.forward;
-            self.function.blocks[block]
-                .term
-                .map_operands(|operand| find_in(forward, operand));
-            // Counted first, so each list is made once at its size.
-            let (mut phi_count, mut body_count) = (0, 0);
+            // Rebuild in the original allocation. The linked order and
+            // value arena own everything needed to reconstruct both lists.
+            let row = &mut self.function.blocks[block];
+            row.phis.clear();
+            row.body.clear();
             let mut id = self.head[block];
             while id != NONE {
                 let op = &self.function.values[id as usize].op;
                 if self.forward[id as usize] == id && !op.is_leaf() {
                     if matches!(op, Op::Phi { .. }) {
-                        phi_count += 1;
+                        row.phis.push(id);
                     } else {
-                        body_count += 1;
+                        row.body.push(id);
                     }
                 }
                 id = self.next[id as usize];
             }
-            let mut phis = Vec::with_capacity(phi_count);
-            let mut body = Vec::with_capacity(body_count);
-            let mut id = self.head[block];
-            while id != NONE {
-                let op = &self.function.values[id as usize].op;
-                if self.forward[id as usize] == id && !op.is_leaf() {
-                    if matches!(op, Op::Phi { .. }) {
-                        phis.push(id);
-                    } else {
-                        body.push(id);
-                    }
-                }
-                id = self.next[id as usize];
-            }
-            self.function.blocks[block].phis = phis;
-            self.function.blocks[block].body = body;
         }
+        RewriteArena {
+            forward: self.forward,
+            ring: self.ring,
+            block_of: self.block_of,
+            label: self.label,
+            previous: self.previous,
+            next: self.next,
+            head: self.head,
+            parents: self.parents,
+            dom_enter: self.dom_enter,
+            dom_leave: self.dom_leave,
+            user_offsets: self.user_offsets,
+            users: self.users,
+            queue: self.queue,
+            queued: self.queued,
+            rewrites: self.rewrites,
+            stale: self.stale,
+        }
+        .recycle();
         (self.budget, self.limit)
     }
 }
@@ -1426,6 +1656,7 @@ fn records_of(function: &Function) -> Records {
 
 /// Simplify a function in place.
 pub fn run(function: &mut Function, options: &Options) -> Stats {
+    let _pass = crate::wall::enter(crate::wall::Stage::Simplify);
     let mut stats = Stats {
         values_before: function.values.len(),
         placed_before: placed(function),
@@ -1468,6 +1699,7 @@ pub fn run(function: &mut Function, options: &Options) -> Stats {
         // most conditions are comparisons only once the rules have turned
         // them into one. Another round is worth it only when propagation
         // changed something for the rules to work on.
+        let _pass = crate::wall::enter(crate::wall::Stage::Propagate);
         match sccp::run(function, &mut budget) {
             Ok(outcome) => {
                 stats.constants += outcome.constants;
@@ -1488,7 +1720,9 @@ pub fn run(function: &mut Function, options: &Options) -> Stats {
     }
     // Dead-code elimination also removes the values the passes above
     // replaced, so it always runs; it is linear and needs no budget.
+    let _pass = crate::wall::enter(crate::wall::Stage::DeadCode);
     let swept = dce::run(function, &records);
+    drop(_pass);
     stats.dead_values = swept.removed_values;
     stats.eliminated_dead = swept.eliminated_dead;
     stats.eliminated_forwarded = swept.eliminated_forwarded;
@@ -1507,9 +1741,9 @@ pub fn run(function: &mut Function, options: &Options) -> Stats {
         }
         stats.limit = Some(stage);
     }
-    function.recount();
+    let has_unknowns = function.recount_with_unknowns();
     let partial = !function.issues.is_empty()
-        || function.unknown_count() > 0
+        || has_unknowns
         || function.blocks.iter().any(|block| {
             matches!(
                 block.term,
@@ -1532,6 +1766,100 @@ pub fn run(function: &mut Function, options: &Options) -> Stats {
 #[cfg(test)]
 #[path = "simplify_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[test]
+fn operand_users_preserve_duplicates_and_empty_rows() {
+    use crate::decompile::rules::tests::Sketch;
+
+    let mut sketch = Sketch::new();
+    let a = sketch.int(64);
+    let b = sketch.int(64);
+    let sum = sketch.bin(BinaryOp::Add, a, a, 64);
+    let next = sketch.bin(BinaryOp::Add, b, a, 64);
+    sketch.returns(0, &[sum, next]);
+    let mut function = sketch.finish();
+    let mut stats = Stats::default();
+    let mut records = Records::default();
+    let options = Options::default();
+    let mut cx = Cx::new(
+        &mut function,
+        &options,
+        Budget::new(WORK_BUDGET),
+        &mut records,
+        &mut stats,
+    )
+    .unwrap();
+    let readers = |id: ValueId| {
+        let index = id as usize;
+        &cx.users[cx.user_offsets[index] as usize..cx.user_offsets[index + 1] as usize]
+    };
+    assert_eq!(readers(a), &[sum, sum, next]);
+    assert_eq!(readers(b), &[next]);
+    assert!(readers(sum).is_empty());
+    assert!(readers(next).is_empty());
+
+    // The short budget must leave the queue completely untouched.
+    // Three reads plus the ring member take exactly four steps.
+    cx.budget = Budget::new(3);
+    cx.budget.enter(Stage::Simplify);
+    cx.requeue_users(a);
+    assert!(cx.queue.is_empty());
+    assert!(cx.limit.is_some());
+    cx.limit = None;
+    cx.budget = Budget::new(4);
+    cx.budget.enter(Stage::Simplify);
+    cx.requeue_users(a);
+    assert!(cx.limit.is_none());
+    assert_eq!(cx.queue.iter().copied().collect::<Vec<_>>(), [sum, next]);
+    assert!(!cx.spend(1));
+}
+
+#[cfg(test)]
+#[test]
+fn invalidation_reaches_prequeued_and_transitive_readers_only() {
+    use crate::decompile::rules::tests::Sketch;
+
+    let mut sketch = Sketch::new();
+    let a = sketch.int(64);
+    let b = sketch.int(64);
+    let c = sketch.int(64);
+    let affected = sketch.op(Op::Neg(a), 64);
+    let independent = sketch.op(Op::Not(c), 64);
+    sketch.returns(0, &[affected, independent]);
+    let mut function = sketch.finish();
+    let mut records = records_of(&function);
+    let mut stats = Stats::default();
+    let opts = Options::default();
+    let mut cx = Cx::new(
+        &mut function,
+        &opts,
+        Budget::new(WORK_BUDGET),
+        &mut records,
+        &mut stats,
+    )
+    .unwrap();
+    cx.enqueue(affected);
+    cx.enqueue(independent);
+    assert!(cx.forward_to(a, b, rules::SCCP_CONSTANT, false));
+    assert!(cx.stale[affected as usize]);
+    assert!(!cx.stale[independent as usize]);
+    assert_eq!(cx.queue.len(), 2);
+    assert_eq!(cx.queue.pop_front(), Some(affected));
+    cx.queued[affected as usize] = false;
+    cx.process(affected);
+    assert_eq!(cx.function.values[affected as usize].op, Op::Neg(b));
+    assert!(!cx.stale[affected as usize]);
+
+    // The reader now uses b, but only a's original user list names it.
+    assert!(cx.forward_to(b, c, rules::SCCP_CONSTANT, false));
+    assert!(cx.stale[affected as usize]);
+    assert!(!cx.stale[independent as usize]);
+    assert_eq!(
+        cx.queue.iter().copied().collect::<Vec<_>>(),
+        [independent, affected]
+    );
+}
 
 #[cfg(test)]
 #[test]
@@ -1575,6 +1903,106 @@ fn binary_probe_matches_shallow_alias_compression() {
         assert_eq!(cx.bin(probe), expected);
         assert_eq!(cx.forward, expected_links);
     }
+}
+
+#[cfg(test)]
+#[test]
+fn sparse_aliases_match_full_resolution_with_new_and_duplicate_readers() {
+    use crate::decompile::rules::tests::Sketch;
+
+    let mut sketch = Sketch::new();
+    let a = sketch.int(64);
+    let b = sketch.int(64);
+    let c = sketch.int(64);
+    let duplicate = sketch.bin(BinaryOp::Add, a, a, 64);
+    let changed = sketch.op(Op::Not(c), 64);
+    let mut outputs = vec![duplicate, changed, a, b];
+    for _ in 0..8 {
+        outputs.push(sketch.int(64));
+    }
+    sketch.returns(0, &outputs);
+    let original = sketch.finish();
+    let trial = |sparse: bool| {
+        let mut f = original.clone();
+        let mut records = records_of(&f);
+        let mut stats = Stats::default();
+        let opts = Options::default();
+        let mut cx = Cx::new(
+            &mut f,
+            &opts,
+            Budget::new(WORK_BUDGET),
+            &mut records,
+            &mut stats,
+        )
+        .unwrap();
+        cx.rewrite(changed, Op::Neg(b), rules::SCCP_CONSTANT);
+        assert!(cx.forward_to(a, b, rules::SCCP_CONSTANT, false));
+        assert!(!cx.resolve_sparse()); // Entries are still pending.
+        cx.resolve_operands(duplicate);
+        assert!(cx.forward_to(b, c, rules::SCCP_CONSTANT, false));
+        // Simulate a drained worklist. The first operation already reads
+        // the intermediate alias, the second acquired it during rewriting.
+        cx.queue.clear();
+        cx.queued.fill(false);
+        if sparse {
+            assert!(cx.resolve_sparse());
+        } else {
+            for id in 0..cx.function.values.len() {
+                cx.resolve_operands(id as ValueId);
+            }
+        }
+        let work_left = cx.budget.remaining();
+        drop(cx);
+        (f.values, stats, work_left)
+    };
+    let actual = trial(true);
+    assert_eq!(actual, trial(false));
+    assert_eq!(actual.0[changed as usize].op, Op::Neg(c));
+    assert_eq!(
+        actual.0[duplicate as usize].op,
+        Op::Bin(BinaryOp::Add, c, c)
+    );
+}
+
+#[cfg(test)]
+#[test]
+fn recycled_dominators_follow_exact_parents_and_reset_after_limits() {
+    use crate::decompile::rules::tests::Sketch;
+
+    let mut sketch = Sketch::new();
+    let input = sketch.int(64);
+    sketch.returns(0, &[input]);
+    let mut f = sketch.finish();
+    let root = f.blocks[0].clone();
+    f.blocks.resize(3, root);
+    f.blocks[1].idom = 0;
+    for parent in [1, 1, 0, 0, 1] {
+        f.blocks[2].idom = parent;
+        let mut stats = Stats::default();
+        let mut records = records_of(&f);
+        let opts = Options::default();
+        let mut cx = Cx::new(
+            &mut f,
+            &opts,
+            Budget::new(WORK_BUDGET),
+            &mut records,
+            &mut stats,
+        )
+        .unwrap();
+        assert_eq!(cx.dominates(1, 2), parent == 1);
+        assert!(cx.queue.is_empty());
+        assert!(cx.queued.iter().all(|&queued| !queued));
+        cx.enqueue(input);
+        cx.limit = Some(Stage::Simplify);
+        let _ = cx.finish();
+    }
+    let oversized = RewriteArena {
+        users: Vec::with_capacity(131_073),
+        ..Default::default()
+    };
+    REWRITE_ARENA.with(|slot| slot.set(RewriteArena::default()));
+    oversized.recycle();
+    assert_eq!(REWRITE_ARENA.with(std::cell::Cell::take).bytes(), 0);
 }
 
 #[cfg(test)]

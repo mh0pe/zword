@@ -189,6 +189,179 @@ struct Line {
     pieces: Vec<Piece>,
 }
 
+// A printing can be retried with different folds, hoisting or local
+// numbers. Only immutable inputs belong in the cache shared by those
+// printings. A new emit_with always starts empty, even for the same HIR.
+const INFIX_SLOTS: usize = 16;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct InfixKey {
+    id: ValueId,
+    left: (ValueId, u8),
+    right: (ValueId, u8),
+}
+
+struct PrintedInfix {
+    key: InfixKey,
+    text: ShortText,
+    tokens: [Token; 3],
+    other_numbered: bool,
+}
+
+impl PrintedInfix {
+    // Require exactly the two bare operands and their operator. In
+    // particular a conversion, comment, named address or hidden citation
+    // cannot enter the cache. Store offsets relative to the fragment.
+    fn capture(key: InfixKey, line: &Line, start: usize, first: usize) -> Option<Self> {
+        let text = line.text.get(start..)?;
+        let [left, op, right] = line.tokens.get(first..)? else {
+            return None;
+        };
+        if text.len() > SHORT_TEXT_BYTES
+            || op.kind != TokenKind::Operator
+            || left.start as usize != start
+            || op.start as usize != start + usize::from(left.len) + 1
+            || right.start as usize != op.start as usize + usize::from(op.len) + 1
+            || right.start as usize + usize::from(right.len) != line.text.len()
+        {
+            return None;
+        }
+        let mut tokens = [left.clone(), op.clone(), right.clone()];
+        let mut other_numbered = false;
+        for token in &mut tokens {
+            if token.entity.is_some() || token.assumption.is_some() {
+                return None;
+            }
+            token.start -= start as u32;
+            let at = token.start as usize;
+            let bytes = text.as_bytes().get(at..at + usize::from(token.len))?;
+            other_numbered |= matches!(bytes, [b'v', b'1'..=b'9', ..]);
+        }
+        Some(Self {
+            key,
+            text: ShortText::fixed(text),
+            tokens,
+            other_numbered,
+        })
+    }
+
+    fn matches(&self, key: InfixKey, symbol: &str) -> bool {
+        let op = &self.tokens[1];
+        let start = op.start as usize;
+        self.key == key
+            && self.text.as_str().get(start..start + usize::from(op.len)) == Some(symbol)
+    }
+
+    fn append(&self, line: &mut Line, other_numbered: &mut bool) {
+        let start = line.text.len();
+        line.text.push_str(&self.text);
+        line.tokens
+            .extend(self.tokens.iter().cloned().map(|mut token| {
+                token.start = (start + token.start as usize) as u32;
+                token
+            }));
+        *other_numbered |= self.other_numbered;
+    }
+}
+
+#[derive(Default)]
+struct InfixCache {
+    slots: Vec<Option<PrintedInfix>>,
+}
+
+impl InfixCache {
+    fn replay(
+        &self,
+        key: InfixKey,
+        symbol: &str,
+        line: &mut Line,
+        other_numbered: &mut bool,
+    ) -> bool {
+        if let Some(Some(hit)) = self.slots.get(key.id as usize % INFIX_SLOTS)
+            && hit.matches(key, symbol)
+        {
+            hit.append(line, other_numbered);
+            return true;
+        }
+        false
+    }
+
+    fn remember(&mut self, printed: PrintedInfix) {
+        if self.slots.is_empty() {
+            self.slots.resize_with(INFIX_SLOTS, || None);
+        }
+        let slot = printed.key.id as usize % INFIX_SLOTS;
+        self.slots[slot] = Some(printed);
+    }
+}
+
+#[test]
+fn pure_infix_replay_rebases_tokens_and_rejects_changed_context() {
+    let key = InfixKey {
+        id: 7,
+        left: (2, ADD),
+        right: (3, MULTIPLY),
+    };
+    let line_at = |prefix: &str| {
+        let mut line = Line::new(0);
+        line.text.push_str(prefix);
+        for (text, kind, origin) in [
+            ("v2", TokenKind::Param, 17),
+            ("+", TokenKind::Operator, 21),
+            ("0x20", TokenKind::Literal, 38),
+        ] {
+            if !line.tokens.is_empty() {
+                line.text.push(' ');
+            }
+            line.tokens.push(Token {
+                start: line.text.len() as u32,
+                len: text.len() as u16,
+                kind,
+                origin,
+                basis: Basis::Derived,
+                origin_truncated: origin == 21,
+                entity: None,
+                assumption: None,
+            });
+            line.text.push_str(text);
+        }
+        line
+    };
+    let mut source = line_at("    ");
+    let mut cache = InfixCache::default();
+    cache.remember(PrintedInfix::capture(key, &source, 4, 0).unwrap());
+    let mut output = Line::new(0);
+    let prefix = "  /* é */ return ";
+    output.text.push_str(prefix);
+    let mut numbered = false;
+    let different = InfixKey {
+        left: (2, UNARY),
+        ..key
+    };
+    assert!(!cache.replay(different, "+", &mut output, &mut numbered));
+    assert!(!cache.replay(key, "-", &mut output, &mut numbered));
+    assert!(output.tokens.is_empty() && !numbered);
+    assert!(cache.replay(key, "+", &mut output, &mut numbered));
+    assert!(numbered);
+    let expected = line_at(prefix);
+    assert_eq!(output.text, expected.text);
+    assert_eq!(output.tokens, expected.tokens);
+    assert!(output.pieces.is_empty() && output.call_sites.is_empty());
+
+    let collision = InfixKey {
+        id: key.id + INFIX_SLOTS as u32,
+        ..key
+    };
+    cache.remember(PrintedInfix::capture(collision, &source, 4, 0).unwrap());
+    assert!(!cache.replay(key, "+", &mut output, &mut numbered));
+    assert_eq!(cache.slots.len(), INFIX_SLOTS);
+    source.tokens[0].entity = Some(EntityRef::Variable { id: 3 });
+    assert!(PrintedInfix::capture(key, &source, 4, 0).is_none());
+    source.tokens[0].entity = None;
+    source.text.push_str(" /* comment */");
+    assert!(PrintedInfix::capture(key, &source, 4, 0).is_none());
+}
+
 /// One thing a printed line runs, recorded for the mechanised check of the
 /// printed text (`structure_check`). The check parses the text's control
 /// structure itself; the pieces only say what each statement, condition
@@ -289,6 +462,29 @@ impl Returned {
     }
 }
 
+// Recycled buffers are already empty. Copy a run of spaces at a time,
+// including for generated bodies wider than this small fixed prefix.
+fn indent_line(text: &mut String, indent: usize) {
+    const SPACES: &str = "                                                                ";
+    let mut remaining = indent * 4;
+    text.reserve(remaining);
+    while remaining >= SPACES.len() {
+        text.push_str(SPACES);
+        remaining -= SPACES.len();
+    }
+    text.push_str(&SPACES[..remaining]);
+}
+
+#[test]
+fn reused_indentation_matches_fresh_lines() {
+    let mut text = String::new();
+    for indent in [0, 1, 3, 15, 16, 17, 100, 0, 2] {
+        text.clear();
+        indent_line(&mut text, indent);
+        assert_eq!(text, Line::new(indent).text);
+    }
+}
+
 impl Line {
     fn new(indent: usize) -> Self {
         Self {
@@ -337,6 +533,27 @@ impl ShortText {
             len: 0,
             bytes: [0; SHORT_TEXT_BYTES],
         }
+    }
+
+    fn fixed(spelling: &str) -> Self {
+        let mut text = Self::new();
+        text.bytes[..spelling.len()].copy_from_slice(spelling.as_bytes());
+        text.len = spelling.len() as u8;
+        text
+    }
+
+    /// Local names are the most frequent generated spelling. Write the
+    /// digits directly, with no temporary allocation or format machinery.
+    fn local(mut number: u32) -> Self {
+        let mut text = Self::new();
+        text.bytes[0] = b'v';
+        let end = 2 + number.checked_ilog10().unwrap_or(0) as usize;
+        for digit in text.bytes[1..end].iter_mut().rev() {
+            *digit = b'0' + (number % 10) as u8;
+            number /= 10;
+        }
+        text.len = end as u8;
+        text
     }
 
     fn formatted(arguments: std::fmt::Arguments<'_>) -> Self {
@@ -393,7 +610,12 @@ impl PartialEq<&str> for ShortText {
 
 fn type_name(bits: u16) -> ShortText {
     match bits {
-        1 => ShortText::formatted(format_args!("bool")),
+        1 => ShortText::fixed("bool"),
+        8 => ShortText::fixed("uint8_t"),
+        16 => ShortText::fixed("uint16_t"),
+        32 => ShortText::fixed("uint32_t"),
+        64 => ShortText::fixed("uint64_t"),
+        128 => ShortText::fixed("uint128_t"),
         bits => ShortText::formatted(format_args!("uint{bits}_t")),
     }
 }
@@ -417,15 +639,55 @@ fn mask(bits: u16) -> u128 {
 
 fn literal(constant: u128) -> ShortText {
     if constant < 10 {
-        ShortText::formatted(format_args!("{constant}"))
+        let mut text = ShortText::new();
+        text.bytes[0] = b'0' + constant as u8;
+        text.len = 1;
+        text
     } else if constant <= u128::from(u64::MAX) {
-        ShortText::formatted(format_args!("0x{constant:x}"))
+        // Use the exact digit count, including half-byte boundaries.
+        let mut value = constant as u64;
+        let end = 2 + (64 - value.leading_zeros()).div_ceil(4) as usize;
+        let mut text = ShortText::fixed("0x");
+        for digit in text.bytes[2..end].iter_mut().rev() {
+            *digit = b"0123456789abcdef"[(value & 15) as usize];
+            value >>= 4;
+        }
+        text.len = end as u8;
+        text
     } else {
         ShortText::formatted(format_args!(
             "__u128(0x{:x}, 0x{:x})",
             (constant >> 64) as u64,
             constant as u64
         ))
+    }
+}
+
+#[test]
+fn scalar_names_and_literals_preserve_width_and_radix_boundaries() {
+    for bits in [0, 1, 2, 8, 16, 24, 32, 64, 80, 128, u16::MAX] {
+        let expected = if bits == 1 {
+            "bool".to_owned()
+        } else {
+            format!("uint{bits}_t")
+        };
+        assert_eq!(type_name(bits).as_str(), expected);
+    }
+    for value in (0..=16u128)
+        .chain((1..=64).flat_map(|shift| {
+            let power = 1u128 << shift;
+            [power - 1, power, power + 1]
+        }))
+        .chain([u128::MAX])
+    {
+        let expected = if value < 10 {
+            value.to_string()
+        } else if value <= u128::from(u64::MAX) {
+            format!("0x{value:x}")
+        } else {
+            format!("__u128(0x{:x}, 0x{:x})", value >> 64, value as u64)
+        };
+        assert_eq!(literal(value).as_str(), expected);
     }
 }
 
@@ -443,11 +705,38 @@ pub(crate) fn c_string_literal(text: &str) -> String {
                 out.push(byte as char);
             }
             0x20..=0x7e => out.push(byte as char),
-            _ => out.push_str(&format!("\\{byte:03o}")),
+            _ => {
+                let _ = write!(out, "\\{byte:03o}");
+            }
         }
     }
     out.push('"');
     out
+}
+
+#[test]
+fn local_names_match_decimal_spelling() {
+    for number in [
+        0,
+        1,
+        9,
+        10,
+        11,
+        99,
+        100,
+        101,
+        9999,
+        10000,
+        1_000_000_000,
+        u32::MAX,
+    ] {
+        assert_eq!(ShortText::local(number).as_str(), format!("v{number}"));
+    }
+}
+
+#[test]
+fn c_string_literal_escapes_control_and_multibyte_text() {
+    assert_eq!(c_string_literal("a\n7é?"), r#""a\0127\303\251\?""#);
 }
 
 /// A constant of a signed comparison at `bits`, as the signed number it
@@ -614,6 +903,9 @@ fn inverted(pred: Pred) -> Pred {
 }
 
 struct Printer<'a> {
+    infixes: &'a std::cell::RefCell<InfixCache>,
+    /// Every printed occurrence of a particular exit must carry all lanes.
+    vfp_exits: std::collections::BTreeMap<u64, bool>,
     ir: &'a FunctionIr,
     function: &'a Function,
     calls: &'a CallTable,
@@ -656,7 +948,9 @@ struct Printer<'a> {
     declared_in: Vec<u32>,
     /// Variables named outside the block that declares them.
     escaped: Vec<bool>,
-    cited: Vec<bool>,
+    /// An uncited instruction starts out as forwarded. Citing it clears
+    /// the slot. Reuse these slots to refine the reason after printing.
+    eliminations: Vec<Option<Elimination>>,
     unknown_seen: Vec<bool>,
     /// A variable printed as the value a dropped statement put into it.
     substitute: Option<Returned>,
@@ -989,6 +1283,7 @@ fn named_once(text: &str, name: &str) -> bool {
                 && !word(bytes.get(at + name.len()))
                 && bytes.get(at + name.len()) != Some(&b'.')
         })
+        .take(2)
         .count()
         == 1
 }
@@ -1115,6 +1410,7 @@ impl Printer<'_> {
             entity: None,
             assumption: None,
         });
+        line.text.reserve(len);
         for part in parts {
             line.text.push_str(part);
         }
@@ -1166,10 +1462,17 @@ impl Printer<'_> {
         }
         // The line's source is its lowest-address instruction.
         let mut lowest: Option<(u64, InsnIx)> = None;
+        let mut previous = None;
         for token in &line.tokens {
+            // Adjacent tokens often stand for the same instruction set.
+            // Citing it again cannot change either the flags or the minimum.
+            if previous == Some(token.origin) {
+                continue;
+            }
+            previous = Some(token.origin);
             for &instruction in self.function.origins.members(token.origin) {
-                if let Some(cited) = self.cited.get_mut(instruction as usize) {
-                    *cited = true;
+                if let Some(slot) = self.eliminations.get_mut(instruction as usize) {
+                    *slot = None;
                 }
                 if let Some(insn) = self.function.insns.get(instruction as usize)
                     && lowest.is_none_or(|(address, _)| insn.address < address)
@@ -1185,12 +1488,16 @@ impl Printer<'_> {
             self.runs.push(pieces);
         }
         let source = lowest.and_then(|(_, instruction)| self.span(instruction));
+        // Move tokens and their provenance to the output in one copy.
+        // Keep the scratch allocation available for the next line.
+        let mut tokens = Vec::with_capacity(line.tokens.len());
+        tokens.append(&mut line.tokens);
         self.lines.push(SourceLine {
             text: line.text.as_str().to_owned(),
             source,
             call_sites: std::mem::take(&mut line.call_sites),
             stack_accesses: Vec::new(),
-            tokens: line.tokens.as_slice().to_vec(),
+            tokens,
         });
         self.recycle(line);
     }
@@ -1199,7 +1506,7 @@ impl Printer<'_> {
     fn line(&mut self, indent: usize) -> Line {
         match self.spare_lines.pop() {
             Some(mut line) => {
-                line.text.extend(std::iter::repeat_n(' ', indent * 4));
+                indent_line(&mut line.text, indent);
                 line
             }
             None => Line::new(indent),
@@ -1288,7 +1595,7 @@ impl Printer<'_> {
         let number = self.number(var);
         match self.counter_name(var) {
             Some(name) => ShortText::formatted(format_args!("{name}")),
-            None => ShortText::formatted(format_args!("v{number}")),
+            None => ShortText::local(number),
         }
     }
 
@@ -1438,17 +1745,18 @@ impl Printer<'_> {
                 .and_then(|plan| plan.local(var))
                 .or_else(|| self.types.and_then(|types| types.var_type(var)))
                 .or_else(|| narrow_result_type(self.types, self.decls, var));
-            let inferred = self.decls.var(var).map(|decl| self.decls.spelling(decl));
-            let name = typed
-                .map(str::to_owned)
-                .or(inferred.clone())
-                .unwrap_or_else(|| self.type_of(info.bits, info.class));
-            let basis = if typed.is_some() || inferred.is_some() {
-                Basis::Assumed
+            let inferred;
+            let derived;
+            let (name, basis) = if let Some(name) = typed {
+                (name, Basis::Assumed)
+            } else if let Some(decl) = self.decls.var(var) {
+                inferred = self.decls.spelling(decl);
+                (inferred.as_str(), Basis::Assumed)
             } else {
-                Basis::Derived
+                derived = self.type_of(info.bits, info.class);
+                (derived.as_str(), Basis::Derived)
             };
-            self.token(line, &name, TokenKind::Type, origin, basis);
+            self.token(line, name, TokenKind::Type, origin, basis);
             if !name.ends_with('*') {
                 line.text.push(' ');
             }
@@ -1466,10 +1774,10 @@ impl Printer<'_> {
         );
     }
 
-    fn type_of(&self, bits: u16, class: Class) -> String {
+    fn type_of(&self, bits: u16, class: Class) -> ShortText {
         match class {
-            Class::Flags => "flags_t".to_owned(),
-            _ => type_name(bits).as_str().to_owned(),
+            Class::Flags => ShortText::fixed("flags_t"),
+            _ => type_name(bits),
         }
     }
 
@@ -1748,11 +2056,44 @@ impl Printer<'_> {
         right: (ValueId, u8),
     ) {
         let value = self.function.value(id);
+        let key = InfixKey { id, left, right };
+        // Slot conversions and pending pointer contexts can consume
+        // printer state. Keep every such read on the ordinary path.
+        let eligible = !self.slot_types && self.pointer_ok.is_none();
+        if eligible
+            && self
+                .infixes
+                .borrow()
+                .replay(key, symbol, line, &mut self.other_numbered)
+        {
+            return;
+        }
+        let start = line.text.len();
+        let first = line.tokens.len();
         self.operand(line, left.0, left.1);
         line.text.push(' ');
         self.token(line, symbol, TokenKind::Operator, value.origin, value.basis);
         line.text.push(' ');
         self.operand(line, right.0, right.1);
+        if eligible
+            && line.tokens.len() == first + 3
+            && self.stable_infix_input(left.0)
+            && self.stable_infix_input(right.0)
+            && let Some(printed) = PrintedInfix::capture(key, line, start, first)
+        {
+            self.infixes.borrow_mut().remember(printed);
+        }
+    }
+
+    // A tree variable can be substituted, folded or renamed. An entry
+    // name can cause a declaration. Unknowns update live_unknowns.
+    fn stable_infix_input(&self, id: ValueId) -> bool {
+        self.tree.var(id).is_none()
+            && match self.function.value(id).op {
+                Op::Const(_) => self.calls.constants.printed(id).is_none(),
+                Op::LiveIn(var) => !self.tree.entry_names.contains(&var),
+                _ => false,
+            }
     }
 
     /// `(type)` as a token of the value that needs the conversion.
@@ -2775,7 +3116,7 @@ impl Printer<'_> {
             line.text.push('(');
         }
         if signed {
-            let name = format!("int{bits}_t");
+            let name = ShortText::formatted(format_args!("int{bits}_t"));
             if self.inferred()
                 && (self.signed_already(a, bits) || self.promoted_nonnegative(a, bits))
             {
@@ -2924,7 +3265,10 @@ impl Printer<'_> {
                     self.token(line, symbol, TokenKind::Operator, value.origin, value.basis);
                     self.operand(line, *v, UNARY);
                 } else {
-                    let name = format!("__{}{bits}", if not { "not" } else { "neg" });
+                    let name = ShortText::formatted(format_args!(
+                        "__{}{bits}",
+                        if not { "not" } else { "neg" }
+                    ));
                     self.call_like(line, id, &name, &[*v]);
                 }
             }
@@ -2964,7 +3308,10 @@ impl Printer<'_> {
                         self.operand(line, *v, UNARY);
                     }
                 } else {
-                    let name = format!("__{}{from}_{bits}", if *signed { "sext" } else { "zext" });
+                    let name = ShortText::formatted(format_args!(
+                        "__{}{from}_{bits}",
+                        if *signed { "sext" } else { "zext" }
+                    ));
                     self.call_like(line, id, &name, &[*v]);
                 }
             }
@@ -3006,7 +3353,7 @@ impl Printer<'_> {
                         line.text.push(')');
                     }
                 } else {
-                    let name = format!("__extract{from}_{bits}_at{lo}");
+                    let name = ShortText::formatted(format_args!("__extract{from}_{bits}_at{lo}"));
                     self.call_like(line, id, &name, &[*v]);
                 }
             }
@@ -3057,7 +3404,8 @@ impl Printer<'_> {
                         line.text.push(')');
                     }
                 } else {
-                    let name = format!("__insert{width}_into{bits}_at{lo}");
+                    let name =
+                        ShortText::formatted(format_args!("__insert{width}_into{bits}_at{lo}"));
                     self.call_like(line, id, &name, &[*into, *v]);
                 }
             }
@@ -3155,12 +3503,12 @@ impl Printer<'_> {
                     && is_standard(bits)
                     && emit::big_endian_memory(self.summary.convention)
                 {
-                    let name = format!("__load_le{bits}");
+                    let name = ShortText::formatted(format_args!("__load_le{bits}"));
                     self.call_like(line, id, &name, &[*addr]);
                 } else if is_standard(bits) || bits == 128 {
                     self.dereference(line, id, bits, *addr);
                 } else {
-                    let name = format!("__load{bits}");
+                    let name = ShortText::formatted(format_args!("__load{bits}"));
                     self.call_like(line, id, &name, &[*addr]);
                 }
             }
@@ -3923,7 +4271,10 @@ impl Printer<'_> {
         if let Some(name) = &name {
             let mut scratch = self.line(0);
             found = self.inline_statement(&mut scratch, statement)
-                && scratch.text.starts_with(&format!("{name} = "));
+                && scratch
+                    .text
+                    .strip_prefix(name.as_str())
+                    .is_some_and(|rest| rest.starts_with(" = "));
         }
         self.assign_fold = Some(AssignFold::Count { target, count: 0 });
         let mut scratch = self.line(0);
@@ -5791,6 +6142,76 @@ impl Printer<'_> {
         }
     }
 
+    /// A register observation at a return, never a call or a source type.
+    /// Use normal operands so liveness, formatting and provenance agree.
+    fn arm_vfp_exit(
+        &mut self,
+        line: &mut Line,
+        block: BlockId,
+        values: &[(RetLoc, ValueId)],
+    ) -> bool {
+        let function = self.function;
+        if !values.iter().any(|(loc, _)| matches!(loc, RetLoc::Left(_))) {
+            return false;
+        }
+        let b = &function.blocks[block as usize];
+        let Some(pc) = b
+            .insn_count
+            .checked_sub(1)
+            .and_then(|offset| function.insns.get((b.first_insn + offset) as usize))
+            .map(|insn| insn.address)
+        else {
+            return false;
+        };
+        if !function
+            .issues
+            .iter()
+            .any(|issue| issue.kind == IssueKind::ArmVfpExitState && issue.address == Some(pc))
+        {
+            return false;
+        }
+        let mut lanes = Vec::new();
+        for &(loc, value) in values {
+            if let RetLoc::Left(var) = loc {
+                let Some(found) =
+                    super::left_registers::stored_vfp_lanes(function, values, var, value)
+                        .filter(|found| found.complete && found.lanes.iter().any(Option::is_some))
+                else {
+                    self.vfp_exits.insert(pc, false);
+                    return false;
+                };
+                lanes.extend(found.lanes.into_iter().flatten());
+            }
+        }
+        let mut name = String::from("__arm32_exit");
+        for &(lane, _) in &lanes {
+            name.push('_');
+            name.push_str(lane.strip_prefix("arm_").unwrap_or(lane));
+        }
+        line.text.push_str("{ ");
+        self.token(
+            line,
+            &name,
+            TokenKind::Intrinsic,
+            self.end_origin(block),
+            Basis::Derived,
+        );
+        line.text.push('(');
+        let mut ok = !lanes.is_empty();
+        for (n, &(_, value)) in lanes.iter().enumerate() {
+            if n > 0 {
+                line.text.push_str(", ");
+            }
+            let start = line.text.len();
+            self.operand(line, value, TERNARY + 1);
+            let text = &line.text[start..];
+            ok &= !text.is_empty() && !text.contains("__invalid_operand");
+        }
+        line.text.push_str("); ");
+        *self.vfp_exits.entry(pc).or_insert(true) &= ok;
+        true
+    }
+
     /// What a return or a tail call leaves for the caller in registers of no
     /// result, behind the statement: those of the 68000 family that hold a
     /// value the function wrote (`m68k_results`), and those that this function
@@ -5805,6 +6226,11 @@ impl Printer<'_> {
         let may = super::left_registers::shown(function, values)
             .next()
             .is_none();
+        // A live VFP lane may simply be a value also written to memory.
+        // The exit state alone tells us nothing about its use by a caller.
+        let vfp = left
+            .iter()
+            .any(|(register, _)| register.ends_with(" (VFP at exit)"));
         let mut names = Vec::with_capacity(left.len());
         for (register, value) in left {
             let mut note = self.line(0);
@@ -5823,6 +6249,13 @@ impl Printer<'_> {
                 _ => name,
             })
             .collect();
+        if vfp {
+            line.text.push_str(&format!(
+                " /* {}: exit values, caller use unknown */",
+                names.join(", ")
+            ));
+            return;
+        }
         line.text.push_str(&format!(
             " /* {}: left for the caller{} */",
             names.join(", "),
@@ -6114,6 +6547,9 @@ impl Printer<'_> {
         match &function.blocks[block as usize].term {
             Terminator::Return { target, values, .. } => {
                 let target = emit::pac_lr_return_target(function, *target);
+                // Keep an exit and its register observations together, even
+                // in an unbraced conditional or a duplicated return.
+                let state = self.arm_vfp_exit(line, block, values);
                 // One return can be laid out at several places, each with the
                 // value of its own path.
                 let here = returned.and_then(|returned| {
@@ -6312,7 +6748,12 @@ impl Printer<'_> {
                         " /* {register} = {shown}: may be the second half of the result */"
                     ));
                 }
-                self.left_for_the_caller(line, values);
+                if state {
+                    line.text
+                        .push_str(" } /* VFP exit values, caller use unknown */");
+                } else {
+                    self.left_for_the_caller(line, values);
+                }
             }
             Terminator::TailCall { site, values, .. } => {
                 // In a `void` function (readable-declarations layer) the
@@ -6561,11 +7002,15 @@ impl Printer<'_> {
         b: &[Node],
         mut same: impl FnMut(&Node, &Node) -> bool,
     ) -> bool {
-        self.shown_iter(a).count() == self.shown_iter(b).count()
-            && self
-                .shown_iter(a)
-                .zip(self.shown_iter(b))
-                .all(|(x, y)| same(x, y))
+        let mut left = self.shown_iter(a);
+        let mut right = self.shown_iter(b);
+        loop {
+            match (left.next(), right.next()) {
+                (Some(x), Some(y)) if same(x, y) => {}
+                (None, None) => return true,
+                _ => return false,
+            }
+        }
     }
 
     /// Whether control never runs past the end of a node list.
@@ -8633,6 +9078,11 @@ impl Printer<'_> {
     /// orders the others (`memory_order`): it stands alone. Returns the end
     /// of the run.
     fn store_chain(&self, nodes: &[Node], start: usize) -> Option<usize> {
+        // A chain needs two consecutive stores. Reject isolated effects
+        // before inspecting pointer types, memory order or the base address.
+        if !matches!(nodes.get(start + 1), Some(Node::Stmt(Stmt::Effect { .. }))) {
+            return None;
+        }
         let store = |node: &Node| match node {
             Node::Stmt(Stmt::Effect { value, .. })
                 if !self.condensed.is_quiet(*value)
@@ -8699,7 +9149,7 @@ impl Printer<'_> {
         if !fixed {
             return None;
         }
-        let mut taken = vec![offset];
+        let mut taken: smallvec::SmallVec<[i128; MAX_CHAINED_STORES]> = smallvec::smallvec![offset];
         let mut end = start + 1;
         while taken.len() < MAX_CHAINED_STORES
             && let Some((next, v, width)) = nodes.get(end).and_then(store)
@@ -10245,24 +10695,34 @@ const WRAP_COLUMNS: usize = 100;
 /// `structure_check` reads it. A recorded line's run stays with its first
 /// line; a continuation runs nothing.
 fn wrap_headers(lines: &mut Vec<SourceLine>, mut runs: Option<&mut Vec<Vec<Piece>>>) {
-    // A closing bracket at WRAP_COLUMNS requires at least one more byte.
-    // Leave both buffers intact when all lines fit.
-    if lines.iter().all(|line| line.text.len() <= WRAP_COLUMNS) {
+    // Long statements and comments need no wrapping. Scan only long
+    // candidates and leave both buffers intact until a header will split.
+    let mut splits = Vec::new();
+    let mut added = 0;
+    for (index, line) in lines.iter().enumerate() {
+        if line.text.len() > WRAP_COLUMNS {
+            let breaks = header_breaks(&line.text);
+            if !breaks.is_empty() {
+                added += breaks.len();
+                splits.push((index, breaks));
+            }
+        }
+    }
+    if splits.is_empty() {
         return;
     }
-    let mut out = Vec::with_capacity(lines.len());
-    let mut out_runs = Vec::with_capacity(runs.as_ref().map_or(0, |runs| runs.len()));
+    let mut splits = splits.into_iter().peekable();
+    let mut out = Vec::with_capacity(lines.len() + added);
+    let mut out_runs = Vec::with_capacity(runs.as_ref().map_or(0, |runs| runs.len() + added));
     for (index, mut line) in std::mem::take(lines).into_iter().enumerate() {
         let mut run = runs.as_mut().map(|runs| std::mem::take(&mut runs[index]));
-        let breaks = header_breaks(&line.text);
-        if breaks.is_empty() {
+        let Some((_, mut starts)) = splits.next_if(|(at, _)| *at == index) else {
             out.push(line);
             out_runs.extend(run);
             continue;
-        }
-        // The pieces of the line: from the start, then from each break.
-        let mut starts = vec![(0, 0)];
-        starts.extend(breaks);
+        };
+        starts.insert(0, (0, 0));
+        let first = out.len();
         for (number, &(start, column)) in starts.iter().enumerate() {
             let end = starts
                 .get(number + 1)
@@ -10270,16 +10730,6 @@ fn wrap_headers(lines: &mut Vec<SourceLine>, mut runs: Option<&mut Vec<Vec<Piece
             let mut text = String::with_capacity(column + (end - start));
             text.extend(std::iter::repeat_n(' ', column));
             text.push_str(&line.text[start..end]);
-            let tokens = line
-                .tokens
-                .iter()
-                .filter(|token| (start..end).contains(&(token.start as usize)))
-                .map(|token| {
-                    let mut token = token.clone();
-                    token.start = (column + token.start as usize - start) as u32;
-                    token
-                })
-                .collect();
             // Move the evidence and recorded run to the first line.
             // Subsequent continuations receive the emptied containers.
             out.push(SourceLine {
@@ -10287,10 +10737,23 @@ fn wrap_headers(lines: &mut Vec<SourceLine>, mut runs: Option<&mut Vec<Vec<Piece
                 source: line.source.take(),
                 call_sites: std::mem::take(&mut line.call_sites),
                 stack_accesses: std::mem::take(&mut line.stack_accesses),
-                tokens,
+                tokens: Vec::new(),
             });
             if let Some(run) = &mut run {
                 out_runs.push(std::mem::take(run));
+            }
+        }
+        // Move each token once, preserving the original order even
+        // when a token cites an earlier position.
+        for mut token in line.tokens {
+            let at = token.start as usize;
+            let piece = starts.partition_point(|&(start, _)| start <= at) - 1;
+            let (start, column) = starts[piece];
+            let target = &mut out[first + piece];
+            let position = column + (at - start);
+            if position < target.text.len() {
+                token.start = position as u32;
+                target.tokens.push(token);
             }
         }
     }
@@ -10878,6 +11341,7 @@ fn emit_with(
     record: bool,
     types: Option<&super::library_types::Typing>,
 ) -> Result<(Emitted, Option<Recorded>, ScalarInputs), EmitError> {
+    let _timing = crate::wall::enter(crate::wall::Stage::Emit);
     // A caller can reprint an approved summary with an earlier profile.
     // Hide the words from both the header and the type report in that
     // case. Otherwise the old scalar fallback declares them as 64-bit.
@@ -10899,7 +11363,7 @@ fn emit_with(
     }
     // The source-returns layer applies to a frame with the evidence of
     // unoptimized code.
-    let params: Vec<&str> = summary
+    let params: smallvec::SmallVec<[&str; 8]> = summary
         .params
         .iter()
         .filter(|param| matches!(param.place, ParamPlace::Register(_)))
@@ -10955,6 +11419,7 @@ fn emit_with(
             ..emit::FrameSaves::default()
         })
     });
+    let _pass = crate::wall::enter(crate::wall::Stage::Layout);
     let mut tree = emit::build_shaped(
         function,
         calls,
@@ -10972,6 +11437,7 @@ fn emit_with(
         saves.as_ref(),
         profile.has_frame_index_aliases(),
     )?;
+    drop(_pass);
     // The source-conditions layer: a rotated loop of an optimized frame
     // whose test holds where it is entered is the `while` it runs as. An
     // unoptimized frame's `do` is a source `do`.
@@ -11437,10 +11903,19 @@ fn emit_with(
             && void_return.is_none()
             && dropped_return.is_none()
     });
-    let print = |hoisted: Vec<bool>, condensed: condense::Plan, taken: Vec<u32>| {
+    let infixes = std::cell::RefCell::new(InfixCache::default());
+    let print = |hoisted: Vec<bool>,
+                 condensed: condense::Plan,
+                 taken: Vec<u32>,
+                 assignments: Option<(Vec<u32>, u32)>| {
+        let _pass = crate::wall::enter(crate::wall::Stage::Print);
+        let reuse = assignments.is_some();
+        let (names, last) = assignments.unwrap_or_else(|| (vec![0; tree.vars.len()], 0));
         #[cfg(test)]
         PRINTINGS.set((PRINTINGS.get().0, PRINTINGS.get().1 + 1));
         let mut printer = Printer {
+            infixes: &infixes,
+            vfp_exits: Default::default(),
             ir,
             function,
             calls,
@@ -11449,7 +11924,9 @@ fn emit_with(
             scalar: scalar.as_ref(),
             arm32_s0,
             scalar_inputs: ScalarInputs::default(),
-            lines: Vec::new(),
+            // Common short bodies have a header and closing braces
+            // in addition to the statement list. Bound speculative space.
+            lines: Vec::with_capacity(tree.nodes.len().min(64) + 4),
             spare_lines: Vec::new(),
             bytes: 0,
             limited: false,
@@ -11457,10 +11934,11 @@ fn emit_with(
             explicit_call_arguments: profile.has_explicit_call_arguments(),
             precise_noreturn: profile.has_precise_noreturn(),
             qualified_abi_header: profile.has_qualified_abi_header(),
-            names: vec![0; tree.vars.len()],
+            names,
             numbers: Numbers {
                 taken,
-                ..Numbers::default()
+                last,
+                passed: 0,
             },
             labels: Vec::new(),
             other_numbered: false,
@@ -11472,7 +11950,14 @@ fn emit_with(
             open_blocks: vec![0],
             declared_in: vec![0; tree.vars.len()],
             escaped: vec![false; tree.vars.len()],
-            cited: vec![false; function.insns.len()],
+            eliminations: function
+                .insns
+                .iter()
+                .map(|insn| {
+                    matches!(insn.fate, Fate::Lowered | Fate::Opaque)
+                        .then_some(Elimination::Forwarded)
+                })
+                .collect(),
             // What a callee without a result left on a path that returns none
             // is no gap of the text.
             unknown_seen: super::void_callees::only_returned(function),
@@ -11598,7 +12083,10 @@ fn emit_with(
         if printer.source_shape {
             printer.count_gotos();
         }
-        printer.number_all(&tree.nodes);
+        if !reuse && !printer.names.is_empty() {
+            printer.number_all(&tree.nodes);
+        }
+        let assigned = printer.numbers.last;
         printer.header();
         match printer.trailing_return(&tree.nodes) {
             // A `void` function's last statement `return;` is its closing
@@ -11616,7 +12104,7 @@ fn emit_with(
             profile.has_individual_frame_declarations()
                 && !printer.calls.compact_frame_declarations,
         );
-        printer
+        (printer, assigned)
     };
     // A variable is declared where it is first assigned. When a statement
     // outside that block names it too, the text is printed again with the
@@ -11635,7 +12123,8 @@ fn emit_with(
             *quiet = true;
         }
     }
-    let mut printer = print(vec![false; tree.vars.len()], condensed, Vec::new());
+    let (mut printer, mut assigned) =
+        print(vec![false; tree.vars.len()], condensed, Vec::new(), None);
     #[cfg(test)]
     if PRINTINGS.get().0 {
         printer.fold_failed = true;
@@ -11645,7 +12134,7 @@ fn emit_with(
         let mut plain = std::mem::take(&mut printer.condensed);
         drop(printer);
         plain.fold.fill(false);
-        printer = print(vec![false; tree.vars.len()], plain, Vec::new());
+        (printer, assigned) = print(vec![false; tree.vars.len()], plain, Vec::new(), None);
     }
     // Bit 60: a variable whose name the text prints for something else gets
     // another number. The first printing says which names those are, and
@@ -11662,19 +12151,34 @@ fn emit_with(
     };
     if printer.escaped.contains(&true) || !taken.is_empty() {
         // The rest of the first printing ends with this block.
-        let (hoisted, plan) = {
-            let first = printer;
-            (first.escaped, first.condensed)
-        };
         let clashed = !taken.is_empty();
-        printer = print(hoisted, plan, taken);
+        let (hoisted, plan, assignments) = {
+            let first = printer;
+            // Moving declarations preserves the tree and fold plan. Keep
+            // only number_all's assignments. A name collision changes the
+            // sequence, so that retry still uses the original traversal.
+            let assignments = (!clashed).then(|| {
+                let mut names = first.names;
+                if first.numbers.last != assigned {
+                    for name in &mut names {
+                        if *name > assigned {
+                            *name = 0;
+                        }
+                    }
+                }
+                (names, assigned)
+            });
+            (first.escaped, first.condensed, assignments)
+        };
+        printer = print(hoisted, plan, taken, assignments).0;
         debug_assert!(!clashed || printer.clashing_numbers().is_empty());
     }
     let Printer {
         mut lines,
+        vfp_exits,
         scalar_inputs,
         limited,
-        cited,
+        mut eliminations,
         stats,
         mut runs,
         hidden,
@@ -12001,6 +12505,16 @@ fn emit_with(
         library_types,
     };
     for issue in &function.issues {
+        // Require a concrete printed operand at this exit, not just a
+        // candidate in the HIR. An omitted or invalid exit stays partial.
+        if issue.kind == IssueKind::ArmVfpExitState
+            && !limited
+            && issue
+                .address
+                .is_some_and(|pc| vfp_exits.get(&pc) == Some(&true))
+        {
+            continue;
+        }
         // An assumed convention is an assumption, counted on its own axis.
         if issue.kind != IssueKind::InferredCallAbi {
             match issue.kind {
@@ -12109,39 +12623,41 @@ fn emit_with(
     result.lines = lines;
 
     // What became of every instruction no token cites.
-    let mut by_value = vec![false; function.insns.len()];
-    for value in &function.values {
-        for &instruction in function.origins.members(value.origin) {
-            if let Some(slot) = by_value.get_mut(instruction as usize) {
-                *slot = true;
+    // A value takes precedence over a structured branch. With a
+    // truncated listing the output limit explains every missing token.
+    if !limited && eliminations.iter().any(Option::is_some) {
+        for block in &function.blocks {
+            if block.insn_count > 0
+                && matches!(block.term, Terminator::Jump(_) | Terminator::Branch { .. })
+                && let Some(Some(reason)) =
+                    eliminations.get_mut((block.first_insn + block.insn_count - 1) as usize)
+            {
+                *reason = Elimination::Structured;
+            }
+        }
+        let mut previous = None;
+        for value in &function.values {
+            if previous == Some(value.origin) {
+                continue;
+            }
+            previous = Some(value.origin);
+            for &instruction in function.origins.members(value.origin) {
+                if let Some(Some(reason)) = eliminations.get_mut(instruction as usize) {
+                    *reason = Elimination::Unobserved;
+                }
             }
         }
     }
-    let mut ends_block = vec![false; function.insns.len()];
-    for block in &function.blocks {
-        if block.insn_count > 0
-            && matches!(block.term, Terminator::Jump(_) | Terminator::Branch { .. })
-            && let Some(slot) =
-                ends_block.get_mut((block.first_insn + block.insn_count - 1) as usize)
-        {
-            *slot = true;
-        }
-    }
     let mut elided = Vec::new();
-    for (index, insn) in function.insns.iter().enumerate() {
-        if cited[index] || !matches!(insn.fate, Fate::Lowered | Fate::Opaque) {
-            continue;
+    for (index, slot) in eliminations.into_iter().enumerate() {
+        if let Some(reason) = slot {
+            let reason = if limited {
+                Elimination::OutputLimit
+            } else {
+                reason
+            };
+            elided.push((index as InsnIx, reason));
         }
-        let reason = if limited {
-            Elimination::OutputLimit
-        } else if by_value[index] {
-            Elimination::Unobserved
-        } else if ends_block[index] {
-            Elimination::Structured
-        } else {
-            Elimination::Forwarded
-        };
-        elided.push((index as InsnIx, reason));
     }
     Ok((
         Emitted {
@@ -12364,6 +12880,42 @@ mod tests {
         assert_eq!(lines.len(), runs.len());
         assert_eq!(runs[0].len(), 1);
         assert!(runs[1].is_empty());
+    }
+
+    #[test]
+    fn long_statement_keeps_its_original_buffer() {
+        let mut lines = vec![plain_line(&"x".repeat(WRAP_COLUMNS + 1))];
+        let before = lines.as_ptr();
+        wrap_headers(&mut lines, None);
+        assert_eq!(lines.as_ptr(), before);
+    }
+
+    #[test]
+    fn wrapped_header_preserves_token_order_and_rebases_origins() {
+        let header = format!("    if ({} || later || last) {{", "x".repeat(WRAP_COLUMNS));
+        let mut line = plain_line(&header);
+        for (origin, word) in [(1, "later"), (2, "if"), (3, "last"), (4, "later")] {
+            line.tokens.push(Token {
+                start: header.find(word).unwrap() as u32,
+                len: word.len() as u16,
+                kind: TokenKind::Param,
+                origin,
+                basis: Basis::Derived,
+                origin_truncated: false,
+                entity: None,
+                assumption: None,
+            });
+        }
+        let mut lines = vec![line];
+        wrap_headers(&mut lines, None);
+        let mut found = Vec::new();
+        for line in &lines {
+            for token in &line.tokens {
+                let start = token.start as usize;
+                found.push((token.origin, &line.text[start..start + token.len as usize]));
+            }
+        }
+        assert_eq!(found, [(2, "if"), (1, "later"), (4, "later"), (3, "last")]);
     }
 
     #[test]

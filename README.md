@@ -26,9 +26,21 @@
 
 ---
 
+**0.3.0-rc.1** · [Project formats and migration](docs/batch-formats.md)
+
+Existing projects keep their batch format. New projects use BLAKE3 for
+section checks. Inspect a store with `zword hash-info --store PATH`.
+Preview an explicit upgrade with `zword migrate --dry-run --store PATH`.
+Downgrade to 03 before reopening a 04 project in Zword 0.2.6.
+
 **Performance fork** · [Native changes and compatibility](docs/native-performance.md) · [Incremental and distributed jobs](tools/zword_fleet/README.md) · [Reproduce benchmarks](benchmarks/native-fork/README.md)
 
 **Console C translation** · [GameCube, Wii, Xbox and PS2 CLI, limits and homebrew results](benchmarks/console/README.md)
+
+**Native export build** · Run `cargo native-cli` from this checkout to build
+`target/native-cli/release/zword` with mimalloc and native SHA-256.
+The [fleet runner](tools/zword_fleet/README.md) uses this executable by default.
+For lower peak memory, use the [system allocator build](benchmarks/native-fork/FIRST_EXPORT.md).
 
 Zword reads executables, libraries, firmware and app packages. It finds their functions, follows every reference and decompiles machine code to clean, typed C. Point your agent at a binary and ask what it does. You get the function, its callers, its pseudocode and the evidence behind each answer, all in one call.
 

@@ -114,49 +114,57 @@ fn unzigzag(value: u64) -> u64 {
 /// the chunk's size whatever its contents.
 const MAX_LEXEME_SCAN: u64 = 64;
 
-/// Where the next token is expected to start: the first byte at or after
-/// `from` that is not a space or one of `(),;{}[]`, which the emitter
-/// rarely tokenizes, looking at most [`MAX_LEXEME_SCAN`] bytes ahead. Only
-/// a prediction: the encoding stores the difference.
-fn next_lexeme(text: &[u8], from: u64) -> u64 {
-    let mut position = from;
-    while position - from < MAX_LEXEME_SCAN
-        && let Some(&byte) = usize::try_from(position).ok().and_then(|at| text.get(at))
-    {
-        if byte != b' ' && !b"(),;{}[]".contains(&byte) {
-            break;
-        }
-        position += 1;
+// Prediction is part of the wire format. One lookup classifies each byte
+// without rescanning the punctuation and operator lists for every token.
+const WORD: u8 = 1;
+const OPERATOR: u8 = 2;
+const SKIP: u8 = 3;
+const LEXEMES: [u8; 256] = {
+    let mut table = [0; 256];
+    let mut i = 0;
+    while i < 256 {
+        table[i] = match i as u8 {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'_' => WORD,
+            b'+' | b'-' | b'*' | b'/' | b'%' | b'&' | b'|' | b'^' | b'!' | b'=' | b'<' | b'>'
+            | b'~' | b'?' | b':' => OPERATOR,
+            b' ' | b'(' | b')' | b',' | b';' | b'{' | b'}' | b'[' | b']' => SKIP,
+            _ => 0,
+        };
+        i += 1;
     }
-    position
+    table
+};
+
+/// First non-separator after the previous token, within the scan bound.
+#[inline]
+fn next_lexeme(text: &[u8], from: u64) -> u64 {
+    if from >= text.len() as u64 {
+        return from;
+    }
+    let rest = &text[from as usize..];
+    let mut skip = 0;
+    while skip < rest.len().min(MAX_LEXEME_SCAN as usize) && LEXEMES[rest[skip] as usize] == SKIP {
+        skip += 1;
+    }
+    from + skip as u64
 }
 
-/// The expected length of a token starting at `start`: an identifier or
-/// number runs over `[A-Za-z0-9_]`, an operator over `+-*/%&|^!=<>~?:`, and
-/// any other byte stands alone. Past the text it is 0.
+/// A bounded run of word or operator bytes. Other bytes stand alone.
+#[inline]
 fn lexeme_len(text: &[u8], start: u64) -> u64 {
-    let Some(rest) = usize::try_from(start).ok().and_then(|at| text.get(at..)) else {
+    if start >= text.len() as u64 {
         return 0;
-    };
-    let Some(&first) = rest.first() else {
-        return 0;
-    };
-    let word = |byte: &u8| byte.is_ascii_alphanumeric() || *byte == b'_';
-    let operator = |byte: &u8| b"+-*/%&|^!=<>~?:".contains(byte);
-    let run = if word(&first) {
-        rest.iter()
-            .take(MAX_LEXEME_SCAN as usize)
-            .take_while(|byte| word(byte))
-            .count()
-    } else if operator(&first) {
-        rest.iter()
-            .take(MAX_LEXEME_SCAN as usize)
-            .take_while(|byte| operator(byte))
-            .count()
-    } else {
-        1
-    };
-    run as u64
+    }
+    let rest = &text[start as usize..];
+    let kind = LEXEMES[rest[0] as usize];
+    if kind != WORD && kind != OPERATOR {
+        return 1;
+    }
+    let mut len = 1;
+    while len < rest.len().min(MAX_LEXEME_SCAN as usize) && LEXEMES[rest[len] as usize] == kind {
+        len += 1;
+    }
+    len as u64
 }
 
 /// The entity value a token's text spells, if it spells one: `v` and the
@@ -194,11 +202,32 @@ fn spelled_value(text: &[u8], start: u64, len: u64, kind: u64) -> Option<u64> {
     Some(value)
 }
 
-fn is_hex(text: &str) -> bool {
-    text.len() % 2 == 0
-        && text
-            .bytes()
-            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+/// Decode lowercase hex in one pass. Any other spelling belongs in the
+/// text stream, so discard the entire tentative prefix on a mismatch.
+fn append_hex(out: &mut Vec<u8>, text: &str) -> bool {
+    const NIBBLES: [u8; 256] = {
+        let mut values = [255; 256];
+        let mut i = 0;
+        while i < 16 {
+            values[b"0123456789abcdef"[i] as usize] = i as u8;
+            i += 1;
+        }
+        values
+    };
+    if !text.len().is_multiple_of(2) {
+        return false;
+    }
+    let start = out.len();
+    for pair in text.as_bytes().chunks_exact(2) {
+        let hi = NIBBLES[pair[0] as usize];
+        let lo = NIBBLES[pair[1] as usize];
+        if (hi | lo) > 15 {
+            out.truncate(start);
+            return false;
+        }
+        out.push(hi << 4 | lo);
+    }
+    true
 }
 
 /// The origin a token is expected to have: the last origin of a token
@@ -209,20 +238,38 @@ fn is_hex(text: &str) -> bool {
 #[derive(Default)]
 struct Origins {
     by_kind: [u64; 17],
+    // Most functions use small variable IDs. A separate presence bit
+    // distinguishes a known zero origin from one we have never seen.
+    small: [u64; 32],
+    present: u32,
     by_variable: crate::decompile::id_hash::InputMap<u64, u64>,
 }
 
 impl Origins {
     fn reference(&self, kind: u64, variable: Option<u64>) -> u64 {
-        variable
-            .and_then(|variable| self.by_variable.get(&variable).copied())
-            .unwrap_or(self.by_kind[kind.min(16) as usize])
+        let fallback = self.by_kind[kind.min(16) as usize];
+        match variable {
+            Some(id) if id < 32 => {
+                if self.present & (1u32 << id) != 0 {
+                    self.small[id as usize]
+                } else {
+                    fallback
+                }
+            }
+            Some(id) => self.by_variable.get(&id).copied().unwrap_or(fallback),
+            None => fallback,
+        }
     }
 
     fn record(&mut self, kind: u64, variable: Option<u64>, origin: u64) {
         self.by_kind[kind.min(16) as usize] = origin;
         if let Some(variable) = variable {
-            self.by_variable.insert(variable, origin);
+            if variable < 32 {
+                self.present |= 1u32 << variable;
+                self.small[variable as usize] = origin;
+            } else {
+                self.by_variable.insert(variable, origin);
+            }
         }
     }
 }
@@ -230,23 +277,23 @@ impl Origins {
 /// Encode lines as the parts of one chunk, in [`COLUMNS`] order.
 pub(crate) fn encode(lines: &[SourceLine]) -> Result<[Vec<u8>; STREAMS + 1]> {
     let mut streams: [Vec<u8>; STREAMS] = Default::default();
-    streams[TEXT].reserve(lines.iter().map(|line| line.text.len()).sum());
-    // What every line and token writes at the least: a length and flags per
-    // line, a count per line with tokens, a start, length and head byte per
-    // token, an origin per token, and per cited span its address, size and
-    // count with the bytes it spells. The streams start at that size.
-    let tokens: usize = lines.iter().map(|line| line.tokens.len()).sum();
-    let token_lines = lines.iter().filter(|line| !line.tokens.is_empty()).count();
+    // Collect the common per-stream lower bounds in a single line walk.
+    // Cap speculative space for large or non-hexadecimal source spans.
+    let (mut text, mut tokens, mut token_lines, mut spans, mut bytes) = (0, 0, 0, 0, 0);
+    for line in lines {
+        text += line.text.len();
+        tokens += line.tokens.len();
+        token_lines += usize::from(!line.tokens.is_empty());
+        if let Some(source) = &line.source {
+            spans += 1;
+            bytes += (source.bytes.len() / 2).min(64);
+        }
+    }
+    streams[TEXT].reserve(text);
     streams[STRUCTURE].reserve(2 * lines.len() + token_lines + 3 * tokens);
     streams[ORIGINS].reserve(tokens);
-    let spans = lines.iter().filter_map(|line| line.source.as_ref());
-    streams[SOURCE].reserve(3 * spans.clone().count());
-    streams[BYTES].reserve(
-        spans
-            .filter(|source| is_hex(&source.bytes))
-            .map(|source| source.bytes.len() / 2)
-            .sum(),
-    );
+    streams[SOURCE].reserve(3 * spans);
+    streams[BYTES].reserve(bytes);
     let mut scratch = Vec::new();
     let mut origins = Origins::default();
     let (mut previous_entity, mut previous_end) = (0_u64, 0_u64);
@@ -255,15 +302,11 @@ pub(crate) fn encode(lines: &[SourceLine]) -> Result<[Vec<u8>; STREAMS + 1]> {
         streams[TEXT].extend_from_slice(line.text.as_bytes());
         push_varint(&mut streams[STRUCTURE], line.text.len() as u64);
         let mut flags = 0;
-        if line.source.is_some() {
+        if let Some(source) = &line.source {
             flags |= HAS_SOURCE;
-        }
-        if line
-            .source
-            .as_ref()
-            .is_some_and(|source| !is_hex(&source.bytes))
-        {
-            flags |= TEXT_BYTES;
+            if !append_hex(&mut streams[BYTES], &source.bytes) {
+                flags |= TEXT_BYTES;
+            }
         }
         if !line.stack_accesses.is_empty() {
             flags |= HAS_STACK;
@@ -292,13 +335,6 @@ pub(crate) fn encode(lines: &[SourceLine]) -> Result<[Vec<u8>; STREAMS + 1]> {
                     &mut streams[SOURCE],
                     zigzag(((hex.len() / 2) as u64).wrapping_sub(u64::from(source.size))),
                 );
-                for pair in hex.chunks_exact(2) {
-                    let nibble = |byte: u8| match byte {
-                        b'0'..=b'9' => byte - b'0',
-                        _ => byte - b'a' + 10,
-                    };
-                    streams[BYTES].push(nibble(pair[0]) << 4 | nibble(pair[1]));
-                }
             } else {
                 push_varint(&mut streams[EXTRA], source.bytes.len() as u64);
                 streams[EXTRA].extend_from_slice(source.bytes.as_bytes());
@@ -403,9 +439,33 @@ impl<'a> Reader<'a> {
         Ok(self.take(1)?[0])
     }
 
+    #[inline]
     fn varint(&mut self) -> Result<u64> {
-        let mut value = 0_u64;
-        for shift in (0..64).step_by(7) {
+        // Most lengths and deltas occupy a single byte.
+        let first = self.byte()?;
+        if first < 0x80 {
+            return Ok(u64::from(first));
+        }
+        self.varint_tail(first)
+    }
+
+    // Two short deltas and the head byte are by far the common case.
+    // Check the three bytes once. Longer or truncated deltas retain the
+    // scalar decoder's full bounds and overflow checks.
+    #[inline]
+    fn token_head(&mut self) -> Result<(u64, u64, u8)> {
+        if let [start, len, head, rest @ ..] = self.0
+            && (*start | *len) < 0x80
+        {
+            self.0 = rest;
+            return Ok((u64::from(*start), u64::from(*len), *head));
+        }
+        Ok((self.varint()?, self.varint()?, self.byte()?))
+    }
+
+    fn varint_tail(&mut self, first: u8) -> Result<u64> {
+        let mut value = u64::from(first & 0x7f);
+        for shift in (7..64).step_by(7) {
             let byte = self.byte()?;
             ensure!(shift < 63 || byte <= 1, "line chunk varint overflows");
             value |= u64::from(byte & 0x7f) << shift;
@@ -428,6 +488,31 @@ impl<'a> Reader<'a> {
 
 /// Decode a chunk that [`encode`] wrote, whose bytes the caller has verified.
 pub(crate) fn decode(bytes: &[u8], max_lines: usize) -> Result<Vec<SourceLine>> {
+    decode_rows::<true, _>(
+        bytes,
+        max_lines,
+        |text, source, stack_accesses, call_sites, tokens| SourceLine {
+            text: text.to_owned(),
+            source,
+            stack_accesses,
+            call_sites,
+            tokens,
+        },
+    )
+}
+
+/// A sequential export needs just the original spelling. Validate the entire
+/// chunk, including token and span evidence, before exposing any borrowed text.
+pub(crate) fn verified_text(bytes: &[u8], max_lines: usize) -> Result<Vec<&str>> {
+    decode_rows::<false, _>(bytes, max_lines, |text, _, _, _, _| text)
+}
+
+fn decode_rows<'a, const MATERIALIZE: bool, T>(
+    bytes: &'a [u8],
+    max_lines: usize,
+    row: impl Fn(&'a str, Option<SourceSpan>, Vec<StackAccess>, Vec<CallSiteEvidence>, Vec<Token>) -> T,
+) -> Result<Vec<T>> {
+    let _timing = crate::wall::enter(crate::wall::Stage::Decode);
     let mut header = Reader(bytes);
     let version = header.byte()?;
     ensure!(
@@ -471,17 +556,21 @@ pub(crate) fn decode(bytes: &[u8], max_lines: usize) -> Result<Vec<SourceLine>> 
     let mut lines = Vec::with_capacity(line_count as usize);
     let mut origins = Origins::default();
     let (mut previous_entity, mut previous_end) = (0_u64, 0_u64);
-    let mut numbers = Vec::new();
+    // Check the contiguous text column once. Every line must still end on
+    // a UTF-8 boundary, even when the entire column is valid UTF-8.
+    let mut texts = std::str::from_utf8(streams[TEXT].0).context("line text is not UTF-8")?;
+    streams[TEXT].0 = &[];
     let mut has_call_sites = false;
     for _ in 0..line_count {
         let text_len = streams[STRUCTURE].varint()?;
         ensure!(
-            text_len <= streams[TEXT].0.len() as u64,
+            text_len <= texts.len() as u64,
             "line text exceeds its stream"
         );
-        let text = std::str::from_utf8(streams[TEXT].take(text_len as usize)?)
-            .context("line text is not UTF-8")?
-            .to_owned();
+        let (text, remaining) = texts
+            .split_at_checked(text_len as usize)
+            .context("line text is not UTF-8")?;
+        texts = remaining;
         let flags = streams[STRUCTURE].byte()?;
         ensure!(
             flags & !allowed_flags == 0 && (flags & TEXT_BYTES == 0 || flags & HAS_SOURCE != 0),
@@ -499,17 +588,20 @@ pub(crate) fn decode(bytes: &[u8], max_lines: usize) -> Result<Vec<SourceLine>> 
                 );
                 let count = count as usize;
                 let raw = streams[BYTES].take(count)?;
-                let mut hex = String::with_capacity(count * 2);
-                for byte in raw {
-                    use std::fmt::Write;
-                    let _ = write!(hex, "{byte:02x}");
+                if MATERIALIZE {
+                    crate::analysis::hex(raw)
+                } else {
+                    String::new()
                 }
-                hex
             } else {
                 let length = streams[EXTRA].length()?;
-                std::str::from_utf8(streams[EXTRA].take(length)?)
-                    .context("span bytes are not UTF-8")?
-                    .to_owned()
+                let span = std::str::from_utf8(streams[EXTRA].take(length)?)
+                    .context("span bytes are not UTF-8")?;
+                if MATERIALIZE {
+                    span.to_owned()
+                } else {
+                    String::new()
+                }
             };
             Some(SourceSpan {
                 address,
@@ -547,16 +639,17 @@ pub(crate) fn decode(bytes: &[u8], max_lines: usize) -> Result<Vec<SourceLine>> 
                 count > 0 && count <= streams[STRUCTURE].0.len() as u64 / 3,
                 "token count exceeds its stream"
             );
-            tokens.reserve(count as usize);
+            if MATERIALIZE {
+                tokens.reserve(count as usize);
+            }
             let mut previous_token_end = 0_u64;
             for _ in 0..count {
                 let structure = &mut streams[STRUCTURE];
+                let (start_delta, len_delta, head) = structure.token_head()?;
                 let predicted = next_lexeme(text.as_bytes(), previous_token_end);
-                let start = predicted.wrapping_add(unzigzag(structure.varint()?));
-                let len =
-                    lexeme_len(text.as_bytes(), start).wrapping_add(unzigzag(structure.varint()?));
+                let start = predicted.wrapping_add(unzigzag(start_delta));
+                let len = lexeme_len(text.as_bytes(), start).wrapping_add(unzigzag(len_delta));
                 previous_token_end = start.wrapping_add(len);
-                let head = structure.byte()?;
                 let (kind, basis) = match head & !HEAD_FLAGGED {
                     HEAD_WIDE => (structure.varint()?, structure.varint()?),
                     packed if packed < HEAD_FLAGGED => {
@@ -602,34 +695,37 @@ pub(crate) fn decode(bytes: &[u8], max_lines: usize) -> Result<Vec<SourceLine>> 
                     .reference(kind, variable)
                     .wrapping_add(unzigzag(streams[ORIGINS].varint()?));
                 origins.record(kind, variable, origin);
-                numbers.clear();
-                numbers.extend_from_slice(&[start, len, kind, origin, basis]);
+                // The wire tuple is five words, optionally followed by flags,
+                // two entity words and an assumption. Keep the same serde
+                // validator in both output modes without heap scratch.
+                let mut numbers = [start, len, kind, origin, basis, token_flags, 0, 0, 0];
+                let mut used = 5;
                 if token_flags != 0 {
-                    numbers.push(token_flags);
+                    used += 1;
                     if let Some((entity_kind, value)) = entity {
-                        numbers.extend_from_slice(&[entity_kind, value]);
+                        numbers[6] = entity_kind;
+                        numbers[7] = value;
+                        used += 2;
                     }
                     if token_flags & TOKEN_ASSUMPTION != 0 {
-                        numbers.push(streams[VALUES].varint()?);
+                        numbers[used] = streams[VALUES].varint()?;
+                        used += 1;
                     }
                 }
                 let deserializer =
                     serde::de::value::SeqDeserializer::<_, serde::de::value::Error>::new(
-                        numbers.iter().copied(),
+                        numbers[..used].iter().copied(),
                     );
-                tokens.push(Token::deserialize(deserializer).context("decoding a token")?);
+                let token = Token::deserialize(deserializer).context("decoding a token")?;
+                if MATERIALIZE {
+                    tokens.push(token);
+                }
             }
         }
-        lines.push(SourceLine {
-            text,
-            source,
-            call_sites,
-            stack_accesses,
-            tokens,
-        });
+        lines.push(row(text, source, stack_accesses, call_sites, tokens));
     }
     ensure!(
-        streams.iter().all(|stream| stream.0.is_empty()),
+        texts.is_empty() && streams.iter().all(|stream| stream.0.is_empty()),
         "line chunk has unused bytes"
     );
     ensure!(
@@ -642,6 +738,68 @@ pub(crate) fn decode(bytes: &[u8], max_lines: usize) -> Result<Vec<SourceLine>> 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn source_hex_rolls_back_prefix_for_noncanonical_spans() {
+        let mut bytes = vec![7];
+        for text in ["00AB", "00éf", "00é", "00f", "001g", "0z"] {
+            assert!(!append_hex(&mut bytes, text));
+            assert_eq!(bytes, [7]);
+        }
+        assert!(append_hex(&mut bytes, ""));
+        assert!(append_hex(&mut bytes, "a900f8"));
+        assert_eq!(bytes, [7, 169, 0, 248]);
+    }
+
+    #[test]
+    fn short_and_wide_token_headers_consume_exactly_their_bytes() {
+        for start in [0, 1, 127, 128, 129, u64::MAX] {
+            for len in [0, 1, 127, 128, 129, u64::MAX] {
+                let mut bytes = Vec::new();
+                push_varint(&mut bytes, start);
+                push_varint(&mut bytes, len);
+                bytes.extend_from_slice(&[0xc0, 19]);
+                let mut reader = Reader(&bytes);
+                assert_eq!(reader.token_head().unwrap(), (start, len, 0xc0));
+                assert_eq!(reader.0, [19]);
+                for cut in 0..bytes.len() - 1 {
+                    assert!(Reader(&bytes[..cut]).token_head().is_err());
+                }
+            }
+        }
+        assert!(Reader(&[0xff; 12]).token_head().is_err());
+    }
+
+    #[test]
+    fn prediction_preserves_all_byte_classes_and_the_scan_limit() {
+        for b in 0..=u8::MAX {
+            let text = [b; 65];
+            let skip = b" (),;{}[]".contains(&b);
+            let run = b.is_ascii_alphanumeric() || b"_+-*/%&|^!=<>~?:".contains(&b);
+            assert_eq!(next_lexeme(&text, 0), if skip { 64 } else { 0 });
+            assert_eq!(lexeme_len(&text, 0), if run { 64 } else { 1 });
+            assert_eq!(lexeme_len(&text, 64), 1);
+        }
+        assert_eq!(lexeme_len(b"v1++", 0), 2);
+        assert_eq!(lexeme_len(b"v1++", 2), 2);
+        assert_eq!(lexeme_len(b"", u64::MAX), 0);
+        assert_eq!(next_lexeme(b"", u64::MAX), u64::MAX);
+    }
+
+    #[test]
+    fn compact_origins_keep_ids_and_zero_distinct() {
+        let mut origins = Origins::default();
+        for (id, origin) in [(31, 0), (0, 11), (32, 12), (u64::MAX, 13)] {
+            origins.record(3, Some(id), origin);
+        }
+        assert_eq!(origins.reference(3, Some(31)), 0);
+        assert_eq!(origins.reference(3, Some(0)), 11);
+        assert_eq!(origins.reference(3, Some(32)), 12);
+        assert_eq!(origins.reference(3, Some(1)), 13);
+        assert_eq!(origins.reference(0, Some(u64::MAX)), 13);
+        origins.record(2, Some(31), 19);
+        assert_eq!(origins.reference(3, Some(31)), 19);
+    }
 
     fn lines() -> Vec<SourceLine> {
         // Lines in the documented JSON form of `SourceLine`, written by hand:
@@ -661,6 +819,59 @@ mod tests {
 
     fn joined(parts: &[Vec<u8>]) -> Vec<u8> {
         parts.concat()
+    }
+
+    #[test]
+    fn text_column_requires_valid_individual_boundaries_and_no_tail() {
+        // Two one-byte lines cannot split a single two-byte code point.
+        let mut bytes = [2, 2, 4, 2, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0xc3, 0xa9];
+        assert!(verified_text(&bytes, 2).is_err());
+        assert!(decode(&bytes, 2).is_err());
+        bytes[9] = 2;
+        bytes[11] = 0;
+        assert_eq!(verified_text(&bytes, 2).unwrap(), ["é", ""]);
+        bytes[9] = 0;
+        assert!(verified_text(&bytes, 2).is_err());
+    }
+
+    #[test]
+    fn varint_boundaries_and_malformed_suffixes() {
+        for value in [0, 1, 127, 128, 16383, 16384, 1 << 63, u64::MAX] {
+            let mut bytes = Vec::new();
+            push_varint(&mut bytes, value);
+            let mut reader = Reader(&bytes);
+            assert_eq!(reader.varint().unwrap(), value);
+            assert!(reader.0.is_empty());
+            assert!(Reader(&bytes[..bytes.len() - 1]).varint().is_err());
+        }
+        let mut overflow = [0xff; 10];
+        assert!(Reader(&overflow).varint().is_err());
+        overflow[9] = 2;
+        assert!(Reader(&overflow).varint().is_err());
+    }
+
+    #[test]
+    fn text_only_checks_metadata_and_matches_the_full_decoder() {
+        let original = joined(&encode(&lines()).unwrap());
+        let compare = |chunk: &[u8]| {
+            let full = decode(chunk, 128);
+            let text = verified_text(chunk, 128);
+            assert_eq!(full.is_ok(), text.is_ok());
+            if let Ok(lines) = full {
+                assert_eq!(
+                    text.unwrap(),
+                    lines.iter().map(|l| l.text.as_str()).collect::<Vec<_>>()
+                );
+            }
+        };
+        compare(&original);
+        for at in 0..original.len() {
+            compare(&original[..at]);
+            let mut changed = original.clone();
+            changed[at] ^= 0x80;
+            compare(&changed);
+        }
+        assert!(verified_text(&original, 1).is_err());
     }
 
     #[test]

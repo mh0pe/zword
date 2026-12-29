@@ -415,7 +415,8 @@ impl Image {
                         u32::try_from(start + index as u64 * 4).map_err(|_| UNREADABLE)?;
                     visit(address, variant.word(raw.try_into().expect("four bytes")));
                 }
-                offset += bytes.len() as u64 / 4 * 4;
+                // Advance only by the complete four-byte words visited above.
+                offset += (bytes.len() as u64 >> 2) << 2;
             }
         }
         Ok(())
@@ -449,7 +450,8 @@ impl Image {
                 }
                 code = executable;
             }
-            at += read.bytes.len() as u64 / 8 * 8;
+            // Leave any trailing fragment for the next mapped read.
+            at += (read.bytes.len() as u64 >> 3) << 3;
         }
         true
     }

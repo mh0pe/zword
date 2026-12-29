@@ -784,6 +784,46 @@ fn text(ir: &FunctionIr, function: &Function) -> String {
     listing::render(ir, function, profile::native()).text()
 }
 
+#[test]
+fn borrowed_outline_preserves_work_and_lowering_across_retries() {
+    let ir = function(vec![
+        block(0, &[1, 2], vec![branch(2, Some("e"))]),
+        block(1, &[2], vec![write("rax", constant(12))]),
+        block(2, &[], vec![write("rcx", read("rax"))]),
+    ]);
+    let options = options(true);
+    let fresh = build(&ir, &options).unwrap();
+    for work_budget in [fresh.stats.work - 1, fresh.stats.work, options.work_budget] {
+        let opts = BuildOptions {
+            work_budget,
+            ..options.clone()
+        };
+        let expected = build(&ir, &opts);
+        let outline = Outline::of(&ir, &opts).unwrap();
+        for _ in 0..2 {
+            let result = build_outlined(
+                &outline,
+                &opts,
+                &BTreeMap::new(),
+                &BTreeMap::new(),
+                false,
+                &[],
+                &NO_FLOAT_SITES,
+            );
+            match (&expected, result) {
+                (Ok(a), Ok(b)) => {
+                    assert_eq!(a.stats, b.stats);
+                    assert_eq!(a.function.blocks, b.function.blocks);
+                    assert_eq!(a.function.values, b.function.values);
+                    assert_eq!(text(&ir, &a.function), text(&ir, &b.function));
+                }
+                (Err(a), Err(b)) => assert_eq!(*a, b),
+                _ => panic!("retry changed the budget outcome"),
+            }
+        }
+    }
+}
+
 /// Optimistic copy propagation over phis. `inputs[id]` lists the inputs of
 /// a phi and is `None` for any other definition. A phi, or a cycle of phis,
 /// whose inputs from outside are all one definition is replaced by it; the
@@ -1674,11 +1714,11 @@ fn register_slots_preserve_first_seen_ids_and_widths() {
     let budget = Budget::new(0);
     let roots = [
         "r15", "x30", "r9", "v0", "rax", "sp", "rdi", "rsi", "rbp", "rsp", "x0", "rbx", "rdx",
-        "rcx", "r8", "v31", "r10", "r11", "r12", "r13", "r14",
+        "rcx", "r8", "v31", "r10", "r11", "r12", "r13", "r14", "arm_r13", "arm_d31", "mips_r29",
     ];
     let fallback = [
         "eax", "esp", "RAX", "r8d", "r08", "r16", "r7", "r10b", "r15 ", "rax\0", "r", "rip",
-        "xmm0", "r5900_r1", "x31", "v32", "arm_r13", "",
+        "xmm0", "r5900_r1", "x31", "v32", "arm_r013", "",
     ];
     for (index, &root) in roots.iter().chain(&fallback).enumerate() {
         assert_eq!(vars.lookup_register(root), None, "{root:?}");

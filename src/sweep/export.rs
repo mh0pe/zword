@@ -1,14 +1,21 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, VecDeque};
 use std::fs;
 #[cfg(not(target_os = "macos"))]
 use std::fs::OpenOptions;
-use std::io::{BufWriter, Read, Seek, SeekFrom, Write};
+#[cfg(not(unix))]
+use std::io::Read;
+use std::io::{BufWriter, Write};
+#[cfg(any(not(unix), test))]
+use std::io::{Seek, SeekFrom};
+#[cfg(unix)]
+use std::os::unix::fs::FileExt;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex, mpsc};
 
 use anyhow::{Context, Result, ensure};
 use base64::{engine::general_purpose::STANDARD, write::EncoderWriter};
 use serde::Serialize;
-use sha2::{Digest, Sha256};
 
 use super::{
     MAX_SWEEP_PAGE_ENTRIES, SEAL_BYTES, SweepResult, SweepResultStatus, inventory::InventoryIndex,
@@ -17,6 +24,7 @@ use super::{
 };
 use crate::batch_pack::{ExportPackDigest, RetainedPack};
 use crate::capsule::BoundedArchive;
+use crate::content_hash::Sha256;
 use crate::decomp_store::SavedDecompilation;
 use crate::decomp_store::visit_pseudocode_lines;
 use crate::decompile::{Coverage, DecompilationStatus, SourceLine};
@@ -332,10 +340,15 @@ pub fn export_pseudocode_with_workers(
     Ok(rows)
 }
 
+#[cfg(all(target_os = "linux", feature = "async-export"))]
+type ExportWriter = super::uring::Writer;
+#[cfg(not(all(target_os = "linux", feature = "async-export")))]
+type ExportWriter = fs::File;
+
 struct ExportFile {
     output: PathBuf,
     temporary: Option<PathBuf>,
-    writer: Option<BufWriter<fs::File>>,
+    writer: Option<BufWriter<ExportWriter>>,
     sealed: bool,
     #[cfg(target_os = "macos")]
     parent: MacExportParent,
@@ -345,8 +358,18 @@ struct ExportFile {
     sealed_file: Option<fs::File>,
 }
 
+fn sync_export(file: &fs::File) -> std::io::Result<()> {
+    let _timing = crate::wall::enter(crate::wall::Stage::ExportSync);
+    file.sync_all()
+}
+
 impl ExportFile {
     fn open(output: &Path) -> Result<Self> {
+        #[cfg(not(all(target_os = "linux", feature = "async-export")))]
+        ensure!(
+            std::env::var_os("ZWORD_EXPORT_IO").is_none_or(|x| x != "required"),
+            "required io_uring needs a Linux async-export build"
+        );
         #[cfg(target_os = "macos")]
         let parent_guard = MacExportParent::open(output)?;
         #[cfg(target_os = "macos")]
@@ -385,10 +408,19 @@ impl ExportFile {
         );
         #[cfg(not(target_os = "macos"))]
         let output = output.to_path_buf();
+        #[cfg(all(target_os = "linux", feature = "async-export"))]
+        let file =
+            match super::uring::Mode::current().and_then(|mode| ExportWriter::new(file, mode)) {
+                Ok(writer) => writer,
+                Err(error) => {
+                    let _ = fs::remove_file(&temporary);
+                    return Err(error.into());
+                }
+            };
         Ok(Self {
             output,
             temporary: Some(temporary),
-            writer: Some(BufWriter::new(file)),
+            writer: Some(BufWriter::with_capacity(128 << 10, file)),
             sealed: false,
             #[cfg(target_os = "macos")]
             parent: parent_guard,
@@ -399,16 +431,20 @@ impl ExportFile {
         })
     }
 
-    fn writer(&mut self) -> &mut BufWriter<fs::File> {
+    fn writer(&mut self) -> &mut BufWriter<ExportWriter> {
         self.writer.as_mut().expect("private export has a writer")
     }
 
     fn finish_writing(&mut self) -> Result<fs::File> {
-        self.writer
+        let writer = self
+            .writer
             .take()
             .context("private export has no writer")?
             .into_inner()
-            .map_err(|error| error.into_error().into())
+            .map_err(|error| error.into_error())?;
+        #[cfg(all(target_os = "linux", feature = "async-export"))]
+        let writer = writer.finish()?;
+        Ok(writer)
     }
 
     fn detach_for_sync(&mut self) -> Result<ExportSeal> {
@@ -438,7 +474,7 @@ impl ExportFile {
                 .as_deref()
                 .is_some_and(crate::capsule::omit_draft_sync)
             {
-                file.sync_all()?;
+                sync_export(&file)?;
             }
             file
         };
@@ -450,7 +486,7 @@ impl ExportFile {
                 .as_deref()
                 .is_some_and(crate::capsule::omit_draft_sync)
             {
-                file.sync_all()?;
+                sync_export(&file)?;
             }
         }
         let temporary = self
@@ -524,7 +560,7 @@ impl ExportSeal {
             .as_deref()
             .is_some_and(crate::capsule::omit_draft_sync)
         {
-            file.sync_all()?;
+            sync_export(file)?;
         }
         Ok(())
     }
@@ -643,6 +679,8 @@ struct SpilledRow {
 /// One lazily opened scratch file for a run of out-of-order rows. A short
 /// write, damaged row or bound discards the private tee, not the sweep.
 struct PendingSpool {
+    // Reuse one initialized buffer for every verified row of this spool.
+    scratch: Vec<u8>,
     path: PathBuf,
     file: Option<fs::File>,
     bytes: u64,
@@ -654,6 +692,11 @@ struct PendingSpool {
 
 impl PendingSpool {
     fn open(output: &Path) -> Result<Self> {
+        #[cfg(not(all(target_os = "linux", feature = "async-export")))]
+        ensure!(
+            std::env::var_os("ZWORD_EXPORT_IO").is_none_or(|x| x != "required"),
+            "required io_uring needs a Linux async-export build"
+        );
         #[cfg(target_os = "macos")]
         let parent = MacExportParent::open(output)?;
         #[cfg(target_os = "macos")]
@@ -680,6 +723,7 @@ impl PendingSpool {
         Ok(Self {
             path,
             file: Some(file),
+            scratch: Vec::new(),
             bytes: 0,
             #[cfg(target_os = "macos")]
             parent,
@@ -697,12 +741,18 @@ impl PendingSpool {
             .context("export spool size overflow")?;
         ensure!(end <= MAX_SPOOL_BYTES, "fresh export spool limit reached");
         let file = self.file.as_mut().expect("open export spool");
-        file.seek(SeekFrom::Start(self.bytes))?;
-        file.write_all(encoded)?;
+        // Appends interleave with replay at unrelated offsets.
+        #[cfg(unix)]
+        file.write_all_at(encoded, self.bytes)?;
+        #[cfg(not(unix))]
+        {
+            file.seek(SeekFrom::Start(self.bytes))?;
+            file.write_all(encoded)?;
+        }
         let row = SpilledRow {
             offset: self.bytes,
             bytes,
-            sha256: Sha256::digest(encoded).into(),
+            sha256: Sha256::digest(encoded),
         };
         self.bytes = end;
         Ok(row)
@@ -710,21 +760,26 @@ impl PendingSpool {
 
     fn replay(&mut self, sink: &mut ExportSink, row: &SpilledRow) -> Result<()> {
         let file = self.file.as_mut().expect("open export spool");
+        #[cfg(not(unix))]
         file.seek(SeekFrom::Start(row.offset))?;
         // Only the still-private archive receives bytes before this check
         // finishes. A mismatch discards it before it can be linked.
         let mut verified = Sha256::new();
-        let mut buffer = [0; 16 * 1024];
+        let buffer = &mut self.scratch;
+        buffer.resize(16 * 1024, 0);
         let mut remaining = row.bytes;
         while remaining != 0 {
             let len = remaining.min(buffer.len() as u64) as usize;
             let chunk = &mut buffer[..len];
+            #[cfg(unix)]
+            file.read_exact_at(chunk, row.offset + (row.bytes - remaining))?;
+            #[cfg(not(unix))]
             file.read_exact(chunk)?;
             verified.update(&*chunk);
             sink.write_pending(chunk)?;
             remaining -= len as u64;
         }
-        let digest: [u8; 32] = verified.finalize().into();
+        let digest = verified.finalize();
         ensure!(
             digest == row.sha256,
             "fresh export spool row failed SHA-256 verification"
@@ -804,23 +859,17 @@ impl StagedPseudocodeExport {
         committed: Option<(&Path, &str)>,
     ) -> Result<()> {
         ensure!(
-            index >= self.next_index
-                && !self.pending.contains_key(&index)
-                && matches!(
-                    result.status,
-                    SweepResultStatus::Complete | SweepResultStatus::Partial
-                )
-                && Some(text.artifact_id.as_str()) == result.decompilation_artifact_id.as_deref()
-                && Some(text.graph_artifact_id.as_str()) == result.graph_artifact_id.as_deref()
-                && Some(text.status) == result.decompilation_status
-                && text.address == result.address,
+            index >= self.next_index && !self.pending.contains_key(&index) && text.matches(result),
             "fresh export row does not match a new pinned result"
         );
-        let buffered = text.is_buffered();
+        // Wide captures are only eligible on the durable file path. Keep
+        // the original small-body limit for private and retained exports.
+        let committed_file = committed.is_some() && matches!(&self.sink, ExportSink::File(_));
         ensure!(
-            buffered || committed.is_some() && matches!(&self.sink, ExportSink::File(_)),
+            text.is_buffered() || committed_file,
             "unbuffered row requires a committed file export"
         );
+        let buffered = text.body.is_some();
         if index > self.next_index {
             // Other workers can finish later candidates before the row the
             // writer needs. Keep the existing memory budget for encoded rows.
@@ -832,7 +881,7 @@ impl StagedPseudocodeExport {
             const MAX_PENDING_BYTES: usize = 2 * 1024 * 1024;
             const MAX_SPOOLED_ROWS: usize = if cfg!(test) { 400 } else { 1 << 20 };
             const MAX_CHECKED_ROWS: usize = 1 << 14;
-            let spill = committed.is_some() && matches!(&self.sink, ExportSink::File(_));
+            let spill = committed_file;
             let row_limit = if spill {
                 MAX_SPOOLED_ROWS
             } else {
@@ -843,8 +892,7 @@ impl StagedPseudocodeExport {
                 "fresh export row limit reached"
             );
             let pending = if buffered {
-                let mut encoded = Vec::new();
-                write_fresh_row(&mut encoded, result, &text)?;
+                let encoded = text.into_row(result)?;
                 let bytes = self.pending_bytes + encoded.capacity();
                 if self.pending.len() < MAX_PENDING_ROWS && bytes <= MAX_PENDING_BYTES {
                     self.pending_bytes = bytes;
@@ -1071,8 +1119,27 @@ impl ExportPlan {
     }
 }
 
-/// A newly produced row and its identifying summary. Only small bodies
-/// are buffered. A larger body can be read from its committed semantic pin.
+const MAX_FRESH_TEXT_BYTES: usize = 64 * 1024;
+
+// Avoid reopening wide rows on the serial publisher. Charge the full
+// raw body to one shared sweep budget until the worker or publisher drops
+// its capture. No worker waits for credit, including after cancellation.
+const WIDE_TEXT_LIMIT: usize = 1 << 20;
+const WIDE_TEXT_BUDGET: usize = 8 << 20;
+
+struct WideText {
+    used: Arc<AtomicUsize>,
+    bytes: usize,
+}
+
+impl Drop for WideText {
+    fn drop(&mut self) {
+        self.used.fetch_sub(self.bytes, Ordering::Relaxed);
+    }
+}
+
+/// A newly produced row and its identifying summary. If a body cannot
+/// be buffered, the committed semantic pin still supplies its text.
 pub(super) struct FreshText {
     artifact_id: String,
     graph_artifact_id: String,
@@ -1081,23 +1148,41 @@ pub(super) struct FreshText {
     coverage: Coverage,
     line_count: usize,
     body: Option<Vec<u8>>,
+    // Release credit after dropping the body.
+    wide: Option<WideText>,
+    // When present, body holds a complete TSV row for this sweep status.
+    assembled: Option<SweepResultStatus>,
     library_types: Option<crate::decompile::library_types::TypeCounts>,
     return_value: Option<DroppedReturn>,
 }
 
 impl FreshText {
-    pub(super) fn capture(artifact: &SavedDecompilation, lines: &[SourceLine]) -> Option<Self> {
-        const MAX_FRESH_TEXT_BYTES: usize = 64 * 1024;
+    pub(super) fn capture(
+        artifact: &SavedDecompilation,
+        lines: &[SourceLine],
+        used: &Arc<AtomicUsize>,
+    ) -> Option<Self> {
         let bytes = lines
             .iter()
             .try_fold(lines.len().saturating_sub(1), |total, line| {
                 let total = total.checked_add(line.text.len())?;
-                (total <= MAX_FRESH_TEXT_BYTES).then_some(total)
+                (total <= WIDE_TEXT_LIMIT).then_some(total)
             });
         if lines.len() != artifact.line_count {
             return None;
         }
-        let body = bytes.map(|bytes| {
+        let mut wide = None;
+        let body = bytes.and_then(|bytes| {
+            if bytes > MAX_FRESH_TEXT_BYTES {
+                used.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |current| {
+                    (current <= WIDE_TEXT_BUDGET - bytes).then(|| current + bytes)
+                })
+                .ok()?;
+                wide = Some(WideText {
+                    used: Arc::clone(used),
+                    bytes,
+                });
+            }
             let mut body = Vec::with_capacity(bytes);
             for (index, line) in lines.iter().enumerate() {
                 if index != 0 {
@@ -1105,9 +1190,10 @@ impl FreshText {
                 }
                 body.extend_from_slice(line.text.as_bytes());
             }
-            body
+            Some(body)
         });
         Some(Self {
+            wide,
             artifact_id: artifact.artifact_id.clone(),
             graph_artifact_id: artifact.graph_artifact_id.clone(),
             address: artifact.address,
@@ -1115,44 +1201,162 @@ impl FreshText {
             coverage: artifact.coverage.clone(),
             line_count: artifact.line_count,
             body,
+            assembled: None,
             library_types: artifact.library_types.as_ref().map(|types| types.counts),
             return_value: dropped_return(artifact.library_types.as_ref()),
         })
     }
 
+    // May be used before commit, including by a private bulk export.
     pub(super) fn is_buffered(&self) -> bool {
-        self.body.is_some()
+        self.body.is_some() && self.wide.is_none()
+    }
+
+    fn matches(&self, result: &SweepResult) -> bool {
+        matches!(
+            result.status,
+            SweepResultStatus::Complete | SweepResultStatus::Partial
+        ) && self.assembled.is_none_or(|status| status == result.status)
+            && Some(self.artifact_id.as_str()) == result.decompilation_artifact_id.as_deref()
+            && Some(self.graph_artifact_id.as_str()) == result.graph_artifact_id.as_deref()
+            && Some(self.status) == result.decompilation_status
+            && self.address == result.address
+    }
+
+    // Run on the analysis worker once the final sweep status is known. Replace
+    // the raw body only when the entire row fits its existing byte budget.
+    // A miss leaves the original buffered or committed-row path unchanged.
+    pub(super) fn assemble(&mut self, result: &SweepResult) {
+        let Some(body) = &self.body else { return };
+        let encoded_len = body.len().div_ceil(3) * 4;
+        if self.assembled.is_some() || encoded_len >= MAX_FRESH_TEXT_BYTES || !self.matches(result)
+        {
+            return;
+        }
+        let _timing = crate::wall::enter(crate::wall::Stage::Write);
+        let mut encoded = Vec::with_capacity((encoded_len + 768).min(MAX_FRESH_TEXT_BYTES));
+        let mut full = false;
+        let mut target = Limited {
+            bytes: &mut encoded,
+            full: &mut full,
+            limit: MAX_FRESH_TEXT_BYTES,
+        };
+        if write_fresh_row(&mut target, result, self).is_ok()
+            && !full
+            && encoded.capacity() <= MAX_FRESH_TEXT_BYTES
+        {
+            self.body = Some(encoded);
+            self.assembled = Some(result.status);
+        }
+    }
+
+    fn into_row(mut self, result: &SweepResult) -> Result<Vec<u8>> {
+        if self.assembled.is_some() {
+            ensure!(self.matches(result), "prepared export row changed");
+            return self.body.take().context("missing assembled export row");
+        }
+        let mut encoded = Vec::with_capacity(
+            self.body
+                .as_ref()
+                .map_or(0, |body| body.len().div_ceil(3) * 4 + 768),
+        );
+        write_fresh_row(&mut encoded, result, &self)?;
+        Ok(encoded)
     }
 
     #[cfg(test)]
     pub(super) fn defer_text(&mut self) {
         self.body = None;
+        self.assembled = None;
     }
 }
 
-// At most one in-flight chunk per decoder. A large row is streamed by
-// the coordinator with the original verifier, without a new row-size limit.
-const CHUNK_BYTES: usize = 1 << 20;
+// Make a publication batch independently dispatchable. Splitting the old
+// two-batch jobs in half lets a free reader pass a slow batch even when the
+// writer is blocked on the oldest result. Bound the full reorder window by
+// (readers + 2) * 8 MiB and (readers + 2) * 64 rows, including completed jobs.
+// Grow on demand. A 512 KiB cap sent wide batches back to the serial writer.
+const CHUNK_BYTES: usize = 4 * 1024 * 1024;
 const MAX_READERS: usize = 8;
+
+fn replay_depth(count: usize, readers: usize) -> usize {
+    // Short sweeps already used one batch per job. Keep their old row cap.
+    if count < readers * MAX_SWEEP_PAGE_ENTRIES {
+        readers + 2
+    } else {
+        2 * (readers + 2)
+    }
+}
+
+// Feedback comes from completed chunks in output order, never a racing clock.
+struct ChunkWidth {
+    rows: usize,
+}
+
+impl ChunkWidth {
+    fn new() -> Self {
+        Self {
+            rows: sweep_results::MAX_BATCH_ROWS,
+        }
+    }
+
+    fn observe(&mut self, chunk: &Chunk) {
+        let rows = chunk.encoded.len();
+        if rows != self.rows {
+            // Ignore partial pages and stale feedback from earlier widths.
+            return;
+        }
+        if chunk.bytes.len() >= CHUNK_BYTES * 3 / 4 || chunk.encoded.iter().any(Option::is_none) {
+            self.rows = (self.rows / 2).max(4);
+        } else if chunk.bytes.len() <= CHUNK_BYTES / 4 {
+            self.rows = (self.rows * 2).min(sweep_results::MAX_BATCH_ROWS);
+        }
+    }
+
+    fn for_page(&self, remaining: usize, readers: usize) -> usize {
+        // Only split the last page. Splitting earlier breaks batch alignment
+        // and can leave a tiny extra job on every penultimate full page.
+        if remaining > MAX_SWEEP_PAGE_ENTRIES {
+            self.rows
+        } else {
+            self.rows.min(remaining.div_ceil(readers).max(4))
+        }
+    }
+}
+
+enum OutputPart {
+    Bytes(std::ops::Range<usize>),
+    Stream(usize),
+}
 
 #[derive(Default)]
 struct Chunk {
     rows: Vec<SweepResult>,
     bytes: Vec<u8>,
-    full: bool,
-    encoded: usize,
+    // (first member of the publication batch, position in output order)
+    order: Vec<(usize, usize)>,
+    encoded: Vec<Option<std::ops::Range<usize>>>,
+    output: Vec<OutputPart>,
 }
 
 struct Limited<'a> {
     bytes: &'a mut Vec<u8>,
     full: &'a mut bool,
+    limit: usize,
 }
 
 impl Write for Limited<'_> {
     fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
-        if bytes.len() > CHUNK_BYTES - self.bytes.len() {
+        if bytes.len() > self.limit - self.bytes.len() {
             *self.full = true;
             return Err(std::io::Error::other("stream oversized export row"));
+        }
+        // Growth past half the limit would otherwise double capacity
+        // beyond the budget and make a valid fresh row fall back to serial.
+        if self.bytes.capacity() > self.limit / 2
+            && self.bytes.len() + bytes.len() > self.bytes.capacity()
+        {
+            self.bytes.reserve_exact(self.limit - self.bytes.len());
         }
         self.bytes.extend_from_slice(bytes);
         Ok(bytes.len())
@@ -1163,35 +1367,274 @@ impl Write for Limited<'_> {
 }
 
 impl Chunk {
+    fn push(&mut self, anchor: usize, row: SweepResult) {
+        self.order.push((anchor, self.rows.len()));
+        self.rows.push(row);
+    }
+
     fn decode(mut self, root: &Path, binary_id: &str) -> Result<Self> {
-        self.encoded = 0;
-        self.full = false;
+        let _timing = crate::wall::enter(crate::wall::Stage::Replay);
         self.bytes.clear();
-        for row in &self.rows {
+        self.encoded.clear();
+        self.encoded.resize(self.rows.len(), None);
+        self.order.sort_unstable();
+        let mut skipped_large = 0;
+        for &(_, slot) in &self.order {
+            let row = &self.rows[slot];
             let start = self.bytes.len();
+            let mut full = false;
             let mut target = Limited {
                 bytes: &mut self.bytes,
-                full: &mut self.full,
+                full: &mut full,
+                limit: CHUNK_BYTES,
             };
             let answer = write_row(&mut target, root, binary_id, row);
-            if self.full {
+            if full {
                 self.bytes.truncate(start);
+                // Stream this row in its original position but keep decoding
+                // small followers even past the halfway mark. Bound discarded
+                // prefixes and stop speculating near the byte ceiling.
+                if skipped_large < 2 && CHUNK_BYTES - start >= CHUNK_BYTES / 16 {
+                    skipped_large += 1;
+                    continue;
+                }
                 break;
             }
             answer.with_context(|| format!("exporting candidate {:#x}", row.address))?;
-            self.encoded += 1;
+            self.encoded[slot] = Some(start..self.bytes.len());
         }
+        self.assemble();
         Ok(self)
     }
+
+    // Readers recover address order and join adjacent runs before handing
+    // the chunk to the writer. The plan borrows offsets, never copies bytes.
+    fn assemble(&mut self) {
+        self.output.clear();
+        for (slot, span) in self.encoded.iter().enumerate() {
+            if let Some(span) = span {
+                if let Some(OutputPart::Bytes(run)) = self.output.last_mut()
+                    && span.start == run.end
+                {
+                    run.end = span.end;
+                } else {
+                    self.output.push(OutputPart::Bytes(span.clone()));
+                }
+            } else {
+                self.output.push(OutputPart::Stream(slot));
+            }
+        }
+    }
+
     fn emit(&mut self, writer: &mut impl Write, root: &Path, binary_id: &str) -> Result<()> {
-        writer.write_all(&self.bytes)?;
-        for row in &self.rows[self.encoded..] {
-            write_row(writer, root, binary_id, row)
-                .with_context(|| format!("exporting candidate {:#x}", row.address))?;
+        let _timing = crate::wall::enter(crate::wall::Stage::Write);
+        for part in self.output.drain(..) {
+            match part {
+                OutputPart::Bytes(run) => writer.write_all(&self.bytes[run])?,
+                OutputPart::Stream(slot) => {
+                    let row = &self.rows[slot];
+                    write_row(writer, root, binary_id, row)
+                        .with_context(|| format!("exporting candidate {:#x}", row.address))?;
+                }
+            }
         }
         self.rows.clear();
+        self.order.clear();
         Ok(())
     }
+}
+
+// A receiver per chunk also turns a panicking decoder into a disconnected
+// result, rather than waiting forever for a missing slot on a shared channel.
+type Job = (Chunk, mpsc::SyncSender<Result<Chunk>>);
+
+fn guarded_decode(decode: impl FnOnce() -> Result<Chunk>) -> Result<Chunk> {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(decode))
+        .map_err(|_| anyhow::anyhow!("export reader panicked"))?
+}
+
+#[test]
+fn reader_panic_is_an_export_error() {
+    assert!(guarded_decode(|| panic!("injected decoder panic")).is_err());
+}
+
+#[test]
+fn replay_width_follows_byte_pressure_and_ignores_stale_feedback() {
+    let mut width = ChunkWidth::new();
+    assert_eq!(width.rows, 32);
+    assert_eq!(width.for_page(129, 8), 32);
+    assert_eq!(width.for_page(128, 8), 16);
+    let mut chunk = Chunk::default();
+    chunk.encoded.resize(32, Some(0..1));
+    chunk.bytes.resize(CHUNK_BYTES * 3 / 4, 0);
+    width.observe(&chunk);
+    assert_eq!(width.rows, 16);
+    width.observe(&chunk);
+    assert_eq!(width.rows, 16);
+    chunk.encoded.truncate(16);
+    chunk.bytes.clear();
+    chunk.encoded[0] = None;
+    width.observe(&chunk);
+    assert_eq!(width.rows, 8);
+    chunk.encoded.truncate(8);
+    chunk.encoded[0] = Some(0..1);
+    width.observe(&chunk);
+    assert_eq!(width.rows, 16);
+    assert_eq!(width.for_page(33, 4), 9);
+    assert_eq!(width.for_page(3, 8), 4);
+}
+
+#[test]
+fn readers_merge_only_contiguous_runs_in_output_order() {
+    let mut chunk = Chunk {
+        encoded: vec![Some(0..2), Some(2..4), None, Some(6..7), Some(4..6)],
+        ..Chunk::default()
+    };
+    chunk.assemble();
+    assert_eq!(chunk.output.len(), 4);
+    assert!(matches!(&chunk.output[0], OutputPart::Bytes(run) if run == &(0..4)));
+    assert!(matches!(&chunk.output[1], OutputPart::Stream(2)));
+    assert!(matches!(&chunk.output[2], OutputPart::Bytes(run) if run == &(6..7)));
+    assert!(matches!(&chunk.output[3], OutputPart::Bytes(run) if run == &(4..6)));
+}
+
+fn receive_chunk(
+    pending: &mut VecDeque<mpsc::Receiver<Result<Chunk>>>,
+    writer: &mut impl Write,
+    root: &Path,
+    binary_id: &str,
+    written: &mut usize,
+    count: usize,
+    on_progress: &mut dyn FnMut(ExportProgress),
+) -> Result<Chunk> {
+    let mut chunk = pending
+        .pop_front()
+        .context("missing export chunk")?
+        .recv()
+        .context("receiving a decoded export chunk")??;
+    let rows = chunk.rows.len();
+    chunk.emit(writer, root, binary_id)?;
+    *written += rows;
+    if *written == count || (*written).is_multiple_of(MAX_SWEEP_PAGE_ENTRIES) {
+        on_progress(ExportProgress {
+            written: *written,
+            candidate_count: count,
+        });
+    }
+    Ok(chunk)
+}
+
+#[test]
+fn pack_order_keeps_addresses_and_streaming_holes_in_output_order() -> Result<()> {
+    let root = Path::new(".");
+    let mut chunk = Chunk::default();
+    let mut expected = Vec::new();
+    for (slot, anchor) in [0, 1, 0, 1].into_iter().enumerate() {
+        let row = SweepResult {
+            address: slot as u64,
+            status: SweepResultStatus::Unsupported,
+            graph_status: None,
+            graph_artifact_id: None,
+            decompilation_status: None,
+            decompilation_artifact_id: None,
+            error: None,
+            assumptions: None,
+        };
+        write_row(&mut expected, root, "", &row)?;
+        chunk.push(anchor, row);
+    }
+    let mut chunk = chunk.decode(root, "")?;
+    assert_eq!(chunk.order, [(0, 0), (0, 2), (1, 1), (1, 3)]);
+    chunk.encoded[1] = None;
+    chunk.assemble();
+    let mut output = Vec::new();
+    chunk.emit(&mut output, root, "")?;
+    assert_eq!(output, expected);
+    assert!(chunk.rows.is_empty() && chunk.order.is_empty());
+    Ok(())
+}
+
+#[test]
+fn replay_lookahead_bounds_total_buffer_budget() {
+    for readers in 2..=MAX_READERS {
+        let depth = replay_depth(4096, readers);
+        assert!(depth >= 2 * readers);
+        assert!(depth * CHUNK_BYTES <= (readers + 2) * (8 << 20));
+        assert!(depth * ChunkWidth::new().rows <= (readers + 2) * 64);
+        assert_eq!(replay_depth(128, readers), readers + 2);
+    }
+}
+
+#[test]
+fn oversized_rows_leave_small_followers_parallel_and_ordered() -> Result<()> {
+    let root = Path::new(".");
+    let mut chunk = Chunk::default();
+    let mut expected = Vec::new();
+    // Arbitrary metadata lengths exercise the byte limit without a store.
+    for (slot, bytes) in [CHUNK_BYTES / 2, CHUNK_BYTES, CHUNK_BYTES, 1]
+        .into_iter()
+        .enumerate()
+    {
+        let row = SweepResult {
+            address: slot as u64,
+            status: SweepResultStatus::Unsupported,
+            graph_status: None,
+            graph_artifact_id: Some("f".repeat(bytes)),
+            decompilation_status: None,
+            decompilation_artifact_id: None,
+            error: None,
+            assumptions: None,
+        };
+        write_row(&mut expected, root, "", &row)?;
+        chunk.push(slot, row);
+    }
+    let mut chunk = chunk.decode(root, "")?;
+    assert!(matches!(
+        chunk.encoded.as_slice(),
+        [Some(_), None, None, Some(_)]
+    ));
+    assert!(chunk.bytes.capacity() <= CHUNK_BYTES);
+    let mut output = Vec::new();
+    chunk.emit(&mut output, root, "")?;
+    assert_eq!(output, expected);
+    Ok(())
+}
+
+#[test]
+fn missing_decoder_stops_before_progress_or_output() {
+    let (tx, rx) = mpsc::sync_channel(1);
+    drop(tx);
+    let mut pending = VecDeque::from([rx]);
+    let mut output = Vec::new();
+    let mut written = 0;
+    assert!(
+        receive_chunk(
+            &mut pending,
+            &mut output,
+            Path::new("."),
+            "",
+            &mut written,
+            1,
+            &mut |_| panic!("progress on a failed chunk"),
+        )
+        .is_err()
+    );
+    assert_eq!(written, 0);
+    assert!(output.is_empty());
+}
+
+#[test]
+fn row_buffer_growth_stays_within_the_limit() {
+    let mut bytes = vec![3; 40 * 1024];
+    let mut full = false;
+    let mut limit = Limited {
+        bytes: &mut bytes,
+        full: &mut full,
+        limit: MAX_FRESH_TEXT_BYTES,
+    };
+    limit.write_all(&[1, 2]).unwrap();
+    assert!(!full);
+    assert!(bytes.capacity() <= MAX_FRESH_TEXT_BYTES);
 }
 
 #[test]
@@ -1201,11 +1644,65 @@ fn oversized_export_chunk_signals_streaming_without_a_partial_append() {
     let mut limit = Limited {
         bytes: &mut bytes,
         full: &mut full,
+        limit: CHUNK_BYTES,
     };
     assert!(limit.write_all(&[1, 2]).is_err());
     assert!(full);
     assert_eq!(bytes.len(), CHUNK_BYTES - 1);
     assert_eq!(bytes.last(), Some(&3));
+}
+
+// A rendezvous leaves at most one extra input page resident. If the writer
+// fails, dropping its receiver releases a blocked producer before scope exit.
+fn produce_pages<T>(
+    count: usize,
+    read: impl Fn(usize) -> Result<T>,
+    pages: mpsc::SyncSender<Result<T>>,
+) {
+    for offset in (0..count).step_by(MAX_SWEEP_PAGE_ENTRIES) {
+        let page = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| read(offset)))
+            .unwrap_or_else(|_| Err(anyhow::anyhow!("export page reader panicked")));
+        let failed = page.is_err();
+        if pages.send(page).is_err() || failed {
+            break;
+        }
+    }
+}
+
+#[test]
+fn page_handoff_preserves_read_errors_and_stops_on_cancellation() -> Result<()> {
+    let count = 3 * MAX_SWEEP_PAGE_ENTRIES;
+    std::thread::scope(|scope| -> Result<()> {
+        let (tx, rx) = mpsc::sync_channel(0);
+        scope.spawn(move || {
+            produce_pages(
+                count,
+                |offset| {
+                    ensure!(offset == 0, "broken page");
+                    Ok(offset)
+                },
+                tx,
+            );
+        });
+        assert_eq!(rx.recv()??, 0);
+        assert!(rx.recv()?.unwrap_err().to_string().contains("broken page"));
+        assert!(rx.recv().is_err());
+        Ok(())
+    })?;
+
+    let (tx, rx) = mpsc::sync_channel(0);
+    drop(rx);
+    let calls = std::cell::Cell::new(0);
+    produce_pages(
+        count,
+        |offset| {
+            calls.set(calls.get() + 1);
+            Ok(offset)
+        },
+        tx,
+    );
+    assert_eq!(calls.get(), 1);
+    Ok(())
 }
 
 fn write_sweep(
@@ -1231,25 +1728,54 @@ fn write_sweep(
     let results = directory.join("results");
     let index = manifest
         .has_batch_results()
-        .then(|| sweep_results::scan_for_store(root, &results, count))
+        .then(|| {
+            let _stage = crate::wall::enter(crate::wall::Stage::ResultIndex);
+            sweep_results::scan_for_store(root, &results, count)
+        })
         .transpose()?;
     let readers = if count < MAX_SWEEP_PAGE_ENTRIES {
         1
     } else {
         workers.clamp(1, MAX_READERS)
     };
-    // Scoped workers own the transient verified segment windows. The input
-    // page is checked before dispatch. A worker never waits on another worker.
+    let placement = super::placement::Plan::new(readers);
+    let read_page = |offset: usize| {
+        read_sweep_entries(
+            root,
+            &directory,
+            &manifest,
+            &results,
+            offset..(offset + MAX_SWEEP_PAGE_ENTRIES).min(count),
+            index.as_ref(),
+        )
+    };
+    // Keep the workers busy across page boundaries. A shared work queue
+    // prevents a slow reader from also holding up its next assigned chunk.
+    // The coordinator validates every page in order, then consumes results
+    // in dispatch order with bounded lookahead. Only it writes the output.
     std::thread::scope(|scope| -> Result<()> {
-        let mut lanes = Vec::new();
+        let (send, jobs) = mpsc::sync_channel::<Job>(replay_depth(count, readers));
+        let jobs = Arc::new(Mutex::new(jobs));
+        let mut started = 0;
         if readers > 1 {
+            let shared = crate::batch_pack::ExportCache::new();
             for _ in 0..readers {
-                let (tx, work) = std::sync::mpsc::sync_channel::<Chunk>(1);
-                let (done, rx) = std::sync::mpsc::sync_channel(1);
+                let jobs = Arc::clone(&jobs);
+                let cache = Arc::clone(&shared);
+                let plan = &placement;
                 let worker = std::thread::Builder::new().spawn_scoped(scope, move || {
-                    crate::batch_pack::start_export_window();
-                    for chunk in work {
-                        if done.send(chunk.decode(root, binary_id)).is_err() {
+                    let _pin = plan.enter();
+                    crate::batch_pack::start_export_window(cache);
+                    loop {
+                        // Release the receiver lock before decoding.
+                        let next = jobs.lock().expect("export queue poisoned").recv();
+                        let Ok((chunk, done)) = next else {
+                            break;
+                        };
+                        if done
+                            .send(guarded_decode(|| chunk.decode(root, binary_id)))
+                            .is_err()
+                        {
                             break;
                         }
                     }
@@ -1257,22 +1783,38 @@ fn write_sweep(
                 if worker.is_err() {
                     break;
                 }
-                lanes.push((tx, rx, Chunk::default()));
+                started += 1;
             }
         }
+        drop(jobs);
+        // Large replays can read and verify the next page while the readers
+        // decompress the current one and the coordinator writes earlier rows.
+        // Fall back to inline page reads if no extra thread is available.
+        let prefetch = if started > 1 && count >= 2 * MAX_SWEEP_PAGE_ENTRIES {
+            let (tx, rx) = mpsc::sync_channel(0);
+            let read = &read_page;
+            std::thread::Builder::new()
+                .spawn_scoped(scope, move || produce_pages(count, read, tx))
+                .ok()
+                .map(|_| rx)
+        } else {
+            None
+        };
+        let depth = replay_depth(count, started);
+        let mut width = ChunkWidth::new();
+        let mut pending = VecDeque::with_capacity(depth);
+        let mut written = 0;
+        let mut chunk = Chunk::default();
         let mut previous = None;
         for offset in (0..count).step_by(MAX_SWEEP_PAGE_ENTRIES) {
             let end = (offset + MAX_SWEEP_PAGE_ENTRIES).min(count);
-            let entries = read_sweep_entries(
-                root,
-                &directory,
-                &manifest,
-                &results,
-                offset..end,
-                index.as_ref(),
-            )?;
-            let width = entries.len().div_ceil(lanes.len().max(1)).max(1);
-            let used = entries.len().div_ceil(width).min(lanes.len());
+            let entries = match &prefetch {
+                Some(rx) => rx.recv().context("receiving a verified export page")??,
+                None => read_page(offset)?,
+            };
+            ensure!(entries.len() == end - offset, "incomplete sweep page");
+            let page_len = entries.len();
+            let mut width_limit = width.for_page(count - offset, started.max(1));
             for (slot, entry) in entries.into_iter().enumerate() {
                 let address = entry.candidate.address;
                 ensure!(
@@ -1283,26 +1825,58 @@ fn write_sweep(
                 let result = entry
                     .result
                     .with_context(|| format!("sweep result at {address:#x} is still pending"))?;
-                if lanes.is_empty() {
+                if started == 0 {
+                    let _timing = crate::wall::enter(crate::wall::Stage::Write);
                     write_row(writer, root, binary_id, &result)
                         .with_context(|| format!("exporting candidate {address:#x}"))?;
-                } else {
-                    lanes[slot / width].2.rows.push(result);
+                    continue;
+                }
+                if pending.len() == depth {
+                    chunk = receive_chunk(
+                        &mut pending,
+                        writer,
+                        root,
+                        binary_id,
+                        &mut written,
+                        count,
+                        on_progress,
+                    )?;
+                    width.observe(&chunk);
+                    width_limit = width.for_page(count - offset, started);
+                }
+                let candidate = offset + slot;
+                let anchor = index
+                    .as_ref()
+                    .map_or(candidate, |idx| idx.batch_anchor(candidate));
+                chunk.push(anchor, result);
+                if chunk.rows.len() == width_limit || slot + 1 == page_len {
+                    let (done, rx) = mpsc::sync_channel(1);
+                    send.send((std::mem::take(&mut chunk), done))
+                        .map_err(|_| anyhow::anyhow!("export reader exited"))?;
+                    pending.push_back(rx);
                 }
             }
-            for (tx, _, chunk) in &mut lanes[..used] {
-                tx.send(std::mem::take(chunk))
-                    .map_err(|_| anyhow::anyhow!("export reader exited"))?;
+            if started == 0 {
+                written = end;
+                on_progress(ExportProgress {
+                    written,
+                    candidate_count: count,
+                });
             }
-            for (_, rx, chunk) in &mut lanes[..used] {
-                *chunk = rx.recv().context("receiving a decoded export chunk")??;
-                chunk.emit(writer, root, binary_id)?;
-            }
-            on_progress(ExportProgress {
-                written: end,
-                candidate_count: count,
-            });
         }
+        drop(send);
+        while !pending.is_empty() {
+            receive_chunk(
+                &mut pending,
+                writer,
+                root,
+                binary_id,
+                &mut written,
+                count,
+                on_progress,
+            )?;
+        }
+        ensure!(written == count, "incomplete pseudocode export");
         Ok(())
     })?;
     crate::io_stats::flush("sweep_export", count);
@@ -1321,7 +1895,7 @@ struct RowDetails<'a> {
 struct TextDetails<'a> {
     status: DecompilationStatus,
     // Match the coverage object exposed by MCP's JSON value serialization.
-    coverage: serde_json::Value,
+    coverage: ExportCoverage,
     line_count: usize,
     decompilation_artifact_id: &'a str,
     /// Counts of the library types the text prints (`decompile::library_types`).
@@ -1332,6 +1906,51 @@ struct TextDetails<'a> {
     /// from the text, and why.
     #[serde(skip_serializing_if = "Option::is_none")]
     return_value: Option<DroppedReturn>,
+}
+
+/// Serialize the fixed coverage object without allocating a map and ten
+/// owned keys per candidate. serde_json::Value orders keys alphabetically
+/// unless a consumer enables preserve_order elsewhere in the dependency graph.
+struct ExportCoverage(Coverage);
+
+impl Serialize for ExportCoverage {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        static INSERTION_ORDER: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        if *INSERTION_ORDER.get_or_init(|| {
+            let mut map = serde_json::Map::new();
+            map.insert("b".to_owned(), serde_json::Value::Null);
+            map.insert("a".to_owned(), serde_json::Value::Null);
+            map.keys().next().is_some_and(|first| first == "b")
+        }) {
+            return self.0.serialize(serializer);
+        }
+        // Exhaustive destructuring catches added fields at compile time.
+        let Coverage {
+            blocks,
+            output_limited,
+            recorded_instructions,
+            rendered_exact,
+            rendered_instructions,
+            rendered_opaque,
+            rendered_partial,
+            stack_accesses,
+            structured_diamonds,
+            structured_loops,
+        } = self.0;
+        use serde::ser::SerializeStruct;
+        let mut map = serializer.serialize_struct("Coverage", 10)?;
+        map.serialize_field("blocks", &blocks)?;
+        map.serialize_field("output_limited", &output_limited)?;
+        map.serialize_field("recorded_instructions", &recorded_instructions)?;
+        map.serialize_field("rendered_exact", &rendered_exact)?;
+        map.serialize_field("rendered_instructions", &rendered_instructions)?;
+        map.serialize_field("rendered_opaque", &rendered_opaque)?;
+        map.serialize_field("rendered_partial", &rendered_partial)?;
+        map.serialize_field("stack_accesses", &stack_accesses)?;
+        map.serialize_field("structured_diamonds", &structured_diamonds)?;
+        map.serialize_field("structured_loops", &structured_loops)?;
+        map.end()
+    }
 }
 
 /// The return-types layer's `void`, with the call sites that ignore the
@@ -1396,26 +2015,53 @@ pub(crate) fn write_capsule_row(
     })
 }
 
+/// Combine short lines before feeding the streaming Base64 encoder. A
+/// single long line can still stream without growing the scratch buffer.
+fn encode_lines<T>(
+    writer: &mut impl Write,
+    load: impl FnOnce(&mut dyn FnMut(&str) -> Result<()>) -> Result<T>,
+) -> Result<T> {
+    let mut encoded = EncoderWriter::new(writer, &STANDARD);
+    let mut pending = [0u8; 3072];
+    let mut used = 0;
+    let mut first = true;
+    let artifact = load(&mut |line| {
+        if !first {
+            if used == pending.len() {
+                encoded.write_all(&pending)?;
+                used = 0;
+            }
+            pending[used] = b'\n';
+            used += 1;
+        }
+        first = false;
+        if line.len() > pending.len() - used {
+            encoded.write_all(&pending[..used])?;
+            used = 0;
+        }
+        if line.len() > pending.len() {
+            encoded.write_all(line.as_bytes())?;
+        } else {
+            pending[used..used + line.len()].copy_from_slice(line.as_bytes());
+            used += line.len();
+        }
+        Ok(())
+    })?;
+    encoded.write_all(&pending[..used])?;
+    encoded.finish()?;
+    Ok(artifact)
+}
+
 fn write_verified_row<'a>(
     writer: &mut impl Write,
     result: &'a SweepResult,
     load: impl FnOnce(&'a str, &mut dyn FnMut(&str) -> Result<()>) -> Result<SavedDecompilation>,
 ) -> Result<()> {
     write_row_fields(writer, result, |writer, pin| {
-        let mut encoded = EncoderWriter::new(writer, &STANDARD);
-        let mut first = true;
-        let artifact = load(pin, &mut |line| {
-            if !first {
-                encoded.write_all(b"\n")?;
-            }
-            first = false;
-            encoded.write_all(line.as_bytes())?;
-            Ok(())
-        })?;
-        encoded.finish()?;
+        let artifact = encode_lines(writer, |visit| load(pin, visit))?;
         Ok(TextDetails {
             status: artifact.status,
-            coverage: serde_json::to_value(&artifact.coverage)?,
+            coverage: ExportCoverage(artifact.coverage),
             line_count: artifact.line_count,
             decompilation_artifact_id: pin,
             library_types: artifact.library_types.as_ref().map(|types| types.counts),
@@ -1425,6 +2071,15 @@ fn write_verified_row<'a>(
 }
 
 fn write_fresh_row(writer: &mut impl Write, result: &SweepResult, text: &FreshText) -> Result<()> {
+    if text.assembled.is_some() {
+        ensure!(text.matches(result), "prepared export row changed");
+        writer.write_all(
+            text.body
+                .as_deref()
+                .context("missing assembled export row")?,
+        )?;
+        return Ok(());
+    }
     write_row_fields(writer, result, |writer, pin| {
         let mut encoded = EncoderWriter::new(writer, &STANDARD);
         encoded.write_all(
@@ -1435,7 +2090,7 @@ fn write_fresh_row(writer: &mut impl Write, result: &SweepResult, text: &FreshTe
         encoded.finish()?;
         Ok(TextDetails {
             status: text.status,
-            coverage: serde_json::to_value(&text.coverage)?,
+            coverage: ExportCoverage(text.coverage.clone()),
             line_count: text.line_count,
             decompilation_artifact_id: pin,
             library_types: text.library_types,
@@ -1475,6 +2130,43 @@ mod tests {
     use crate::strings::fixtures::Scratch;
 
     #[test]
+    fn compact_coverage_matches_mcp_json_bytes() -> Result<()> {
+        let coverage = Coverage {
+            blocks: 1,
+            recorded_instructions: 2,
+            rendered_instructions: 3,
+            rendered_exact: 4,
+            rendered_partial: 5,
+            rendered_opaque: 6,
+            structured_diamonds: 7,
+            structured_loops: 8,
+            stack_accesses: 9,
+            output_limited: true,
+        };
+        let expected = serde_json::to_vec(&serde_json::to_value(&coverage)?)?;
+        assert_eq!(serde_json::to_vec(&ExportCoverage(coverage))?, expected);
+        Ok(())
+    }
+
+    #[test]
+    fn coalesced_lines_preserve_empty_lines_and_base64_tails() -> Result<()> {
+        use base64::Engine;
+        for size in [0, 1, 2, 3070, 3071, 3072, 3073, 16_384] {
+            let large = "a".repeat(size);
+            let pieces = [large.as_str(), "", "é", "", large.as_str(), "z", ""];
+            let mut actual = Vec::new();
+            encode_lines(&mut actual, |visit| {
+                for line in pieces {
+                    visit(line)?;
+                }
+                Ok(())
+            })?;
+            assert_eq!(actual, STANDARD.encode(pieces.join("\n")).as_bytes());
+        }
+        Ok(())
+    }
+
+    #[test]
     fn fresh_text_capture_keeps_a_checked_pin_over_the_body_limit() {
         let artifact = SavedDecompilation {
             binary_id: "a".repeat(64),
@@ -1507,19 +2199,48 @@ mod tests {
             tokens: Vec::new(),
         };
         let mut lines = [make_line("x".repeat(64 * 1024 - 2)), make_line("y".into())];
-        let captured = FreshText::capture(&artifact, &lines).expect("body at the limit");
+        let used = Arc::new(AtomicUsize::new(WIDE_TEXT_BUDGET));
+        let captured = FreshText::capture(&artifact, &lines, &used).expect("body at the limit");
         let body = captured.body.expect("body at the limit stays buffered");
         assert_eq!(body.len(), 64 * 1024);
         assert_eq!(&body[body.len() - 2..], b"\ny");
 
         lines[1].text.push('z');
-        let captured = FreshText::capture(&artifact, &lines).expect("oversized row keeps its pin");
+        let captured =
+            FreshText::capture(&artifact, &lines, &used).expect("oversized row keeps its pin");
+        assert!(captured.body.is_none());
         assert!(!captured.is_buffered());
         assert_eq!(captured.address, artifact.address);
         assert_eq!(captured.artifact_id, artifact.artifact_id);
         assert_eq!(captured.graph_artifact_id, artifact.graph_artifact_id);
         assert_eq!(captured.status, artifact.status);
         assert_eq!(captured.line_count, artifact.line_count);
+
+        // Exactly one wide row fits. A competing row falls back to its
+        // checked pin, and discarding the first capture restores credit.
+        let bytes = MAX_FRESH_TEXT_BYTES + 1;
+        let used = Arc::new(AtomicUsize::new(WIDE_TEXT_BUDGET - bytes));
+        let wide = FreshText::capture(&artifact, &lines, &used).unwrap();
+        assert!(!wide.is_buffered());
+        assert!(wide.body.as_ref().unwrap().ends_with(b"\nyz"));
+        assert_eq!(used.load(Ordering::Relaxed), WIDE_TEXT_BUDGET);
+        assert!(
+            FreshText::capture(&artifact, &lines, &used)
+                .unwrap()
+                .body
+                .is_none()
+        );
+        drop(wide);
+        assert_eq!(used.load(Ordering::Relaxed), WIDE_TEXT_BUDGET - bytes);
+        lines[0].text = "x".repeat(WIDE_TEXT_LIMIT);
+        let empty = Arc::new(AtomicUsize::new(0));
+        assert!(
+            FreshText::capture(&artifact, &lines, &empty)
+                .unwrap()
+                .body
+                .is_none()
+        );
+        assert_eq!(empty.load(Ordering::Relaxed), 0);
     }
 
     #[test]
@@ -1528,11 +2249,22 @@ mod tests {
         let output = scratch.0.join("export.tsv");
         let mut spool = PendingSpool::open(&output)?;
         let path = spool.path.clone();
+        #[cfg(unix)]
+        spool.file.as_mut().unwrap().seek(SeekFrom::Start(3))?;
         let second = spool.append(b"second\n")?;
         let first = spool.append(b"first\n")?;
         let mut sink = ExportSink::File(ExportFile::open(&output)?);
         spool.replay(&mut sink, &first)?;
+        let scratch_address = spool.scratch.as_ptr();
+        // Interleave writes and noncontiguous reads, including a row with
+        // two full scratch buffers and a short final read.
+        let third_bytes = vec![b'x'; 32 * 1024 + 11];
+        let third = spool.append(&third_bytes)?;
         spool.replay(&mut sink, &second)?;
+        spool.replay(&mut sink, &third)?;
+        assert_eq!(scratch_address, spool.scratch.as_ptr());
+        #[cfg(unix)]
+        assert_eq!(spool.file.as_mut().unwrap().stream_position()?, 3);
         drop(spool);
         assert!(!path.try_exists()?);
         assert!(!output.try_exists()?);
@@ -1540,7 +2272,9 @@ mod tests {
             unreachable!()
         };
         assert!(file.publish(|| true)?);
-        assert_eq!(fs::read(output)?, b"first\nsecond\n");
+        let mut expected = b"first\nsecond\n".to_vec();
+        expected.extend_from_slice(&third_bytes);
+        assert_eq!(fs::read(output)?, expected);
         Ok(())
     }
 
@@ -1564,10 +2298,11 @@ mod tests {
         let scratch = Scratch::new("export-spool-integrity");
         let output = scratch.0.join("export.tsv");
         let mut spool = PendingSpool::open(&output)?;
-        let row = spool.append(b"row\n")?;
+        spool.append(b"prefix\n")?;
+        let row = spool.append(&vec![b'x'; 16 * 1024 + 1])?;
         let file = spool.file.as_mut().unwrap();
-        file.seek(SeekFrom::Start(row.offset))?;
-        file.write_all(b"new\n")?;
+        file.seek(SeekFrom::Start(row.offset + row.bytes - 1))?;
+        file.write_all(b"!")?;
         let mut sink = ExportSink::File(ExportFile::open(&output)?);
         let error = spool.replay(&mut sink, &row).unwrap_err();
         assert!(error.to_string().contains("failed SHA-256 verification"));
@@ -1633,6 +2368,7 @@ mod tests {
             assumptions: None,
         };
         let text = FreshText {
+            wide: None,
             artifact_id: "b".repeat(64),
             graph_artifact_id: "c".repeat(64),
             address: 0x1000,
@@ -1640,11 +2376,27 @@ mod tests {
             coverage: Coverage::default(),
             line_count: 1,
             body: Some(b"void sub_1000() {}".to_vec()),
+            assembled: None,
             library_types: None,
             return_value: dropped_return(Some(&types)),
         };
         let mut written = Vec::new();
         write_fresh_row(&mut written, &result, &text).expect("the fresh row");
+        let mut prepared = text;
+        let body = prepared.body.replace(vec![b'x'; MAX_FRESH_TEXT_BYTES]);
+        prepared.assemble(&result);
+        assert!(prepared.assembled.is_none());
+        assert_eq!(prepared.body.as_ref().unwrap().len(), MAX_FRESH_TEXT_BYTES);
+        prepared.body = body;
+        prepared.assemble(&result);
+        assert_eq!(prepared.assembled, Some(result.status));
+        let mut direct = Vec::new();
+        write_fresh_row(&mut direct, &result, &prepared).unwrap();
+        assert_eq!(direct, written);
+        let mut changed = result.clone();
+        changed.status = SweepResultStatus::Complete;
+        assert!(write_fresh_row(&mut Vec::new(), &changed, &prepared).is_err());
+        assert_eq!(prepared.into_row(&result).unwrap(), written);
         let written = String::from_utf8(written).expect("UTF-8 row");
         assert!(written.contains("\"return_value\""), "{written}");
         assert!(written.contains("\"dropped\":true"), "{written}");

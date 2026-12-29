@@ -930,6 +930,22 @@ impl SearchPaging {
 
 #[derive(Subcommand)]
 enum Command {
+    /// Report content IDs, supported formats and the project or new-store writer.
+    HashInfo {
+        #[arg(long)]
+        store: Option<PathBuf>,
+    },
+    /// Convert a local project's batch checksums. Keeps verified versioned backups.
+    Migrate {
+        #[arg(long, default_value = ".zword")]
+        store: PathBuf,
+        /// 04 uses BLAKE3. 03 restores the SHA-256 layout for older readers.
+        #[arg(long, default_value = "04", value_parser = ["03", "04"])]
+        to: String,
+        /// Verify every input and report the plan without writing.
+        #[arg(long)]
+        dry_run: bool,
+    },
     /// Inspect an artifact or list archive members without extracting them.
     Inspect(InspectArgs),
     /// Inspect read-only IDA database functions, names, types, records, ranges, or flags.
@@ -2799,7 +2815,13 @@ fn main() {
     }
     let (command, store) = parse_command(&args);
     let emit_c = matches!(&command, Command::Decompile { emit_c: true, .. });
-    let result = run_with_store(command, store.as_deref(), &args);
+    let tracing = matches!(&command, Command::SweepExport(_));
+    let invoke = || run_with_store(command, store.as_deref(), &args);
+    let result = if tracing {
+        zword::wall::capture(invoke)
+    } else {
+        invoke()
+    };
     // An access list entry of an orphaned SID was ignored: say which.
     for note in zword::windows_path_trust::take_ignored_notes() {
         eprintln!("zword: {note}");
@@ -2894,6 +2916,11 @@ fn run_with_store(
     declared_store: Option<&Path>,
     _args: &[OsString],
 ) -> Result<()> {
+    // Never hydrate a bootstrap or install a lease on a packed store
+    // for a migration. The explicit migrator admits the native root itself.
+    if matches!(&command, Command::Migrate { .. }) {
+        return run(command);
+    }
     let requested = match &command {
         Command::SweepExport(args) => Some(args.store.as_path()),
         _ => declared_store,
@@ -3061,6 +3088,12 @@ fn persisted_native_store(command: &mut Command) -> Option<&mut PathBuf> {
 
 fn run(command: Command) -> Result<()> {
     match command {
+        Command::HashInfo { store } => {
+            println!("{}", zword::batch_pack::hash_info(store.as_deref())?)
+        }
+        Command::Migrate { store, to, dry_run } => {
+            println!("{}", zword::batch_pack::migrate(&store, &to, dry_run)?)
+        }
         Command::Firmware(command) => zword::raw_firmware_cli::run(command)?,
         Command::I64Inspect {
             path,
@@ -4383,12 +4416,12 @@ fn run(command: Command) -> Result<()> {
             }
             let (target, selection) = sweep_target(&store, &binary_id)?;
             let binary_id = target.binary_id;
-            let (runner, prepared) = match target.snapshot.as_deref() {
+            let (runner, prepared) = zword::wall::preparing(|| match target.snapshot.as_deref() {
                 Some(path) => {
-                    sweep::SweepRunner::prepare_with_snapshot(&store, &binary_id, limits, path)?
+                    sweep::SweepRunner::prepare_with_snapshot(&store, &binary_id, limits, path)
                 }
-                None => sweep::SweepRunner::prepare(&store, &binary_id, limits)?,
-            };
+                None => sweep::SweepRunner::prepare(&store, &binary_id, limits),
+            })?;
             let prepare_ms = started.elapsed().as_millis();
             let stage = std::time::Instant::now();
             let (report, staged) = if prepared.pending > 0

@@ -27,7 +27,7 @@
 //! ```text
 //! segments     the stored segments, back to back, in the order written
 //! index        entry count, segment count; per segment: column, stored
-//!              size, raw size and the SHA-256 of the stored bytes; per
+//!              size, raw size and a digest of the stored bytes; per
 //!              entry, in the order written: address (zigzag delta from the
 //!              previous entry), kind, flags, the first four bytes of the
 //!              artifact ID, manifest size, part count, and per part its
@@ -40,7 +40,7 @@
 //! `<first address>-<last address>-<SHA-256 of index and footer>.zwb`, where
 //! the addresses are the smallest and the largest in the index. The name
 //! binds the index, and the index binds every stored byte: it locates each
-//! segment and carries its SHA-256, which a reader checks before it inflates
+//! segment and carries its digest, which a reader checks before it inflates
 //! or returns any byte of that segment. Within one container, then, neither
 //! a changed bit nor one segment put in place of another goes unreported.
 //! The artifact ID and the digests inside each manifest bind the inflated
@@ -51,19 +51,24 @@
 //! whatever it holds. Whether a store's cached records may be relied on is
 //! the question `store::trust` answers, from outside the store.
 //!
-//! Format versions, told apart by the footer magic. `ZWDBAT03` is the one
-//! described above and the only one written. `ZWDBAT02` containers, written
-//! by earlier releases, are still read: their index rows carry a CRC-32 in
-//! place of the SHA-256 (column, stored size, CRC-32, raw size), which
-//! reports damage but can be recomputed by whoever swaps a segment, so for
-//! them only the artifact ID and manifest digests bind the content. Entries,
-//! artifact IDs and the bytes a reader returns are the same in both.
+//! The default `blake3-sections` feature reads and writes `ZWDBAT04`,
+//! which changes only the segment digest from SHA-256 to 32-byte BLAKE3.
+//! Existing projects keep their layout until explicitly migrated.
+//! `ZWORD_BATCH_FORMAT=03` selects SHA-256 for new projects. The name
+//! still uses SHA-256 over the index and footer, including the magic.
+//! Both builds read `ZWDBAT03` and the legacy `ZWDBAT02` layout (column,
+//! stored size, CRC-32, raw size). CRC-32 only detects accidental damage,
+//! so for those containers only the artifact ID and manifest digests bind
+//! the content. All layouts preserve the same entries and artifact IDs.
 //!
 //! Publication: segments are written to a private `.stage-*.tmp` file as
 //! columns fill, the index follows at commit, the file is synced, linked to
 //! its final name, and the directory is synced. A final name is therefore
 //! never visible before its content is durable, and a result batch is
 //! published only after that directory sync returns.
+
+pub(crate) mod migration;
+pub use migration::{hash_info, migrate};
 
 use std::borrow::Cow;
 use std::collections::{HashSet, VecDeque};
@@ -74,10 +79,11 @@ use std::sync::atomic::{AtomicU8, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use crate::content_hash::Sha256 as FastSha256;
 use anyhow::{Context, Result, bail, ensure};
 use flate2::{Compress, Compression, Decompress, FlushCompress, FlushDecompress, Status};
+#[cfg(test)]
 use sha2::{Digest, Sha256};
-use sha2_fast::{Digest as FastDigest, Sha256 as FastSha256};
 
 use crate::io_stats::{self, Op};
 
@@ -87,8 +93,8 @@ const SEGMENT_BYTES: usize = 64 * 1024;
 /// Manifests are read on every lookup, so their segments are smaller.
 const MANIFEST_SEGMENT_BYTES: usize = 16 * 1024;
 const MAX_SEGMENT_BYTES: u32 = 1024 * 1024;
-/// The format this build writes: index rows carry a SHA-256 per segment.
-const MAGIC: [u8; 8] = *b"ZWDBAT03";
+const MAGIC_SHA256: [u8; 8] = *b"ZWDBAT03";
+const MAGIC_BLAKE3: [u8; 8] = *b"ZWDBAT04";
 /// The format of earlier releases, read only: a CRC-32 per segment.
 const MAGIC_CRC: [u8; 8] = *b"ZWDBAT02";
 /// Encoded size of one segment row of the index in each format.
@@ -246,6 +252,9 @@ pub(crate) fn fault_at(step: PublicationStep) {
 }
 
 thread_local! {
+    // Each publisher needs at most one idle deflater. store_bytes resets
+    // the stream before every segment, including the first in a new pack.
+    static DEFLATER: std::cell::Cell<Option<(u32, Compress)>> = const { std::cell::Cell::new(None) };
     static INFLATER: std::cell::RefCell<Option<Decompress>> = const { std::cell::RefCell::new(None) };
 }
 
@@ -259,12 +268,60 @@ fn return_inflater(inflater: Decompress) {
     INFLATER.with(|slot| *slot.borrow_mut() = Some(inflater));
 }
 
+/// An unsupported layout must not be recovered as a damaged pack or a miss.
+#[derive(Debug)]
+pub(crate) struct Blake3SectionsRequired;
+
+impl std::fmt::Display for Blake3SectionsRequired {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("ZWDBAT04 requires a Zword build with --features blake3-sections")
+    }
+}
+
+impl std::error::Error for Blake3SectionsRequired {}
+
 /// What the index records about the stored bytes of one section.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Check {
     /// A `ZWDBAT02` container: reports damage only.
     Crc32(u32),
     Sha256([u8; 32]),
+    #[cfg(feature = "blake3-sections")]
+    Blake3([u8; 32]),
+}
+
+/// Select once per writer so every segment and the footer agree.
+#[derive(Clone, Copy)]
+enum SectionDigest {
+    Sha256,
+    #[cfg(feature = "blake3-sections")]
+    Blake3,
+}
+
+impl SectionDigest {
+    fn writing() -> Self {
+        #[cfg(feature = "blake3-sections")]
+        if crate::content_hash::write_blake3_sections() {
+            return Self::Blake3;
+        }
+        Self::Sha256
+    }
+
+    fn magic(self) -> [u8; 8] {
+        match self {
+            Self::Sha256 => MAGIC_SHA256,
+            #[cfg(feature = "blake3-sections")]
+            Self::Blake3 => MAGIC_BLAKE3,
+        }
+    }
+
+    fn check(self, stored: &[u8]) -> Check {
+        match self {
+            Self::Sha256 => Check::Sha256(FastSha256::digest(stored)),
+            #[cfg(feature = "blake3-sections")]
+            Self::Blake3 => Check::Blake3(*blake3::hash(stored).as_bytes()),
+        }
+    }
 }
 
 /// The size code and check value of one stored section.
@@ -276,11 +333,11 @@ struct Section {
 }
 
 impl Section {
-    fn raw(bytes: &[u8]) -> Self {
+    fn raw(bytes: &[u8], digest: SectionDigest) -> Self {
         debug_assert!(bytes.len() < RAW_FLAG as usize);
         Self {
             code: bytes.len() as u32 | RAW_FLAG,
-            check: Check::Sha256(FastSha256::digest(bytes).into()),
+            check: digest.check(bytes),
         }
     }
 
@@ -292,8 +349,13 @@ impl Section {
     fn verify(self, stored: &[u8]) -> Result<()> {
         match self.check {
             Check::Sha256(expected) => ensure!(
-                <[u8; 32]>::from(FastSha256::digest(stored)) == expected,
+                FastSha256::digest(stored) == expected,
                 "batch container section failed SHA-256 verification"
+            ),
+            #[cfg(feature = "blake3-sections")]
+            Check::Blake3(expected) => ensure!(
+                *blake3::hash(stored).as_bytes() == expected,
+                "batch container section failed BLAKE3 verification"
             ),
             Check::Crc32(expected) => ensure!(
                 crc32(stored) == expected,
@@ -311,7 +373,12 @@ fn crc32(bytes: &[u8]) -> u32 {
 }
 
 /// Append `input` to `out`, deflated when that is smaller.
-fn store_bytes(compressor: &mut Compress, input: &[u8], out: &mut Vec<u8>) -> Result<Section> {
+fn store_bytes(
+    compressor: &mut Compress,
+    input: &[u8],
+    out: &mut Vec<u8>,
+    digest: SectionDigest,
+) -> Result<Section> {
     ensure!(
         input.len() < RAW_FLAG as usize,
         "batch container section is too large"
@@ -333,11 +400,11 @@ fn store_bytes(compressor: &mut Compress, input: &[u8], out: &mut Vec<u8>) -> Re
     if !finished || out.len() - start >= input.len() {
         out.truncate(start);
         out.extend_from_slice(input);
-        return Ok(Section::raw(input));
+        return Ok(Section::raw(input, digest));
     }
     Ok(Section {
         code: (out.len() - start) as u32,
-        check: Check::Sha256(FastSha256::digest(&out[start..]).into()),
+        check: digest.check(&out[start..]),
     })
 }
 
@@ -359,6 +426,7 @@ fn load_bytes(
         raw.copy_from_slice(stored);
         return Ok(());
     }
+    let _timing = crate::wall::enter(crate::wall::Stage::Inflate);
     inflater.reset(false);
     let status = inflater
         .decompress(stored, raw, FlushDecompress::Finish)
@@ -409,6 +477,7 @@ fn load_prefix(
         raw.copy_from_slice(&stored[..raw.len()]);
         return Ok(());
     }
+    let _timing = crate::wall::enter(crate::wall::Stage::Inflate);
     inflater.reset(false);
     while (inflater.total_out() as usize) < raw.len() {
         let (consumed, produced) = (inflater.total_in(), inflater.total_out());
@@ -488,7 +557,7 @@ impl EntryEncoder {
     /// Close the payload and attach the manifest that describes it.
     #[cfg(test)]
     pub(crate) fn finish(self, address: u64, kind: Kind, manifest: Vec<u8>) -> Result<Staged> {
-        let artifact_id = Sha256::digest(&manifest).into();
+        let artifact_id = FastSha256::digest(&manifest);
         self.finish_hashed(address, kind, manifest, artifact_id)
     }
 
@@ -502,7 +571,7 @@ impl EntryEncoder {
         artifact_id: [u8; 32],
     ) -> Result<Staged> {
         ensure!(!manifest.is_empty(), "batch container manifest is empty");
-        debug_assert_eq!(<[u8; 32]>::from(Sha256::digest(&manifest)), artifact_id);
+        debug_assert_eq!(FastSha256::digest(&manifest), artifact_id);
         Ok(Staged {
             address,
             kind,
@@ -525,7 +594,7 @@ impl EntryEncoder {
         artifact_id: [u8; 32],
         header: &[u8],
     ) -> Staged {
-        let mut manifest = hex(&artifact_id).into_bytes();
+        let mut manifest = hex_with_tail(&artifact_id, header.len()).into_bytes();
         manifest.extend_from_slice(header);
         Staged {
             address,
@@ -638,8 +707,12 @@ impl Staged {
 }
 
 fn hex(digest: &[u8]) -> String {
+    hex_with_tail(digest, 0)
+}
+
+fn hex_with_tail(digest: &[u8], tail: usize) -> String {
     const DIGITS: &[u8; 16] = b"0123456789abcdef";
-    let mut text = String::with_capacity(digest.len() * 2);
+    let mut text = String::with_capacity(digest.len() * 2 + tail);
     for &byte in digest {
         text.push(DIGITS[usize::from(byte >> 4)] as char);
         text.push(DIGITS[usize::from(byte & 15)] as char);
@@ -656,28 +729,27 @@ fn lowercase_hex_digit(digit: u8) -> Option<u8> {
 }
 
 fn parse_digest(text: &str) -> Option<[u8; 32]> {
-    if text.len() != 64 || !text.is_ascii() {
+    if text.len() != 64 {
         return None;
     }
     let mut digest = [0; 32];
-    for (index, byte) in digest.iter_mut().enumerate() {
-        let pair = &text[index * 2..index * 2 + 2];
-        if !pair
-            .bytes()
-            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
-        {
-            return None;
-        }
-        *byte = u8::from_str_radix(pair, 16).ok()?;
+    for (byte, pair) in digest.iter_mut().zip(text.as_bytes().chunks_exact(2)) {
+        *byte = lowercase_hex_digit(pair[0])? << 4 | lowercase_hex_digit(pair[1])?;
     }
     Some(digest)
 }
 
 pub(crate) fn directory(root: &Path, binary_id: &str) -> Result<PathBuf> {
     crate::store::validate_binary_id(binary_id)?;
-    Ok(directory_in(
-        &root.join("objects").join(&binary_id[..2]).join(binary_id),
-    ))
+    let mut path = PathBuf::with_capacity(
+        root.as_os_str().len() + "objects".len() + 2 + binary_id.len() + DIRECTORY.len() + 4,
+    );
+    path.push(root);
+    path.push("objects");
+    path.push(&binary_id[..2]);
+    path.push(binary_id);
+    path.push(DIRECTORY);
+    Ok(path)
 }
 
 /// The container directory inside one binary's object directory.
@@ -751,7 +823,16 @@ impl std::error::Error for BatchPacksDiscarded {
 
 enum SegmentEncoding {
     Raw,
-    Deflate(Compress),
+    Deflate(u32, Compress),
+}
+
+fn take_deflater(level: u32) -> Compress {
+    if let Ok(Some((prior, compressor))) = DEFLATER.try_with(|slot| slot.take())
+        && prior == level
+    {
+        return compressor;
+    }
+    Compress::new(Compression::new(level), false)
 }
 
 struct RetainedPackBytes {
@@ -787,19 +868,28 @@ pub(crate) struct BatchWriter {
     file: Option<BufWriter<File>>,
     retained: Option<RetainedPackBytes>,
     encoding: Option<SegmentEncoding>,
-    export_digest: Option<(Sha256, u64)>,
+    section_digest: SectionDigest,
+    export_digest: Option<(FastSha256, u64)>,
     /// Bytes of each column not yet sealed into a segment.
     buffers: [Vec<u8>; COLUMNS],
     /// Column, stored section, and raw size of each written segment.
     segments: Vec<(u8, Section, u32)>,
     scratch: Vec<u8>,
     entries: Vec<WrittenEntry>,
+    /// Largest key accepted so far, including entries before an out-of-order append.
+    greatest_key: Option<(u64, Kind)>,
+    /// Allocated lazily only if a larger batch receives out-of-order rows.
+    pins: Option<std::collections::HashSet<(u64, Kind, [u8; 32])>>,
     state: WriterState,
     destination: Option<PathBuf>,
 }
 
 impl BatchWriter {
     pub(crate) fn new(root: &Path, binary_id: &str) -> Result<Self> {
+        Self::with_digest(root, binary_id, migration::writer_for(root)?)
+    }
+
+    fn with_digest(root: &Path, binary_id: &str, section_digest: SectionDigest) -> Result<Self> {
         Ok(Self {
             root: root.to_owned(),
             directory: directory(root, binary_id)?,
@@ -809,11 +899,14 @@ impl BatchWriter {
             file: None,
             retained: None,
             encoding: None,
+            section_digest,
             export_digest: None,
             buffers: Default::default(),
             segments: Vec::new(),
             scratch: Vec::new(),
             entries: Vec::new(),
+            greatest_key: None,
+            pins: None,
             state: WriterState::Open,
             destination: None,
         })
@@ -841,7 +934,7 @@ impl BatchWriter {
     /// authenticated index. The fresh export can then verify the committed
     /// pack once rather than opening and decoding every new semantic pin.
     pub(crate) fn record_export_digest(&mut self) {
-        self.export_digest = Some((Sha256::new(), 0));
+        self.export_digest = Some((FastSha256::new(), 0));
     }
 
     pub(crate) fn export_pack_digest(&self) -> Result<ExportPackDigest> {
@@ -861,7 +954,7 @@ impl BatchWriter {
         Ok(ExportPackDigest {
             name: name.to_owned(),
             bytes: *bytes,
-            sha256: expected.clone().finalize().into(),
+            sha256: expected.clone().finalize(),
         })
     }
 
@@ -885,12 +978,24 @@ impl BatchWriter {
             self.state == WriterState::Open,
             "batch container is already sealed"
         );
-        if self.entries.iter().any(|entry| {
-            entry.address == staged.address
-                && entry.kind == staged.kind
-                && entry.artifact_id == staged.artifact_id
-        }) {
-            return Ok(());
+        // Sorted batches need no index. For an unordered batch, bound the
+        // linear search to a small prefix, then use the complete artifact ID.
+        let key = (staged.address, staged.kind);
+        let pin = (staged.address, staged.kind, staged.artifact_id);
+        if self.greatest_key.is_some_and(|greatest| key <= greatest) {
+            let entries = &self.entries;
+            let key_of = |entry: &WrittenEntry| (entry.address, entry.kind, entry.artifact_id);
+            let duplicate = if entries.len() < 32 {
+                entries.iter().rev().any(|entry| key_of(entry) == pin)
+            } else {
+                let pins = self
+                    .pins
+                    .get_or_insert_with(|| entries.iter().map(key_of).collect());
+                pins.contains(&pin)
+            };
+            if duplicate {
+                return Ok(());
+            }
         }
         ensure!(
             self.entries.len() < MAX_ENTRIES,
@@ -910,6 +1015,10 @@ impl BatchWriter {
             self.discard(error.downcast_ref::<io::Error>().map(io::Error::kind));
             return Err(error).context("writing a batch container");
         }
+        if let Some(pins) = self.pins.as_mut() {
+            pins.insert(pin);
+        }
+        self.greatest_key = self.greatest_key.max(Some(key));
         self.entries.push(WrittenEntry {
             address: staged.address,
             kind: staged.kind,
@@ -949,7 +1058,7 @@ impl BatchWriter {
         Ok(())
     }
 
-    fn seal(&mut self, column: u8, raw: &[u8]) -> Result<()> {
+    fn open_staging(&mut self) -> Result<()> {
         if self.file.is_none() && self.retained.is_none() {
             #[cfg(target_os = "macos")]
             crate::macos_path_trust::admit_original_path(
@@ -1011,23 +1120,26 @@ impl BatchWriter {
             self.temporary = Some(path);
             self.file = Some(BufWriter::with_capacity(64 * 1024, file));
         }
+        Ok(())
+    }
+
+    fn seal(&mut self, column: u8, raw: &[u8]) -> Result<()> {
+        self.open_staging()?;
         ensure!(
             self.segments.len() < MAX_SEGMENTS,
             "batch container holds too many segments"
         );
         let encoding = self.encoding.get_or_insert_with(|| {
             match crate::capsule::draft_pack_deflate_level(&self.root, DEFLATE_LEVEL) {
-                Some(level) => {
-                    SegmentEncoding::Deflate(Compress::new(Compression::new(level), false))
-                }
+                Some(level) => SegmentEncoding::Deflate(level, take_deflater(level)),
                 None => SegmentEncoding::Raw,
             }
         });
         let (section, stored) = match encoding {
-            SegmentEncoding::Raw => (Section::raw(raw), raw),
-            SegmentEncoding::Deflate(compressor) => {
+            SegmentEncoding::Raw => (Section::raw(raw, self.section_digest), raw),
+            SegmentEncoding::Deflate(_, compressor) => {
                 self.scratch.clear();
-                let section = store_bytes(compressor, raw, &mut self.scratch)?;
+                let section = store_bytes(compressor, raw, &mut self.scratch, self.section_digest)?;
                 (section, self.scratch.as_slice())
             }
         };
@@ -1084,13 +1196,18 @@ impl BatchWriter {
             .iter()
             .map(|(_, section, _)| section.stored_len() as u64)
             .sum();
-        let index = encode_index(&self.segments, &self.entries, index_offset)?;
+        let index = encode_index(
+            &self.segments,
+            &self.entries,
+            index_offset,
+            self.section_digest,
+        )?;
         let first = self.entries.iter().map(|entry| entry.address).min();
         let last = self.entries.iter().map(|entry| entry.address).max();
         let name = container_name(
             first.expect("entries are not empty"),
             last.expect("entries are not empty"),
-            &Sha256::digest(&index).into(),
+            &FastSha256::digest(&index),
         );
         if let Some(buffer) = &mut self.retained {
             buffer.write_bytes(&index)?;
@@ -1272,6 +1389,15 @@ impl BatchWriter {
         if self.state == WriterState::Open {
             self.seal_container()?;
         }
+        // A failed marker write leaves a sealed batch. Check again if
+        // the caller retries the same writer.
+        if self.state == WriterState::Sealed {
+            migration::pin_writer(&self.root, self.section_digest)?;
+        }
+        self.publish_sealed(leaf_only)
+    }
+
+    fn publish_sealed(&mut self, leaf_only: bool) -> Result<Option<&Path>> {
         if self.state == WriterState::Sealed {
             let file = self.file.as_ref().expect("staging file is open").get_ref();
             let temporary = self.temporary.as_ref().expect("staging file exists");
@@ -1321,7 +1447,7 @@ impl BatchWriter {
                     }
                 }
                 // The name is the SHA-256 of the index, and the index holds
-                // the SHA-256 of every stored section, so an existing file
+                // the digest of every stored section, so an existing file
                 // whose index and sections verify is this staged file byte
                 // for byte. A file planted under the name with other
                 // sections fails here and is replaced below.
@@ -1329,6 +1455,9 @@ impl BatchWriter {
                     let existing = ContainerIndex::load(&destination)
                         .and_then(|index| index.verify_sections());
                     if let Err(damage) = existing {
+                        if damage.is::<Blake3SectionsRequired>() {
+                            return Err(damage);
+                        }
                         // The published file is damaged. The staged file is
                         // synced and holds the bytes this name stands for,
                         // so it takes the name. Refusing instead would fail
@@ -1406,14 +1535,18 @@ impl BatchWriter {
             self.state = WriterState::Durable;
             forget_listing(&self.directory);
             release_container(&destination);
-            // What the published name holds is what this writer put in it.
-            remember_held(
-                &destination,
-                self.entries.iter().map(|entry| {
-                    let [a, b, c, d, ..] = entry.artifact_id;
-                    (entry.address, entry.kind, [a, b, c, d])
-                }),
-            );
+            // A migrated container copies an existing verified index. It has
+            // no pending writer entries to record in the address cache.
+            if !self.entries.is_empty() {
+                // What the published name holds is what this writer put in it.
+                remember_held(
+                    &destination,
+                    self.entries.iter().map(|entry| {
+                        let [a, b, c, d, ..] = entry.artifact_id;
+                        (entry.address, entry.kind, [a, b, c, d])
+                    }),
+                );
+            }
             fault_at(PublicationStep::DirectorySynced);
         }
         Ok(self.destination.as_deref())
@@ -1464,9 +1597,9 @@ impl ExportPackDigest {
             file.metadata()?.len() == self.bytes,
             "committed export pack has wrong size"
         );
-        let mut hash = Sha256::new();
+        let mut hash = FastSha256::new();
         let copied = std::io::copy(&mut file.take(self.bytes.saturating_add(1)), &mut hash)?;
-        let actual: [u8; 32] = hash.finalize().into();
+        let actual: [u8; 32] = hash.finalize();
         ensure!(
             copied == self.bytes && actual == self.sha256,
             "committed pack differs from fresh export"
@@ -1477,6 +1610,11 @@ impl ExportPackDigest {
 
 impl Drop for BatchWriter {
     fn drop(&mut self) {
+        if !std::thread::panicking()
+            && let Some(SegmentEncoding::Deflate(level, compressor)) = self.encoding.take()
+        {
+            let _ = DEFLATER.try_with(|slot| slot.set(Some((level, compressor))));
+        }
         self.file = None;
         if let Some(temporary) = self.temporary.take() {
             let _ = io_stats::timed(Op::Remove, || fs::remove_file(temporary));
@@ -1493,13 +1631,17 @@ fn encode_index(
     segments: &[(u8, Section, u32)],
     entries: &[WrittenEntry],
     index_offset: u64,
+    section_digest: SectionDigest,
 ) -> Result<Vec<u8>> {
     let mut index = Vec::new();
     index.extend_from_slice(&u32::try_from(entries.len())?.to_le_bytes());
     index.extend_from_slice(&u32::try_from(segments.len())?.to_le_bytes());
     for (column, section, raw) in segments {
-        let Check::Sha256(digest) = section.check else {
-            bail!("batch containers are written with SHA-256 section digests only");
+        let digest = match (section_digest, section.check) {
+            (SectionDigest::Sha256, Check::Sha256(digest)) => digest,
+            #[cfg(feature = "blake3-sections")]
+            (SectionDigest::Blake3, Check::Blake3(digest)) => digest,
+            _ => bail!("batch container section digest does not match the footer format"),
         };
         index.push(*column);
         index.extend_from_slice(&section.code.to_le_bytes());
@@ -1531,7 +1673,7 @@ fn encode_index(
         index_len <= MAX_INDEX_BYTES,
         "batch container index exceeds its size limit"
     );
-    index.extend_from_slice(&MAGIC);
+    index.extend_from_slice(&section_digest.magic());
     index.extend_from_slice(&index_offset.to_le_bytes());
     index.extend_from_slice(&index_len.to_le_bytes());
     index.extend_from_slice(&(entries.len() as u32).to_le_bytes());
@@ -1612,6 +1754,10 @@ struct IndexEntry {
 /// The verified index of one container.
 pub(crate) struct ContainerIndex {
     path: PathBuf,
+    /// Immutable facts about the verified name and path spelling. File
+    /// admission and permissions are still checked at each lookup.
+    digest: [u8; 32],
+    local_layout: bool,
     memory: Option<Arc<Vec<u8>>>,
     segments: Vec<SegmentInfo>,
     /// The segments of each column, in stream order.
@@ -1834,16 +1980,13 @@ fn release_container(path: &Path) {
     }
 }
 
-/// The file of the container `name` at `path`, checked to be one this
+/// The file of the container with `digest` at `path`, checked to be one this
 /// installation may read: the handle a [`HeldContainers`] keeps, with the
 /// check of its access list, or else opened by name and admitted.
-fn admitted(path: &Path, name: &ContainerName) -> Result<Arc<OpenContainer>> {
+fn admitted(path: &Path, digest: &[u8; 32], local_layout: bool) -> Result<Arc<OpenContainer>> {
     let holding = path.parent().and_then(Holding::of);
-    if let Some(file) = holding
-        .as_ref()
-        .and_then(|holding| holding.file(&name.digest))
-    {
-        if local_root_for_container(path).is_some() {
+    if let Some(file) = holding.as_ref().and_then(|holding| holding.file(digest)) {
+        if local_layout {
             crate::store::trust::admit_held_local_cached_file(&file.file)?;
         }
         return Ok(file);
@@ -1857,17 +2000,16 @@ fn admitted(path: &Path, name: &ContainerName) -> Result<Arc<OpenContainer>> {
     // needs. Another store may become one, so its files are not held.
     if let Some(holding) = holding
         && local_root_for_container(path).is_none_or(crate::store::trust::checks_are_settled)
-        && has_sha256_sections(&file)?
+        && has_digest_sections(&file)?
     {
-        holding.keep(name.digest, &file);
+        holding.keep(*digest, &file);
     }
     Ok(file)
 }
 
-/// Whether an open container has the footer magic of SHA-256 section
-/// digests. Its index, whose digest in the name covers the magic, is
-/// verified before anything is read with it.
-fn has_sha256_sections(file: &Arc<OpenContainer>) -> Result<bool> {
+/// Only hold a handle for a supported cryptographic section check.
+/// The name binds the magic through the verified index and footer.
+fn has_digest_sections(file: &Arc<OpenContainer>) -> Result<bool> {
     let mut source = HandleSource::new(Arc::clone(file));
     let length = source.seek(SeekFrom::End(0))?;
     let Some(footer) = length.checked_sub(FOOTER_BYTES as u64) else {
@@ -1876,7 +2018,7 @@ fn has_sha256_sections(file: &Arc<OpenContainer>) -> Result<bool> {
     source.seek(SeekFrom::Start(footer))?;
     let mut magic = [0; 8];
     source.read_exact(&mut magic)?;
-    Ok(magic == MAGIC)
+    Ok(magic == MAGIC_SHA256 || (cfg!(feature = "blake3-sections") && magic == MAGIC_BLAKE3))
 }
 
 impl ContainerIndex {
@@ -1894,7 +2036,11 @@ impl ContainerIndex {
             metadata.is_file() && !crate::store::is_redirect(&metadata),
             "batch container is not a regular file"
         );
-        let mut file = HandleSource::new(admitted(path, &name)?);
+        let mut file = HandleSource::new(admitted(
+            path,
+            &name.digest,
+            local_root_for_container(path).is_some(),
+        )?);
         let length = file.file.file.metadata()?.len();
         Self::load_reader(path, name, &mut file, length).inspect_err(|_| release_container(path))
     }
@@ -1913,15 +2059,11 @@ impl ContainerIndex {
         file.read_exact(&mut footer)?;
         // The magic is part of the hash in the name, so a container cannot
         // be relabelled as the older format to weaken its section checks.
-        let sha256_sections = match &footer[..8] {
-            magic if magic == MAGIC => true,
-            magic if magic == MAGIC_CRC => false,
+        let magic: [u8; 8] = footer[..8].try_into()?;
+        let row_bytes = match magic {
+            MAGIC_SHA256 | MAGIC_BLAKE3 => ROW_BYTES,
+            MAGIC_CRC => ROW_BYTES_CRC,
             _ => bail!("invalid batch container footer magic"),
-        };
-        let row_bytes = if sha256_sections {
-            ROW_BYTES
-        } else {
-            ROW_BYTES_CRC
         };
         let index_offset = u64::from_le_bytes(footer[8..16].try_into()?);
         let index_len = u64::from_le_bytes(footer[16..24].try_into()?);
@@ -1943,9 +2085,12 @@ impl ContainerIndex {
         file.read_exact(&mut index)?;
         index.extend_from_slice(&footer);
         ensure!(
-            <[u8; 32]>::from(Sha256::digest(&index)) == name.digest,
+            FastSha256::digest(&index) == name.digest,
             "batch container index failed SHA-256 verification"
         );
+        if magic == MAGIC_BLAKE3 && !cfg!(feature = "blake3-sections") {
+            return Err(Blake3SectionsRequired.into());
+        }
 
         let mut cursor = Cursor(&index[..index_len as usize]);
         ensure!(
@@ -1967,11 +2112,18 @@ impl ContainerIndex {
         for position in 0..segment_count {
             let column = cursor.byte()?;
             let code = cursor.u32()?;
-            let (check, raw) = if sha256_sections {
-                let raw = cursor.u32()?;
-                (Check::Sha256(cursor.take(32)?.try_into()?), raw)
-            } else {
+            let (check, raw) = if magic == MAGIC_CRC {
                 (Check::Crc32(cursor.u32()?), cursor.u32()?)
+            } else {
+                let raw = cursor.u32()?;
+                let digest = cursor.take(32)?.try_into()?;
+                let check = match magic {
+                    MAGIC_SHA256 => Check::Sha256(digest),
+                    #[cfg(feature = "blake3-sections")]
+                    MAGIC_BLAKE3 => Check::Blake3(digest),
+                    _ => bail!("unsupported batch container digest"),
+                };
+                (check, raw)
             };
             let section = Section { code, check };
             // A section is stored deflated only when that is smaller, so no
@@ -2089,6 +2241,8 @@ impl ContainerIndex {
         );
         Ok(Self {
             path: path.to_owned(),
+            digest: name.digest,
+            local_layout: local_root_for_container(path).is_some(),
             memory: None,
             segments,
             columns,
@@ -2139,14 +2293,9 @@ impl ContainerIndex {
         }
     }
 
-    fn name(&self) -> Option<ContainerName> {
-        ContainerName::parse(self.path.file_name()?.to_str()?)
-    }
-
     /// The container's file ([`admitted`]).
     fn admitted(&self) -> Result<Arc<OpenContainer>> {
-        let name = self.name().context("invalid batch container name")?;
-        admitted(&self.path, &name)
+        admitted(&self.path, &self.digest, self.local_layout)
     }
 
     /// Use the canonical container codec for bytes pinned in a capsule.
@@ -2297,10 +2446,10 @@ fn list(directory: &Path, fresh: bool) -> Result<Arc<Listing>> {
 /// store that several releases swept has containers with other packs of the
 /// same address; a lookup by ID passes over those as well.
 ///
-/// The addresses of a folder's containers are kept in one sorted list, each
-/// with the number of the container that holds it, so the containers that
-/// hold an address are found by one search instead of one per container
-/// ([`covering`]). A container's addresses never change once remembered.
+/// The addresses stay in sorted runs. A writer appends a new run and
+/// merges runs of similar size. Random publication order no longer shifts
+/// the whole table on each insertion. Runs are in order of holder number,
+/// so concatenating their matches keeps the original lookup order.
 struct HeldAddresses {
     /// Tells this table from every other one this process has made: the
     /// numbers of one mean nothing in another.
@@ -2308,15 +2457,10 @@ struct HeldAddresses {
     /// The number of each remembered container, by its digest: the order
     /// they were remembered in.
     numbers: std::collections::HashMap<[u8; 32], u32>,
-    /// Every address a remembered container holds, as
-    /// [`short_address`] has it, ascending; an address several containers
-    /// hold is there once for each.
-    addresses: Vec<u32>,
-    /// The number of the container that holds `addresses[i]`; ascending
-    /// among equal addresses.
-    holders: Vec<u32>,
-    /// What that container holds there.
-    marks: Vec<Marks>,
+    /// (short address, holder number, marks), 12 bytes per occurrence.
+    addresses: Vec<(u32, u32, Marks)>,
+    /// Start of each nonempty run, oldest first.
+    runs: Vec<usize>,
     /// Whether a container was left out because of the bound.
     full: bool,
 }
@@ -2408,8 +2552,7 @@ impl Default for HeldAddresses {
             id: IDS.fetch_add(1, Ordering::Relaxed),
             numbers: std::collections::HashMap::new(),
             addresses: Vec::new(),
-            holders: Vec::new(),
-            marks: Vec::new(),
+            runs: Vec::new(),
             full: false,
         }
     }
@@ -2420,14 +2563,20 @@ impl HeldAddresses {
     /// ascending.
     fn holders_of(&self, sought: Sought) -> impl Iterator<Item = u32> + '_ {
         let address = short_address(sought.address);
-        let start = self.addresses.partition_point(|&held| held < address);
-        self.addresses[start..]
-            .iter()
-            .take_while(move |&&held| held == address)
-            .zip(&self.holders[start..])
-            .zip(&self.marks[start..])
-            .filter(move |&(_, marks)| marks.may_hold(sought))
-            .map(|((_, &number), _)| number)
+        self.runs.iter().enumerate().flat_map(move |(i, &start)| {
+            let end = self
+                .runs
+                .get(i + 1)
+                .copied()
+                .unwrap_or(self.addresses.len());
+            let run = &self.addresses[start..end];
+            let at = run.partition_point(|row| row.0 < address);
+            run[at..]
+                .iter()
+                .take_while(move |row| row.0 == address)
+                .filter(move |row| row.2.may_hold(sought))
+                .map(|row| row.1)
+        })
     }
 
     /// Whether the remembered container `number` may hold what is `sought`.
@@ -2467,34 +2616,35 @@ impl HeldAddresses {
         self.full = false;
         let number = self.numbers.len() as u32;
         self.numbers.insert(digest, number);
-        // The lists grow by an eighth at a time, not by doubling: they hold
-        // a few bytes for every function of the binaries swept.
+        if addresses.is_empty() {
+            return;
+        }
         let wanted = kept + addresses.len();
         if self.addresses.capacity() < wanted {
-            let more = wanted - kept + wanted / 8;
-            self.addresses.reserve_exact(more);
-            self.holders.reserve_exact(more);
-            self.marks.reserve_exact(more);
+            self.addresses.reserve_exact(addresses.len() + wanted / 8);
         }
-        self.addresses.resize(wanted, 0);
-        self.holders.resize(wanted, 0);
-        self.marks.resize(wanted, Marks::default());
-        // Merge from the top. An equal address already kept stays below
-        // the new one: its container has the smaller number.
-        let (mut read, mut write) = (kept, wanted);
-        for &(address, marks) in addresses.iter().rev() {
-            let stay = self.addresses[..read].partition_point(|&held| held <= address);
-            let moved = read - stay;
-            self.addresses.copy_within(stay..read, write - moved);
-            self.holders.copy_within(stay..read, write - moved);
-            self.marks.copy_within(stay..read, write - moved);
-            write -= moved + 1;
-            read = stay;
-            self.addresses[write] = address;
-            self.holders[write] = number;
-            self.marks[write] = marks;
+        self.addresses.extend(
+            addresses
+                .into_iter()
+                .map(|(address, marks)| (address, number, marks)),
+        );
+        // Runs are chronological. Only merge a suffix, with equal addresses
+        // ordered by holder number. The older run left behind is more than
+        // twice the size of its successor, bounding the number of searches.
+        let mut start = kept;
+        while let Some(&older) = self.runs.last() {
+            let old_size = start - older;
+            let new_size = wanted - start;
+            if old_size > 2 * new_size && old_size > 128 {
+                break;
+            }
+            self.runs.pop();
+            start = older;
         }
-        debug_assert_eq!(read, write);
+        if start != kept {
+            self.addresses[start..].sort_unstable_by_key(|row| (row.0, row.1));
+        }
+        self.runs.push(start);
     }
 }
 
@@ -2545,10 +2695,9 @@ fn drop_idle_tables(max: usize) {
     held.retain(|_| kept.next().unwrap_or(true));
 }
 
-/// Where the containers of one listing are, for [`covering`]: made once
-/// per listing and table from what [`HeldAddresses`] knew then. A container
-/// remembered later stays among `others`, where its digest is looked up
-/// again.
+/// Where the containers of one listing are, for [`covering`]. As this
+/// table learns new containers, promote them from `others` into the
+/// address mapping. Repeated names still go through the range walk.
 struct Places {
     /// [`HeldAddresses::id`] of the table that gave the numbers in
     /// `of_number`.
@@ -2564,6 +2713,36 @@ struct Places {
 const NO_PLACE: u32 = u32::MAX;
 
 impl Places {
+    // Holder numbers are append-only within one table. A listing usually
+    // predates the first read of any index. Without promotion every lookup
+    // would keep walking the listing, even after all packs are indexed.
+    fn promote(&mut self, containers: &[ContainerName], held: &HeldAddresses) {
+        if self.of_number.len() == held.numbers.len() || self.others.is_empty() {
+            return;
+        }
+        // Amortize listing scans over newly admitted indexes. Unpromoted
+        // names still take the exact lookup path in covering_by_address.
+        let new = held.numbers.len() - self.of_number.len();
+        // Most listings are small. Avoid delaying a promotion for these,
+        // where many pin lookups follow each admission.
+        if new < self.others.len() / 256 {
+            return;
+        }
+        self.of_number.resize(held.numbers.len(), NO_PLACE);
+        let by_number = &mut self.of_number;
+        self.others.retain(|&place| {
+            let Some(&number) = held.numbers.get(&containers[place as usize].digest) else {
+                return true;
+            };
+            let slot = &mut by_number[number as usize];
+            if *slot != NO_PLACE {
+                return true;
+            }
+            *slot = place;
+            false
+        });
+    }
+
     fn of(containers: &[ContainerName], held: &HeldAddresses) -> Self {
         let mut of_number = vec![NO_PLACE; held.numbers.len()];
         let mut others = Vec::new();
@@ -2622,6 +2801,7 @@ fn covering_by_address<'a>(
         *places = None;
     }
     let places = places.get_or_insert_with(|| Places::of(containers, held));
+    places.promote(containers, held);
     let covers = |name: &ContainerName| name.first <= address && name.last >= address;
     let mut found: Vec<u32> = held
         .holders_of(sought)
@@ -2720,20 +2900,19 @@ fn index(path: PathBuf) -> Result<Arc<ContainerIndex>> {
 /// once [`HeldAddresses`] has its packs: that answers the next lookups. A
 /// sweep over the containers of an older release finds nothing in most.
 fn index_for(path: PathBuf, sought: Option<Sought>) -> Result<Arc<ContainerIndex>> {
-    let hit = INDEXES.lock().ok().and_then(|mut indexes| {
-        let position = indexes.iter().position(|index| index.path == path)?;
-        indexes.remove(position)
-    });
+    let _timing = crate::wall::enter(crate::wall::Stage::Index);
+    // Keep hits visible to other readers during admission. Search the hot
+    // end first and compare exact spellings without reparsing components.
+    let hit = INDEXES
+        .lock()
+        .ok()
+        .and_then(|mut indexes| touch_index(&mut indexes, &path));
     if let Some(hit) = hit {
-        hit.admitted()?;
-        if let Ok(mut indexes) = INDEXES.lock() {
-            cache_index(
-                &mut indexes,
-                &hit,
-                MAX_CACHED_INDEXES,
-                MAX_CACHED_INDEX_BYTES,
-            );
-        }
+        hit.admitted().inspect_err(|_| {
+            if let Ok(mut indexes) = INDEXES.lock() {
+                indexes.retain(|entry| !Arc::ptr_eq(entry, &hit));
+            }
+        })?;
         return Ok(hit);
     }
     let loaded = Arc::new(ContainerIndex::load(&path)?);
@@ -2773,6 +2952,20 @@ fn admit_cached_container(path: &Path, opened: &File) -> Result<()> {
     Ok(())
 }
 
+fn touch_index(
+    indexes: &mut VecDeque<Arc<ContainerIndex>>,
+    path: &Path,
+) -> Option<Arc<ContainerIndex>> {
+    let position = indexes
+        .iter()
+        .rposition(|index| index.path.as_os_str() == path.as_os_str())?;
+    if position + 1 != indexes.len() {
+        let entry = indexes.remove(position)?;
+        indexes.push_back(entry);
+    }
+    indexes.back().cloned()
+}
+
 /// Add an index to the cache, evicting the least recently used ones until
 /// the cache holds at most `max_count` indexes and `max_bytes` encoded index
 /// bytes. An index that alone exceeds `max_bytes` is not cached.
@@ -2783,6 +2976,10 @@ fn cache_index(
     max_bytes: u64,
 ) {
     if loaded.index_bytes > max_bytes || max_count == 0 {
+        return;
+    }
+    // Two readers can finish loading the same verified index concurrently.
+    if touch_index(indexes, &loaded.path).is_some() {
         return;
     }
     let mut held: u64 = indexes.iter().map(|index| index.index_bytes).sum();
@@ -2805,16 +3002,156 @@ struct CachedSegment {
     raw: Arc<Vec<u8>>,
 }
 
-static SEGMENTS: Mutex<VecDeque<CachedSegment>> = Mutex::new(VecDeque::new());
+static SEGMENTS: Mutex<VecDeque<Arc<CachedSegment>>> = Mutex::new(VecDeque::new());
 
-// A dedicated export reader lives only for one sweep. Its recent
-// segment bytes and decoded prefixes are freed when the worker exits.
-// Ordinary paged requests keep the shared cache across calls.
+// Keep decoded sections alive across worker handoffs, even after the
+// originating worker has moved on or exited. Each export owns its cache.
+// Strong shards retain at most 8 MiB of segment buffers in total, plus
+// each reader's local window. More numerous fill locks keep expensive
+// verification and decompression outside the shared eviction queues.
+const EXPORT_SHARDS: usize = 64;
+const EXPORT_FILLS: usize = 1024;
+const SHARD_BYTES: usize = 2 * SEGMENT_BYTES;
 const EXPORT_WINDOW_BYTES: usize = 2 << 20;
+
+pub(crate) struct ExportCache {
+    shards: [Mutex<SegmentWindow>; EXPORT_SHARDS],
+    fills: Box<[Mutex<std::sync::Weak<CachedSegment>>]>,
+}
+
+// Lock order is always fill, then shard. No reader waits for a fill while
+// holding a shard. Dropping this reservation on a read error or unwind
+// lets the next reader retry without publishing any unverified bytes.
+struct ExportFill<'a> {
+    slot: std::sync::MutexGuard<'a, std::sync::Weak<CachedSegment>>,
+    shard: &'a Mutex<SegmentWindow>,
+}
+
+impl ExportCache {
+    pub(crate) fn new() -> Arc<Self> {
+        Arc::new(Self {
+            shards: std::array::from_fn(|_| Mutex::default()),
+            fills: (0..EXPORT_FILLS).map(|_| Mutex::default()).collect(),
+        })
+    }
+
+    fn fill(&self, digest: &[u8; 32], segment: usize) -> ExportFill<'_> {
+        let tag = usize::from(u16::from_le_bytes([digest[0], digest[1]]));
+        // Spread consecutive locks across cache lines. An odd multiplier
+        // permutes the low bits for each power-of-two table.
+        let key = tag ^ segment.wrapping_mul(433);
+        ExportFill {
+            slot: self.fills[key % EXPORT_FILLS]
+                .lock()
+                .unwrap_or_else(|error| error.into_inner()),
+            shard: &self.shards[key % EXPORT_SHARDS],
+        }
+    }
+}
+
+impl ExportFill<'_> {
+    fn candidate(&mut self, same: impl Fn(&CachedSegment) -> bool) -> Option<Arc<CachedSegment>> {
+        // A competing fill in the same shard may already have evicted the
+        // row, but its original reader may still have it locally. This
+        // shortcut never adds a strong owner to the cache.
+        if let Some(row) = self.slot.upgrade()
+            && same(&row)
+        {
+            return Some(row);
+        }
+        let row = self
+            .shard
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .hit(same)
+            .cloned()?;
+        *self.slot = Arc::downgrade(&row);
+        Some(row)
+    }
+
+    fn publish(mut self, row: &Arc<CachedSegment>, arena: &mut WorkerArena) {
+        *self.slot = Arc::downgrade(row);
+        self.shard
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .remember(Arc::clone(row), SHARD_BYTES, arena);
+    }
+}
+
 #[derive(Default)]
-struct ExportWindow {
-    entries: VecDeque<CachedSegment>,
+struct SegmentWindow {
+    entries: VecDeque<Arc<CachedSegment>>,
     bytes: usize,
+}
+
+// Recycle initialized buffers privately. No caller observes their contents
+// until a fresh read or inflation has supplied every requested byte. One
+// spare per size class keeps a manifest from occupying a full text buffer.
+#[derive(Default)]
+struct WorkerArena {
+    stored: Vec<u8>,
+    raw: [Vec<u8>; 3],
+    columns: Option<Box<ColumnWindows>>,
+}
+
+impl WorkerArena {
+    fn class(size: usize) -> Option<usize> {
+        match size {
+            0 => None,
+            1..=PARTIAL_STEP => Some(0),
+            _ if size <= MANIFEST_SEGMENT_BYTES => Some(1),
+            _ if size <= SEGMENT_BYTES => Some(2),
+            _ => None,
+        }
+    }
+
+    fn take_raw(&mut self, size: usize) -> Vec<u8> {
+        let mut spare = Self::class(size)
+            .map(|i| std::mem::take(&mut self.raw[i]))
+            .unwrap_or_default();
+        // Geometric growth of a partial page can otherwise prevent even
+        // a single uncompressed full page from fitting in its shard.
+        if spare.capacity() > 0 && spare.capacity() < size {
+            spare.reserve_exact(size - spare.len());
+        }
+        spare
+    }
+
+    fn recycle(&mut self, row: Arc<CachedSegment>) {
+        // Only reclaim an allocation when no other reader or cache owns it.
+        if let Ok(row) = Arc::try_unwrap(row) {
+            self.keep_stored(row.stored);
+            if let Ok(bytes) = Arc::try_unwrap(row.raw) {
+                self.keep_raw(bytes);
+            }
+        }
+    }
+
+    fn keep_raw(&mut self, bytes: Vec<u8>) {
+        if let Some(i) = Self::class(bytes.capacity())
+            && self.raw[i].capacity() < bytes.capacity()
+        {
+            self.raw[i] = bytes;
+        }
+    }
+
+    fn keep_stored(&mut self, bytes: Vec<u8>) {
+        if bytes.capacity() <= SEGMENT_BYTES && self.stored.capacity() < bytes.capacity() {
+            self.stored = bytes;
+        }
+    }
+
+    fn keep_columns(&mut self, mut columns: Box<ColumnWindows>) {
+        // Handles must never outlive the reader that verified the columns.
+        columns.fill(None);
+        self.columns = Some(columns);
+    }
+}
+
+struct ExportWindow {
+    local: SegmentWindow,
+    shared: Arc<ExportCache>,
+    arena: WorkerArena,
 }
 
 impl CachedSegment {
@@ -2831,26 +3168,36 @@ impl CachedSegment {
     }
 }
 
-impl ExportWindow {
-    fn remember(&mut self, row: CachedSegment) {
+impl SegmentWindow {
+    // Interleaved columns have very different reuse rates. Keep a frequent
+    // small column resident even while a large column streams past it.
+    fn hit(&mut self, matches: impl Fn(&CachedSegment) -> bool) -> Option<&Arc<CachedSegment>> {
+        let i = self.entries.iter().rposition(|row| matches(row))?;
+        if i + 1 != self.entries.len() {
+            let hit = self.entries.remove(i)?;
+            self.entries.push_back(hit);
+        }
+        self.entries.back()
+    }
+
+    fn remember(&mut self, row: Arc<CachedSegment>, budget: usize, arena: &mut WorkerArena) {
         let weight = row.weight();
-        if weight > EXPORT_WINDOW_BYTES {
+        if weight > budget {
             return;
         }
-        if let Some(i) = self
-            .entries
-            .iter()
-            .position(|e| e.segment == row.segment && e.container == row.container)
-            && let Some(prior) = self.entries.remove(i)
+        if let Some(i) = self.entries.iter().position(|e| {
+            e.segment == row.segment && e.container.as_os_str() == row.container.as_os_str()
+        }) && let Some(prior) = self.entries.remove(i)
         {
             self.bytes -= prior.weight();
+            arena.recycle(prior);
         }
-        while self.bytes + weight > EXPORT_WINDOW_BYTES || self.entries.len() >= MAX_CACHED_SEGMENTS
-        {
+        while self.bytes + weight > budget || self.entries.len() >= MAX_CACHED_SEGMENTS {
             let Some(removed) = self.entries.pop_front() else {
                 break;
             };
             self.bytes -= removed.weight();
+            arena.recycle(removed);
         }
         self.bytes += weight;
         self.entries.push_back(row);
@@ -2862,15 +3209,26 @@ thread_local! {
         const { std::cell::RefCell::new(None) };
 }
 
+pub(crate) fn is_export_worker() -> bool {
+    EXPORT_WINDOW.with_borrow(|slot| slot.is_some())
+}
+
 /// Only call at the start of a dedicated, scoped export worker.
-pub(crate) fn start_export_window() {
-    EXPORT_WINDOW.with_borrow_mut(|slot| *slot = Some(ExportWindow::default()));
+pub(crate) fn start_export_window(shared: Arc<ExportCache>) {
+    EXPORT_WINDOW.with_borrow_mut(|slot| {
+        *slot = Some(ExportWindow {
+            local: SegmentWindow::default(),
+            shared,
+            arena: WorkerArena::default(),
+        });
+    });
 }
 
 #[test]
 fn worker_window_bounds_memory_and_checks_source_bytes() {
-    let mut window = ExportWindow::default();
-    let section = Section::raw(&[2, 3]);
+    let mut window = SegmentWindow::default();
+    let mut arena = WorkerArena::default();
+    let section = Section::raw(&[2, 3], SectionDigest::writing());
     let segment = |id: usize| CachedSegment {
         container: PathBuf::from("test"),
         segment: id,
@@ -2883,22 +3241,35 @@ fn worker_window_bounds_memory_and_checks_source_bytes() {
     assert!(row.matches(section, 2, &[2, 3], 2));
     assert!(!row.matches(section, 2, &[2, 4], 2));
     assert!(!row.matches(section, 2, &[2, 3], 3));
-    assert!(!row.matches(Section::raw(&[2, 4]), 2, &[2, 3], 2));
+    assert!(!row.matches(
+        Section::raw(&[2, 4], SectionDigest::writing()),
+        2,
+        &[2, 3],
+        2
+    ));
     assert!(!row.matches(section, 3, &[2, 3], 2));
     for id in 0..MAX_CACHED_SEGMENTS + 2 {
-        window.remember(segment(id));
+        window.remember(Arc::new(segment(id)), EXPORT_WINDOW_BYTES, &mut arena);
     }
     assert_eq!(window.entries.len(), MAX_CACHED_SEGMENTS);
-    window.remember(segment(3));
+    window.remember(Arc::new(segment(3)), EXPORT_WINDOW_BYTES, &mut arena);
     assert_eq!(window.entries.len(), MAX_CACHED_SEGMENTS);
+    assert!(window.hit(|entry| entry.segment == 2).is_some());
+    window.remember(
+        Arc::new(segment(MAX_CACHED_SEGMENTS + 2)),
+        EXPORT_WINDOW_BYTES,
+        &mut arena,
+    );
+    assert!(window.hit(|entry| entry.segment == 2).is_some());
+    assert!(window.hit(|entry| entry.segment == 4).is_none());
     let mut big = segment(1);
     big.raw = Arc::new(vec![0; EXPORT_WINDOW_BYTES - 2]);
-    window.remember(big);
+    window.remember(Arc::new(big), EXPORT_WINDOW_BYTES, &mut arena);
     assert_eq!(window.entries.len(), 1);
     assert_eq!(window.bytes, EXPORT_WINDOW_BYTES);
 }
 
-type ColumnWindows = [Option<(usize, Arc<Vec<u8>>)>; COLUMNS];
+type ColumnWindows = [Option<(usize, usize, Arc<Vec<u8>>)>; COLUMNS];
 
 /// Reads an open file at a position of its own, so that several readers
 /// share one handle.
@@ -2962,7 +3333,9 @@ impl Seek for ContainerInput {
 struct SegmentReader {
     file: ContainerInput,
     index: Arc<ContainerIndex>,
-    loaded: Option<usize>,
+    // Keep the requested page boundary even when a worker has speculatively
+    // inflated the rest. A later extension must still read the file again.
+    loaded: Option<(usize, usize)>,
     raw: Arc<Vec<u8>>,
     stored: Vec<u8>,
     inflater: Option<Decompress>,
@@ -2975,6 +3348,17 @@ impl Drop for SegmentReader {
         if let Some(inflater) = self.inflater.take() {
             return_inflater(inflater);
         }
+        EXPORT_WINDOW.with_borrow_mut(|slot| {
+            if let Some(window) = slot {
+                if let Some(columns) = self.column_windows.take() {
+                    window.arena.keep_columns(columns);
+                }
+                if let Some(bytes) = Arc::get_mut(&mut self.raw) {
+                    window.arena.keep_raw(std::mem::take(bytes));
+                }
+                window.arena.keep_stored(std::mem::take(&mut self.stored));
+            }
+        });
     }
 }
 
@@ -2986,7 +3370,11 @@ impl SegmentReader {
             index: Arc::clone(index),
             loaded: None,
             raw: Arc::new(Vec::new()),
-            stored: Vec::new(),
+            stored: EXPORT_WINDOW.with_borrow_mut(|slot| {
+                slot.as_mut()
+                    .map(|window| std::mem::take(&mut window.arena.stored))
+                    .unwrap_or_default()
+            }),
             inflater: Some(take_inflater()),
             paged,
             column_windows: None,
@@ -2994,27 +3382,29 @@ impl SegmentReader {
     }
 
     /// Make at least the first `needed` raw bytes of `segment` available.
-    /// A deflate stream is inflated only as far as a read needs, rounded up
-    /// to [`PARTIAL_STEP`]: a page of one function does not pay for the rest
-    /// of the segment. The stored bytes are always read whole and checked
+    /// A single page inflates the requested prefix rounded to [`PARTIAL_STEP`].
+    /// Bulk export workers can inflate the entire section for shared reuse. The stored bytes are always read whole and checked
     /// against the digest in the index before any of them is inflated; a
     /// segment inflated to its end is also checked to end exactly there.
     fn load(&mut self, segment: usize, needed: usize) -> Result<()> {
-        if self.loaded == Some(segment) && self.raw.len() >= needed {
+        if self
+            .loaded
+            .is_some_and(|(id, end)| id == segment && end >= needed)
+        {
             return Ok(());
         }
         let info = &self.index.segments[segment];
         let (section, raw_len) = (info.section, info.raw as usize);
         let column = usize::from(info.column);
-        if let Some((cached, raw)) = self
+        if let Some((cached, end, raw)) = self
             .column_windows
             .as_ref()
             .and_then(|windows| windows[column].as_ref())
             && *cached == segment
-            && raw.len() >= needed.min(raw_len)
+            && *end >= needed.min(raw_len)
         {
             self.raw = Arc::clone(raw);
-            self.loaded = Some(segment);
+            self.loaded = Some((segment, *end));
             return Ok(());
         }
         let target = if needed >= raw_len {
@@ -3027,39 +3417,85 @@ impl SegmentReader {
         };
         self.loaded = None;
         io_stats::count(io_stats::Event::SegmentLoad);
-        self.stored.resize(section.stored_len(), 0);
+        // On hits, retain the initialized scratch length across differently
+        // sized columns. Only the newly read prefix participates in a hit,
+        // digest check, inflation or cache insertion.
+        let size = section.stored_len();
+        if self.stored.capacity() < size {
+            EXPORT_WINDOW.with_borrow_mut(|slot| {
+                if let Some(window) = slot
+                    && window.arena.stored.capacity() >= size
+                {
+                    std::mem::swap(&mut self.stored, &mut window.arena.stored);
+                }
+            });
+        }
+        if self.stored.len() < size {
+            self.stored.resize(size, 0);
+        }
         self.file.seek(SeekFrom::Start(info.file_offset))?;
         self.file
-            .read_exact(&mut self.stored)
+            .read_exact(&mut self.stored[..size])
             .context("reading a batch container segment")?;
         // A cached segment is reused only for the same stored bytes, read
         // from the file again by this call, inflated at least as far.
+        let stored = &self.stored[..size];
         let same = |cached: &CachedSegment| {
-            cached.segment == segment && cached.container == self.index.path
+            cached.segment == segment && cached.container.as_os_str() == self.index.path.as_os_str()
         };
-        // Compare the actual stored bytes on every hit. Never reuse a
-        // segment on the strength of an index or path alone.
-        let lookup = |cache: &VecDeque<CachedSegment>| {
+        // Every caller re-reads the stored bytes. Even a perfectly matching
+        // name and digest cannot stand in for this comparison.
+        let matches = |cached: &CachedSegment| {
+            same(cached) && cached.matches(section, raw_len, stored, target)
+        };
+        let lookup = |cache: &VecDeque<Arc<CachedSegment>>| {
             cache
                 .iter()
                 .rev()
-                .find(|cached| {
-                    same(cached) && cached.matches(section, raw_len, &self.stored, target)
-                })
+                .find(|cached| matches(cached))
                 .map(|cached| Arc::clone(&cached.raw))
         };
         let local = if self.paged {
-            EXPORT_WINDOW.with_borrow(|slot| slot.as_ref().map(|w| lookup(&w.entries)))
+            EXPORT_WINDOW.with_borrow_mut(|slot| {
+                slot.as_mut().map(|w| match w.local.hit(&matches) {
+                    Some(entry) => Ok(Arc::clone(&entry.raw)),
+                    None => Err(Arc::clone(&w.shared)),
+                })
+            })
         } else {
             None
         };
         let worker = local.is_some();
-        let hit = local.unwrap_or_else(|| {
-            self.paged
-                .then(|| SEGMENTS.lock().ok())
-                .flatten()
-                .and_then(|cache| lookup(&cache))
-        });
+        let cache;
+        let mut shared = None;
+        let hit = match local {
+            Some(Ok(raw)) => Some(raw),
+            Some(Err(owner)) => {
+                cache = owner;
+                let mut fill = cache.fill(&self.index.digest, segment);
+                // Candidate selection only checks the key. Compare the
+                // fresh bytes and the decoded boundary outside the shard.
+                if let Some(row) = fill.candidate(&same)
+                    && row.matches(section, raw_len, stored, target)
+                {
+                    drop(fill);
+                    let raw = Arc::clone(&row.raw);
+                    EXPORT_WINDOW.with_borrow_mut(|slot| {
+                        if let Some(window) = slot {
+                            window
+                                .local
+                                .remember(row, EXPORT_WINDOW_BYTES, &mut window.arena);
+                        }
+                    });
+                    Some(raw)
+                } else {
+                    shared = Some(fill);
+                    None
+                }
+            }
+            None if self.paged => SEGMENTS.lock().ok().and_then(|cache| lookup(&cache)),
+            None => None,
+        };
         if let Some(raw) = hit {
             io_stats::count(io_stats::Event::SegmentHit);
             self.raw = raw;
@@ -3073,28 +3509,57 @@ impl SegmentReader {
                 Some(raw) => std::mem::take(raw),
                 None => Vec::new(),
             };
-            raw.resize(target, 0);
+            if worker && raw.capacity() < raw_len {
+                raw = EXPORT_WINDOW.with_borrow_mut(|slot| {
+                    slot.as_mut()
+                        .map(|w| w.arena.take_raw(raw_len))
+                        .unwrap_or_default()
+                });
+            }
+            // An export walks all rows. Decode a whole section once instead
+            // of restarting DEFLATE at every successive prefix. A malformed
+            // tail must not change the result of a valid shorter page.
+            let full = worker || target == raw_len;
+            raw.resize(if full { raw_len } else { target }, 0);
             let inflater = self.inflater.as_mut().expect("reader owns an inflater");
-            let loaded = if target == raw_len {
-                load_bytes(inflater, section, &self.stored, &mut raw)
+            let loaded = if full {
+                match load_bytes(inflater, section, stored, &mut raw) {
+                    Err(_) if target < raw_len => {
+                        raw.truncate(target);
+                        load_prefix(inflater, section, stored, &mut raw)
+                    }
+                    result => result,
+                }
             } else {
-                load_prefix(inflater, section, &self.stored, &mut raw)
+                load_prefix(inflater, section, stored, &mut raw)
             };
             loaded.inspect_err(|_| release_container(&self.index.path))?;
             self.raw = Arc::new(raw);
             if self.paged {
-                let entry = CachedSegment {
+                // A small column can follow a large one. Keep the large
+                // scratch for reuse rather than charging its spare capacity
+                // to a tiny cache entry and evicting a hot decoded segment.
+                let checked = if self.stored.capacity() > (size + 4096).min(SEGMENT_BYTES) {
+                    stored.to_vec()
+                } else {
+                    self.stored.truncate(size);
+                    std::mem::take(&mut self.stored)
+                };
+                let entry = Arc::new(CachedSegment {
                     container: self.index.path.clone(),
                     segment,
                     section,
                     raw_len,
-                    stored: self.stored.clone(),
+                    stored: checked,
                     raw: Arc::clone(&self.raw),
-                };
-                if worker {
+                });
+                if let Some(fill) = shared {
                     EXPORT_WINDOW.with_borrow_mut(|slot| {
                         if let Some(window) = slot {
-                            window.remember(entry);
+                            fill.publish(&entry, &mut window.arena);
+                            window
+                                .local
+                                .remember(entry, EXPORT_WINDOW_BYTES, &mut window.arena);
                         }
                     });
                 } else if let Ok(mut cache) = SEGMENTS.lock() {
@@ -3106,10 +3571,11 @@ impl SegmentReader {
                 }
             }
         }
+        let end = if worker { target } else { self.raw.len() };
         if let Some(windows) = &mut self.column_windows {
-            windows[column] = Some((segment, Arc::clone(&self.raw)));
+            windows[column] = Some((segment, end, Arc::clone(&self.raw)));
         }
-        self.loaded = Some(segment);
+        self.loaded = Some((segment, end));
         Ok(())
     }
 
@@ -3134,12 +3600,19 @@ impl SegmentReader {
     }
 }
 
+/// Keep the ID with the exact bytes it came from. For a derived entry
+/// this is the recorded pin, still to be checked by rebuilding the pack.
+struct StoredManifest {
+    bytes: Vec<u8>,
+    id: [u8; 32],
+}
+
 /// One pack found in a container.
 pub(crate) struct Located {
     index: Arc<ContainerIndex>,
     entry: usize,
     /// The manifest bytes, once read.
-    manifest: std::sync::OnceLock<Vec<u8>>,
+    manifest: std::sync::OnceLock<StoredManifest>,
     /// The open reader that read them, kept for the payload.
     reader: Mutex<Option<SegmentReader>>,
 }
@@ -3203,28 +3676,30 @@ impl Located {
 
     /// The stored manifest bytes, checked against the ID prefix the index
     /// holds. A derived entry's bytes are its artifact ID and recipe.
-    fn stored_manifest(&self, max_manifest_bytes: u64, paged: bool) -> Result<&[u8]> {
-        if let Some(bytes) = self.manifest.get() {
-            return Ok(bytes);
+    fn stored_manifest(&self, max_manifest_bytes: u64, paged: bool) -> Result<&StoredManifest> {
+        if let Some(manifest) = self.manifest.get() {
+            return Ok(manifest);
         }
         let mut reader = self.take_reader(paged)?;
-        self.read_manifest(&mut reader, max_manifest_bytes)?;
+        let manifest = self.read_manifest(&mut reader, max_manifest_bytes)?;
         if let Ok(mut kept) = self.reader.lock() {
             *kept = Some(reader);
         }
-        self.manifest
-            .get()
-            .map(Vec::as_slice)
-            .context("batch container manifest was not read")
+        Ok(manifest)
     }
 
-    fn read_manifest(&self, reader: &mut SegmentReader, max_manifest_bytes: u64) -> Result<&[u8]> {
-        if let Some(bytes) = self.manifest.get() {
+    fn read_manifest(
+        &self,
+        reader: &mut SegmentReader,
+        max_manifest_bytes: u64,
+    ) -> Result<&StoredManifest> {
+        if let Some(manifest) = self.manifest.get() {
             ensure!(
-                bytes.len() as u64 <= max_manifest_bytes.saturating_add(DERIVED_ID_BYTES as u64),
+                manifest.bytes.len() as u64
+                    <= max_manifest_bytes.saturating_add(DERIVED_ID_BYTES as u64),
                 "batch container manifest exceeds {max_manifest_bytes} bytes"
             );
-            return Ok(bytes);
+            return Ok(manifest);
         }
         let entry = self.entry();
         let limit = if self.is_derived() {
@@ -3248,24 +3723,22 @@ impl Located {
                 .and_then(parse_digest)
                 .context("derived batch container entry has an invalid artifact ID")?
         } else {
-            Sha256::digest(&manifest).into()
+            FastSha256::digest(&manifest)
         };
         ensure!(
             id[..PREFIX_BYTES] == entry.prefix,
             "batch container manifest failed SHA-256 verification"
         );
-        Ok(self.manifest.get_or_init(|| manifest))
+        Ok(self.manifest.get_or_init(|| StoredManifest {
+            bytes: manifest,
+            id,
+        }))
     }
 
     /// The artifact ID: the SHA-256 of the manifest, or the ID a derived
     /// entry records.
     pub(crate) fn artifact_id(&self) -> Result<String> {
-        let manifest = self.stored_manifest(MAX_MANIFEST_READ, false)?;
-        Ok(if self.is_derived() {
-            std::str::from_utf8(&manifest[..DERIVED_ID_BYTES])?.to_owned()
-        } else {
-            format!("{:x}", Sha256::digest(manifest))
-        })
+        Ok(hex(&self.stored_manifest(MAX_MANIFEST_READ, false)?.id))
     }
 
     /// Whether the entry reads as `staged` will: the same manifest, or ID
@@ -3275,7 +3748,7 @@ impl Located {
         let length: u64 = staged.parts.iter().map(|&(_, length)| length).sum();
         if entry.flags != staged.flags
             || entry.payload_raw != length
-            || self.stored_manifest(MAX_MANIFEST_READ, false)? != staged.manifest
+            || self.stored_manifest(MAX_MANIFEST_READ, false)?.bytes != staged.manifest
         {
             return Ok(false);
         }
@@ -3301,6 +3774,36 @@ impl Located {
         Ok(true)
     }
 
+    /// Consume a verified semantic lookup. Move its checked buffer straight to
+    /// the decoder, keeping the exact same reader for subsequent payload reads.
+    pub(crate) fn into_semantic(self, pin: &str, limit: u64) -> Result<(Vec<u8>, PayloadReader)> {
+        ensure!(
+            self.entry().kind == Kind::Semantic && !self.is_derived(),
+            "a decompilation pack is never derived"
+        );
+        let reader = self.take_reader(true)?;
+        let stored = self
+            .manifest
+            .into_inner()
+            .context("missing verified semantic manifest")?;
+        ensure!(
+            stored.bytes.len() as u64 <= limit,
+            "batch container manifest exceeds {limit} bytes"
+        );
+        ensure!(
+            parse_digest(pin) == Some(stored.id),
+            "batch container manifest failed SHA-256 verification"
+        );
+        Ok((
+            stored.bytes,
+            PayloadReader {
+                reader,
+                entry: self.entry,
+                position: 0,
+            },
+        ))
+    }
+
     /// Read the manifest and open the payload. The manifest is verified
     /// against the ID prefix here and against the full ID by a pinned
     /// lookup; the caller verifies the payload bytes it reads against the
@@ -3316,7 +3819,7 @@ impl Located {
         paged: bool,
     ) -> Result<(Vec<u8>, PayloadReader)> {
         let mut reader = self.take_reader(paged)?;
-        let manifest = self.read_manifest(&mut reader, max_manifest_bytes)?;
+        let manifest = &self.read_manifest(&mut reader, max_manifest_bytes)?.bytes;
         let manifest = if self.is_derived() {
             manifest[DERIVED_ID_BYTES..].to_vec()
         } else {
@@ -3341,15 +3844,52 @@ pub(crate) struct PayloadReader {
 }
 
 impl PayloadReader {
+    /// A contiguous blob traverses adjacent parts in payload order. Find
+    /// the first one once and keep the same segment verification as Read.
+    pub(crate) fn read_blob_at(&mut self, offset: u64, mut out: &mut [u8]) -> Result<()> {
+        let index = Arc::clone(&self.reader.index);
+        let entry = &index.entries[self.entry];
+        ensure!(
+            offset <= entry.payload_raw && out.len() as u64 <= entry.payload_raw - offset,
+            "semantic blob is shorter than its manifest says"
+        );
+        self.position = offset;
+        if out.is_empty() {
+            return Ok(());
+        }
+        let parts = &index.parts[entry.parts.clone()];
+        let first = parts
+            .partition_point(|part| part.payload_start <= offset)
+            .checked_sub(1)
+            .context("semantic blob has no payload part")?;
+        for part in &parts[first..] {
+            let within = self.position - part.payload_start;
+            let room = (part.length - within).min(out.len() as u64) as usize;
+            let (next, rest) = out.split_at_mut(room);
+            self.reader
+                .read_exact_at(part.column, part.column_offset + within, next)?;
+            self.position += room as u64;
+            if rest.is_empty() {
+                return Ok(());
+            }
+            out = rest;
+        }
+        bail!("semantic blob is shorter than its manifest says")
+    }
+
     pub(crate) fn enable_indexed_reads(&mut self, paged: bool) {
         self.reader.paged = paged;
-        self.reader.column_windows = Some(Box::default());
+        self.reader.column_windows = Some(
+            EXPORT_WINDOW
+                .with_borrow_mut(|slot| slot.as_mut().and_then(|w| w.arena.columns.take()))
+                .unwrap_or_default(),
+        );
     }
 }
 
 impl Read for PayloadReader {
     fn read(&mut self, bytes: &mut [u8]) -> io::Result<usize> {
-        let index = Arc::clone(&self.reader.index);
+        let index = &self.reader.index;
         let entry = &index.entries[self.entry];
         if bytes.is_empty() || self.position >= entry.payload_raw {
             return Ok(0);
@@ -3359,9 +3899,10 @@ impl Read for PayloadReader {
         let part = &parts[parts.partition_point(|part| part.payload_start <= self.position) - 1];
         let within = self.position - part.payload_start;
         let room = (part.length - within).min(bytes.len() as u64) as usize;
+        let (column, offset) = (part.column, part.column_offset + within);
         let count = self
             .reader
-            .read_at(part.column, part.column_offset + within, &mut bytes[..room])
+            .read_at(column, offset, &mut bytes[..room])
             .map_err(io::Error::other)?;
         self.position += count as u64;
         Ok(count)
@@ -3458,13 +3999,44 @@ impl Seek for PackSource {
 /// are returned, it lists the directory again before reporting a miss, and a
 /// damaged container that could hold the pack is an error instead of a
 /// miss. Without one, a slightly stale listing and damaged containers are
-/// skipped, because the caller can rebuild the pack.
+/// skipped, because the caller can rebuild the pack. A recognized format
+/// requiring another build is always reported.
 pub(crate) fn find(
     directory: &Path,
     address: u64,
     kind: Kind,
     artifact_id: Option<&str>,
 ) -> Result<Vec<Located>> {
+    find_matches(directory, address, kind, artifact_id, false)
+}
+
+/// Skip duplicate packs after finding a fully verified pin. Builds lacking
+/// 04 support must still report unsupported containers later in the listing.
+pub(crate) fn find_pinned(
+    directory: &Path,
+    address: u64,
+    kind: Kind,
+    id: &str,
+) -> Result<Option<Located>> {
+    Ok(find_matches(
+        directory,
+        address,
+        kind,
+        Some(id),
+        cfg!(feature = "blake3-sections"),
+    )?
+    .into_iter()
+    .next())
+}
+
+fn find_matches(
+    directory: &Path,
+    address: u64,
+    kind: Kind,
+    artifact_id: Option<&str>,
+    first: bool,
+) -> Result<Vec<Located>> {
+    let _timing = crate::wall::enter(crate::wall::Stage::Lookup);
     let wanted = match artifact_id {
         Some(id) => Some(parse_digest(id).context("invalid artifact identifier")?),
         None => None,
@@ -3493,6 +4065,7 @@ pub(crate) fn find(
             };
             let index = match read {
                 Ok(index) => index,
+                Err(error) if error.is::<Blake3SectionsRequired>() => return Err(error),
                 Err(error) => {
                     damaged.get_or_insert(error);
                     continue;
@@ -3519,11 +4092,13 @@ pub(crate) fn find(
                 // pinned lookup is a paged read: its manifest segment is
                 // shared with the next page of the same artifact.
                 let located = Located::new(&index, entry);
-                let full = located
-                    .stored_manifest(MAX_MANIFEST_READ, true)
-                    .and_then(|_| located.artifact_id());
-                match full {
-                    Ok(full) if full == hex(&id) => found.push(located),
+                match located.stored_manifest(MAX_MANIFEST_READ, true) {
+                    Ok(manifest) if manifest.id == id => {
+                        found.push(located);
+                        if first {
+                            return Ok(found);
+                        }
+                    }
                     Ok(_) => {}
                     Err(error) => {
                         damaged.get_or_insert(error);
@@ -3570,6 +4145,7 @@ pub(crate) enum Held {
 /// and reads no file but a container not looked into before. A damaged or
 /// refused container is a miss, so the caller writes the pack again, and so
 /// is a derived entry whose header and payload size `readable` refuses.
+/// An unsupported digest is a build error and must not trigger a rewrite.
 pub(crate) fn held(
     directory: &Path,
     address: u64,
@@ -3607,12 +4183,12 @@ pub(crate) fn held(
                 return Ok(false);
             };
             let located = Located::new(&index, index.order[position]);
-            if located.artifact_id()? != artifact_id {
+            let manifest = located.stored_manifest(MAX_MANIFEST_READ, false)?;
+            if manifest.id != id {
                 return Ok(false);
             }
             if located.is_derived() {
-                let header =
-                    &located.stored_manifest(MAX_MANIFEST_READ, false)?[DERIVED_ID_BYTES..];
+                let header = &manifest.bytes[DERIVED_ID_BYTES..];
                 if !readable(header, located.payload_bytes()) {
                     return Ok(false);
                 }
@@ -3627,8 +4203,10 @@ pub(crate) fn held(
             file.verify_intact(&index)?;
             Ok(true)
         };
-        if look().unwrap_or(false) {
-            return Ok(Held::Own);
+        match look() {
+            Ok(true) => return Ok(Held::Own),
+            Err(error) if error.is::<Blake3SectionsRequired>() => return Err(error),
+            _ => {}
         }
     }
     Ok(if others.is_empty() {
@@ -3697,6 +4275,7 @@ pub(crate) fn graph_addresses(
                     .filter(|entry| entry.kind == Kind::Graph)
                     .map(|entry| entry.address),
             ),
+            Err(error) if error.is::<Blake3SectionsRequired>() => return Err(error),
             Err(_) => complete = false,
         }
     }
@@ -4079,6 +4658,32 @@ mod tests {
 
     const BINARY: &str = "5555555555555555555555555555555555555555555555555555555555555555";
 
+    #[test]
+    fn deflater_reuse_resets_stream_and_respects_level() -> Result<()> {
+        let raw = b"one segment with repeated words".repeat(800);
+        let encode = |c: &mut Compress| -> Result<Vec<u8>> {
+            let mut bytes = Vec::new();
+            store_bytes(c, &raw, &mut bytes, SectionDigest::writing())?;
+            Ok(bytes)
+        };
+        let mut c = take_deflater(DEFLATE_LEVEL);
+        store_bytes(
+            &mut c,
+            &[42; 8192],
+            &mut Vec::new(),
+            SectionDigest::writing(),
+        )?;
+        for level in [DEFLATE_LEVEL, 0] {
+            DEFLATER.with(|slot| slot.set(Some((DEFLATE_LEVEL, c))));
+            c = take_deflater(level);
+            assert_eq!(
+                encode(&mut c)?,
+                encode(&mut Compress::new(Compression::new(level), false))?
+            );
+        }
+        Ok(())
+    }
+
     struct Scratch(PathBuf);
 
     impl Scratch {
@@ -4155,6 +4760,35 @@ mod tests {
         encoder.finish(address, kind, manifest.to_vec()).unwrap()
     }
 
+    #[test]
+    fn ordered_pairs_and_late_duplicates_preserve_distinct_pins() -> Result<()> {
+        let scratch = Scratch::new("late-duplicates");
+        let mut writer = BatchWriter::new(&scratch.0, BINARY)?;
+        for address in 0..64 {
+            for kind in [Kind::Graph, Kind::Semantic] {
+                writer.append(stage(address, kind, b"same", b"payload"))?;
+            }
+        }
+        assert!(writer.pins.is_none());
+        // A new pin at a lower key must not lower the bound. Otherwise a
+        // subsequent duplicate above that key would escape the full check.
+        writer.append(stage(1, Kind::Graph, b"other", b"payload"))?;
+        writer.append(stage(63, Kind::Semantic, b"same", b"payload"))?;
+        writer.append(stage(17, Kind::Graph, b"same", b"payload"))?;
+        writer.append(stage(1, Kind::Graph, b"other", b"payload"))?;
+        assert_eq!(writer.entries.len(), 129);
+        assert_eq!(writer.greatest_key, Some((63, Kind::Semantic)));
+        assert_eq!(writer.pins.as_ref().unwrap().len(), 129);
+        for address in (64..1024).rev() {
+            for _ in 0..2 {
+                writer.append(stage(address, Kind::Graph, b"same", b"payload"))?;
+            }
+        }
+        assert_eq!(writer.entries.len(), 129 + 960);
+        assert_eq!(writer.pins.as_ref().unwrap().len(), writer.entries.len());
+        Ok(())
+    }
+
     /// The payloads used below: empty, shorter than a segment, exactly one
     /// and exactly two segments, and several segments of each compressibility.
     fn samples() -> Vec<Sample> {
@@ -4200,6 +4834,52 @@ mod tests {
 
     fn sha256_hex(bytes: &[u8]) -> String {
         format!("{:x}", Sha256::digest(bytes))
+    }
+
+    #[test]
+    fn pinned_semantic_reader_moves_the_checked_manifest_without_loosening_limits() -> Result<()> {
+        let scratch = Scratch::new("semantic-checked");
+        let mut writer = BatchWriter::new(&scratch.0, BINARY)?;
+        writer.append(stage(1, Kind::Semantic, b"manifest", b"payload"))?;
+        writer.commit()?;
+        let dir = directory(&scratch.0, BINARY)?;
+        let id = sha256_hex(b"manifest");
+        let get = || find_pinned(&dir, 1, Kind::Semantic, &id).map(|v| v.unwrap());
+        assert!(get()?.into_semantic(&id, 7).is_err());
+        assert!(get()?.into_semantic(&sha256_hex(b"wrong"), 8).is_err());
+        let (manifest, mut payload) = get()?.into_semantic(&id, 8)?;
+        assert_eq!(manifest, b"manifest");
+        let mut data = Vec::new();
+        payload.read_to_end(&mut data)?;
+        assert_eq!(data, b"payload");
+        Ok(())
+    }
+
+    #[test]
+    fn cached_manifest_ids_check_the_full_pin_and_preserve_derived_recipes() -> Result<()> {
+        let scratch = Scratch::new("full-pin");
+        let mut writer = BatchWriter::new(&scratch.0, BINARY)?;
+        let bytes = b"manifest";
+        let id: [u8; 32] = Sha256::digest(bytes).into();
+        let mut other = id;
+        other[31] ^= 1;
+        writer.append(stage(1, Kind::Semantic, bytes, b"payload"))?;
+        writer.append(EntryEncoder::derived(2, Kind::Graph, other, b"recipe"))?;
+        writer.commit()?;
+        let dir = directory(&scratch.0, BINARY)?;
+        for (address, kind, pin, wrong, expected) in [
+            (1, Kind::Semantic, id, other, bytes.as_slice()),
+            (2, Kind::Graph, other, id, b"recipe".as_slice()),
+        ] {
+            assert!(find(&dir, address, kind, Some(&hex(&wrong)))?.is_empty());
+            let found = find(&dir, address, kind, Some(&hex(&pin)))?;
+            assert_eq!(found.len(), 1);
+            let located = &found[0];
+            assert_eq!(located.artifact_id()?, hex(&pin));
+            assert_eq!(located.open(64, true)?.0, expected);
+            assert_eq!(located.artifact_id()?, hex(&pin));
+        }
+        Ok(())
     }
 
     /// Read every pack back through the pinned lookup: its manifest, its
@@ -4279,7 +4959,12 @@ mod tests {
         // and last address and the SHA-256 of the index and footer.
         let bytes = fs::read(&path).unwrap();
         let footer = &bytes[bytes.len() - 32..];
-        assert_eq!(&footer[..8], b"ZWDBAT03");
+        let expected = if crate::content_hash::write_blake3_sections() {
+            b"ZWDBAT04"
+        } else {
+            b"ZWDBAT03"
+        };
+        assert_eq!(&footer[..8], expected);
         let index_offset = u64::from_le_bytes(footer[8..16].try_into().unwrap()) as usize;
         let index_len = u64::from_le_bytes(footer[16..24].try_into().unwrap()) as usize;
         assert_eq!(index_offset + index_len + 32, bytes.len());
@@ -4354,7 +5039,8 @@ mod tests {
         let raw = text(20_000);
         let mut compressor = Compress::new(Compression::new(DEFLATE_LEVEL), false);
         let mut stored = Vec::new();
-        let section = store_bytes(&mut compressor, &raw, &mut stored).unwrap();
+        let section =
+            store_bytes(&mut compressor, &raw, &mut stored, SectionDigest::writing()).unwrap();
         assert_eq!(section.code & RAW_FLAG, 0, "text deflates");
         let mut inflater = Decompress::new(false);
         for length in [1, 100, 8192, 19_999] {
@@ -4371,6 +5057,245 @@ mod tests {
     }
 
     #[test]
+    fn growing_partial_spare_still_admits_a_full_raw_page() {
+        let mut arena = WorkerArena::default();
+        arena.keep_raw(vec![0; 3 * SEGMENT_BYTES / 4]);
+        let mut raw = arena.take_raw(SEGMENT_BYTES);
+        raw.resize(SEGMENT_BYTES, 0);
+        let stored = vec![0; SEGMENT_BYTES];
+        let row = Arc::new(CachedSegment {
+            container: PathBuf::from("test"),
+            segment: 0,
+            section: Section::raw(&stored, SectionDigest::writing()),
+            raw_len: SEGMENT_BYTES,
+            raw: Arc::new(raw),
+            stored,
+        });
+        let mut shard = SegmentWindow::default();
+        shard.remember(row, SHARD_BYTES, &mut arena);
+        assert_eq!(shard.entries.len(), 1);
+        assert!(shard.bytes <= SHARD_BYTES);
+    }
+
+    #[test]
+    fn export_shard_recycles_only_unshared_buffers_within_budget() {
+        let mut shard = SegmentWindow::default();
+        let mut arena = WorkerArena::default();
+        let row = |segment| {
+            let stored = vec![1_u8; SEGMENT_BYTES];
+            Arc::new(CachedSegment {
+                container: PathBuf::from("test"),
+                segment,
+                section: Section::raw(&stored, SectionDigest::writing()),
+                raw_len: SEGMENT_BYTES,
+                raw: Arc::new(stored.clone()),
+                stored,
+            })
+        };
+        let first = row(0);
+        let bytes = first.raw.as_ptr();
+        let encoded = first.stored.as_ptr();
+        shard.remember(first, SHARD_BYTES, &mut arena);
+        let second = row(1);
+        let held = Arc::clone(&second.raw);
+        shard.remember(second, SHARD_BYTES, &mut arena);
+        assert_eq!(shard.entries.len(), 1);
+        assert!(shard.bytes <= SHARD_BYTES);
+        assert_eq!(arena.stored.as_ptr(), encoded);
+        let recovered = arena.take_raw(SEGMENT_BYTES);
+        assert_eq!(recovered.as_ptr(), bytes);
+        shard.remember(row(2), SHARD_BYTES, &mut arena);
+        assert_eq!(arena.take_raw(SEGMENT_BYTES).capacity(), 0);
+        assert!(held.iter().all(|b| *b == 1));
+        arena.keep_raw(vec![1; SEGMENT_BYTES + 1]);
+        assert_eq!(arena.take_raw(SEGMENT_BYTES).capacity(), 0);
+
+        let mut columns: Box<ColumnWindows> = Box::default();
+        columns[0] = Some((1, SEGMENT_BYTES, Arc::clone(&held)));
+        let table = columns.as_ptr();
+        arena.keep_columns(columns);
+        let restored = arena.columns.take().unwrap();
+        assert_eq!(restored.as_ptr(), table);
+        assert!(restored.iter().all(Option::is_none));
+        assert_eq!(Arc::strong_count(&held), 1);
+    }
+
+    #[test]
+    fn export_fill_does_not_lock_its_shard_or_keep_evicted_payloads_alive() {
+        let cache = ExportCache::new();
+        let digest = [0; 32];
+        let mut arena = WorkerArena::default();
+        let mut first = cache.fill(&digest, 0);
+        assert!(first.candidate(|_| true).is_none());
+        // A reader computing a miss owns just its fill slot. A second
+        // segment using the same eviction queue can publish meanwhile.
+        assert!(cache.fills[0].try_lock().is_err());
+        assert!(first.shard.try_lock().is_ok());
+        let mut second = cache.fill(&digest, EXPORT_SHARDS);
+        assert!(std::ptr::eq(first.shard, second.shard));
+        assert!(second.candidate(|_| true).is_none());
+        let make_row = |segment| {
+            let stored = vec![2; SEGMENT_BYTES];
+            Arc::new(CachedSegment {
+                container: PathBuf::from("test"),
+                segment,
+                section: Section::raw(&stored, SectionDigest::writing()),
+                raw_len: SEGMENT_BYTES,
+                raw: Arc::new(stored.clone()),
+                stored,
+            })
+        };
+        let row = make_row(EXPORT_SHARDS);
+        second.publish(&row, &mut arena);
+        first.publish(&make_row(0), &mut arena);
+        let mut lookup = cache.fill(&digest, EXPORT_SHARDS);
+        assert_eq!(lookup.shard.lock().unwrap().bytes, SHARD_BYTES);
+        let hit = lookup.candidate(|r| r.segment == EXPORT_SHARDS).unwrap();
+        assert!(Arc::ptr_eq(&row, &hit));
+        drop(hit);
+        drop(row);
+        assert!(lookup.candidate(|r| r.segment == EXPORT_SHARDS).is_none());
+        drop(lookup);
+        // Even an exact slot collision cannot return a different segment.
+        let mut collision = cache.fill(&digest, EXPORT_FILLS);
+        assert!(collision.candidate(|r| r.segment == EXPORT_FILLS).is_none());
+    }
+
+    #[test]
+    fn simultaneous_export_misses_share_one_verified_segment() -> Result<()> {
+        let scratch = Scratch::new("parallel-export-fill");
+        let payload = text(SEGMENT_BYTES);
+        let path = publish(
+            &scratch.0,
+            &[(1, Kind::Graph, b"{}".to_vec(), payload.clone())],
+        );
+        let index = Arc::new(ContainerIndex::load(&path)?);
+        let id = index.segment_at(COLUMN_GENERAL, 0)?;
+        let cache = ExportCache::new();
+        let ready = std::sync::Barrier::new(4);
+        std::thread::scope(|scope| {
+            let handles: Vec<_> = (0..4)
+                .map(|_| {
+                    scope.spawn(|| {
+                        start_export_window(Arc::clone(&cache));
+                        ready.wait();
+                        let mut reader = SegmentReader::open(&index, true).unwrap();
+                        reader.load(id, SEGMENT_BYTES).unwrap();
+                        Arc::clone(&reader.raw)
+                    })
+                })
+                .collect();
+            let mut rows = handles.into_iter().map(|handle| handle.join().unwrap());
+            let first = rows.next().unwrap();
+            assert_eq!(first.as_slice(), payload);
+            assert!(rows.all(|row| Arc::ptr_eq(&first, &row)));
+        });
+        Ok(())
+    }
+
+    #[test]
+    fn export_cache_survives_worker_handoff_but_ends_with_export() -> Result<()> {
+        let scratch = Scratch::new("export-handoff");
+        let payload = text(SEGMENT_BYTES);
+        let path = publish(
+            &scratch.0,
+            &[(1, Kind::Graph, b"{}".to_vec(), payload.clone())],
+        );
+        let index = Arc::new(ContainerIndex::load(&path)?);
+        let id = index.segment_at(COLUMN_GENERAL, 0)?;
+        let cache = ExportCache::new();
+        let read = |shared: Arc<ExportCache>| {
+            std::thread::scope(|scope| {
+                scope
+                    .spawn(|| {
+                        start_export_window(shared);
+                        let mut reader = SegmentReader::open(&index, true).unwrap();
+                        reader.load(id, SEGMENT_BYTES).unwrap();
+                        assert_eq!(reader.raw.as_slice(), payload);
+                        Arc::downgrade(&reader.raw)
+                    })
+                    .join()
+                    .unwrap()
+            })
+        };
+        let first = read(Arc::clone(&cache));
+        assert!(first.upgrade().is_some());
+        let next = read(Arc::clone(&cache));
+        assert!(std::sync::Weak::ptr_eq(&first, &next));
+        let other = ExportCache::new();
+        let independent = read(Arc::clone(&other));
+        assert!(!std::sync::Weak::ptr_eq(&first, &independent));
+        drop(cache);
+        assert!(next.upgrade().is_none());
+        assert!(independent.upgrade().is_some());
+        Ok(())
+    }
+
+    #[test]
+    fn workers_share_inflations_and_recheck_bytes_before_extending() -> Result<()> {
+        if !in_own_process("workers_share_inflations_and_recheck_bytes_before_extending") {
+            return Ok(());
+        }
+        let scratch = Scratch::new("shared-segment");
+        let payload = text(SEGMENT_BYTES);
+        let path = publish(
+            &scratch.0,
+            &[(1, Kind::Graph, b"{}".to_vec(), payload.clone())],
+        );
+        let index = Arc::new(ContainerIndex::load(&path)?);
+        let id = index.segment_at(COLUMN_GENERAL, 0)?;
+        let info = &index.segments[id];
+        assert_eq!(info.section.code & RAW_FLAG, 0);
+        let mut page = SegmentReader::open(&index, true)?;
+        page.load(id, 1)?;
+        assert_eq!(page.raw.len(), PARTIAL_STEP);
+        drop(page);
+        let cache = ExportCache::new();
+        start_export_window(Arc::clone(&cache));
+        let mut first = SegmentReader::open(&index, true)?;
+        first.column_windows = Some(Box::default());
+        first.load(id, 1)?;
+        assert_eq!(first.raw.as_slice(), payload);
+        std::thread::scope(|scope| {
+            scope
+                .spawn(|| {
+                    start_export_window(Arc::clone(&cache));
+                    let mut later = SegmentReader::open(&index, true).unwrap();
+                    // This compressed section is shorter than the scratch.
+                    // Bytes after it cannot change a hit or a later digest.
+                    later.stored = vec![0xee; SEGMENT_BYTES];
+                    later.load(id, SEGMENT_BYTES).unwrap();
+                    assert_eq!(later.stored.last(), Some(&0xee));
+                    assert!(Arc::ptr_eq(&first.raw, &later.raw));
+                    let scratch_ptr = later.stored.as_ptr();
+                    assert!(!later.stored.is_empty());
+                    drop(later);
+                    let reused = SegmentReader::open(&index, true).unwrap();
+                    assert_eq!(reused.stored.as_ptr(), scratch_ptr);
+                })
+                .join()
+                .unwrap();
+        });
+        let mut bytes = fs::read(&path)?;
+        bytes[info.file_offset as usize] ^= 1;
+        fs::write(&path, bytes)?;
+        // Both the same reader extending the first page and an independent
+        // worker looking up the shared section must reject the new bytes.
+        assert!(first.load(id, PARTIAL_STEP + 1).is_err());
+        std::thread::scope(|scope| {
+            scope
+                .spawn(|| {
+                    start_export_window(Arc::clone(&cache));
+                    let mut later = SegmentReader::open(&index, true).unwrap();
+                    assert!(later.load(id, 1).is_err());
+                })
+                .join()
+                .unwrap();
+        });
+        Ok(())
+    }
+
+    #[test]
     fn a_compressor_used_again_writes_each_segment_whole() {
         let mut compressor = Compress::new(Compression::new(DEFLATE_LEVEL), false);
         let mut inflater = Decompress::new(false);
@@ -4381,13 +5306,45 @@ mod tests {
                 text(30_000 + index)
             };
             let mut stored = b"previous".to_vec();
-            let section = store_bytes(&mut compressor, &raw, &mut stored).unwrap();
+            let section =
+                store_bytes(&mut compressor, &raw, &mut stored, SectionDigest::writing()).unwrap();
             assert_eq!(&stored[..8], b"previous", "the bytes before are kept");
             assert_eq!(section.stored_len(), stored.len() - 8);
             let mut back = vec![0; raw.len()];
             load_bytes(&mut inflater, section, &stored[8..], &mut back).unwrap();
             assert_eq!(back, raw, "segment {index}");
         }
+    }
+
+    #[test]
+    fn exact_blob_reads_cross_parts_and_segments_without_leaving_the_payload() -> Result<()> {
+        let scratch = Scratch::new("cross-parts");
+        let mut writer = BatchWriter::new(&scratch.0, BINARY)?;
+        let raw = text(SEGMENT_BYTES + 13);
+        let mut encoder = EntryEncoder::new();
+        encoder.write_all(b"abc")?;
+        encoder.write_column(COLUMN_TEXT, &raw)?;
+        encoder.write_all(b"def")?;
+        writer.append(encoder.finish(1, Kind::Semantic, b"one".to_vec())?)?;
+        writer.append(stage(2, Kind::Semantic, b"two", b"unrelated"))?;
+        writer.commit()?;
+        let dir = directory(&scratch.0, BINARY)?;
+        let id = sha256_hex(b"one");
+        let located = find_pinned(&dir, 1, Kind::Semantic, &id)?.unwrap();
+        let (_, mut reader) = located.into_semantic(&id, 3)?;
+        let mut data = vec![0; raw.len() + 4];
+        reader.read_blob_at(1, &mut data)?;
+        assert_eq!(&data[..2], b"bc");
+        assert_eq!(&data[2..2 + raw.len()], raw.as_slice());
+        assert_eq!(&data[2 + raw.len()..], b"de");
+        let mut end = [0];
+        reader.read_exact(&mut end)?;
+        assert_eq!(end, [b'f']);
+        assert!(reader.read_blob_at(3, &mut data).is_err());
+        assert!(reader.read_blob_at(u64::MAX, &mut end).is_err());
+        reader.read_blob_at(3, &mut end)?;
+        assert_eq!(end, [raw[0]]);
+        Ok(())
     }
 
     #[test]
@@ -4557,7 +5514,11 @@ mod tests {
         assert!(patch(0, b"ZWDBAT01").is_err());
         // Nor relabelled as the earlier format: the magic is under the name.
         assert!(patch(0, b"ZWDBAT02").is_err());
-        assert!(patch(0, b"ZWDBAT03").is_ok());
+        let written = SectionDigest::writing().magic();
+        assert_eq!(patch(0, b"ZWDBAT03").is_ok(), written == MAGIC_SHA256);
+        assert_eq!(patch(0, b"ZWDBAT04").is_ok(), written == MAGIC_BLAKE3);
+        assert!(patch(0, b"ZWDBAT05").is_err());
+        assert!(patch(0, &written).is_ok());
         // Only the canonical spelling names a container.
         for name in [
             "1000-2000-00.zwb".to_owned(),
@@ -4748,6 +5709,8 @@ mod tests {
         let index = |name: &str, index_bytes: u64| {
             Arc::new(ContainerIndex {
                 path: PathBuf::from(name),
+                digest: [0; 32],
+                local_layout: false,
                 memory: None,
                 segments: Vec::new(),
                 columns: Default::default(),
@@ -4764,6 +5727,18 @@ mod tests {
                 .collect()
         };
         let mut cache = VecDeque::new();
+        // Simultaneous loads of a single name occupy one slot, and a hit
+        // moves it to the hot end without temporarily hiding the entry.
+        let a = index("one", 40);
+        cache_index(&mut cache, &a, 2, 100);
+        cache_index(&mut cache, &index("two", 40), 2, 100);
+        cache_index(&mut cache, &index("one", 40), 2, 100);
+        assert_eq!(names(&cache), ["two", "one"]);
+        assert!(Arc::ptr_eq(&touch_index(&mut cache, &a.path).unwrap(), &a));
+        assert!(touch_index(&mut cache, Path::new("missing")).is_none());
+        cache_index(&mut cache, &index("three", 40), 2, 100);
+        assert_eq!(names(&cache), ["one", "three"]);
+        cache.clear();
         // At most three indexes and 100 index bytes.
         cache_index(&mut cache, &index("a", 40), 3, 100);
         cache_index(&mut cache, &index("b", 40), 3, 100);
@@ -5190,7 +6165,7 @@ mod tests {
         let bytes = fs::read(path).unwrap();
         let footer_at = bytes.len() - FOOTER_BYTES;
         let footer = &bytes[footer_at..];
-        assert_eq!(footer[..8], MAGIC);
+        assert_eq!(footer[..8], SectionDigest::writing().magic());
         let index_offset = u64::from_le_bytes(footer[8..16].try_into().unwrap()) as usize;
         let index = &bytes[index_offset..footer_at];
         let segment_count = u32::from_le_bytes(index[4..8].try_into().unwrap()) as usize;
@@ -5260,6 +6235,62 @@ mod tests {
         writer.commit().unwrap().unwrap().to_owned()
     }
 
+    /// The uncompressed bytes of the only segment are "abc". Construct
+    /// both layouts from known answers, even in a build without BLAKE3.
+    #[test]
+    fn segment_versions_preserve_pins_and_reject_unsupported_reads() -> Result<()> {
+        let samples = [(1, Kind::Semantic, b"abc".to_vec(), Vec::new())];
+        let pin = sha256_hex(b"abc");
+        let sha256 = parse_digest(&pin).unwrap();
+        let blake3 =
+            parse_digest("6437b3ac38465133ffb63b75273a8db548c558465d79db03fd359c6cd5bd9d85")
+                .unwrap();
+        for (magic, digest) in [(MAGIC_SHA256, sha256), (MAGIC_BLAKE3, blake3)] {
+            let root = Scratch::new("version");
+            let dir = directory(&root.0, BINARY)?;
+            let written = publish_raw(&root.0, &samples);
+            let mut bytes = fs::read(&written)?;
+            let footer = bytes.len() - FOOTER_BYTES;
+            let index = u64::from_le_bytes(bytes[footer + 8..footer + 16].try_into()?) as usize;
+            assert_eq!(&bytes[..index], b"abc");
+            // Two counts, column, stored length and raw length precede the digest.
+            let start = index + 8 + 1 + 4 + 4;
+            if magic == SectionDigest::writing().magic() {
+                assert_eq!(bytes[start..start + 32], digest);
+            }
+            bytes[start..start + 32].copy_from_slice(&digest);
+            bytes[footer..footer + 8].copy_from_slice(&magic);
+            let name = container_name(1, 1, &Sha256::digest(&bytes[index..]).into());
+            let path = dir.join(name);
+            if path != written {
+                fs::rename(&written, &path)?;
+                fs::write(&path, &bytes)?;
+            }
+            if magic == MAGIC_BLAKE3 && !cfg!(feature = "blake3-sections") {
+                for error in [
+                    ContainerIndex::load(&path).err().unwrap(),
+                    ContainerIndex::locate_capsule_entries(&path, &bytes)
+                        .err()
+                        .unwrap(),
+                    find(&dir, 1, Kind::Semantic, None).err().unwrap(),
+                    find(&dir, 1, Kind::Semantic, Some(&pin)).err().unwrap(),
+                    holds(&dir, 1, Kind::Semantic, &pin).unwrap_err(),
+                ] {
+                    assert!(error.is::<Blake3SectionsRequired>(), "{error:#}");
+                    assert!(error.to_string().contains("--features blake3-sections"));
+                }
+                assert_eq!(fs::read(&path)?, bytes);
+                continue;
+            }
+            read_all(&root.0, &samples)?;
+            let entries = ContainerIndex::locate_capsule_entries(&path, &bytes)?;
+            assert_eq!(entries[0].1.artifact_id()?, pin);
+            bytes[0] ^= 1;
+            assert!(ContainerIndex::locate_capsule_entries(&path, &bytes).is_err());
+        }
+        Ok(())
+    }
+
     /// Every payload a pinned lookup returns without an error.
     fn payloads(root: &Path, samples: &[Sample]) -> Vec<Result<Vec<u8>>> {
         let directory = directory(root, BINARY).unwrap();
@@ -5280,8 +6311,8 @@ mod tests {
     /// build writes refuses a substituted section where the earlier one
     /// could not see it.
     #[test]
-    fn earlier_containers_still_read_and_only_sha256_sections_refuse_a_swap() {
-        let current_root = Scratch::new("sections-sha256");
+    fn earlier_containers_still_read_and_digest_sections_refuse_a_swap() {
+        let current_root = Scratch::new("sections-digest");
         let legacy_root = Scratch::new("sections-crc32");
         let samples = samples();
         let current = publish_raw(&current_root.0, &samples);
@@ -5323,7 +6354,12 @@ mod tests {
             .unwrap()
             .verify_sections()
             .unwrap_err();
-        assert!(refusal.to_string().contains("SHA-256"), "{refusal:#}");
+        let algorithm = if crate::content_hash::write_blake3_sections() {
+            "BLAKE3"
+        } else {
+            "SHA-256"
+        };
+        assert!(refusal.to_string().contains(algorithm), "{refusal:#}");
         let served = payloads(&current_root.0, &samples);
         assert!(served.iter().any(Result::is_err));
         for (read, sample) in served.iter().zip(&samples) {
@@ -5805,9 +6841,8 @@ mod tests {
     fn fill_held_addresses(directory: &Path, count: usize) {
         *held_addresses(directory).lock().unwrap() = HeldAddresses {
             numbers: [([0xaa; 32], 0)].into(),
-            addresses: vec![0; count],
-            holders: vec![0; count],
-            marks: vec![Marks::default(); count],
+            addresses: vec![(0, 0, Marks::default()); count],
+            runs: vec![0],
             ..HeldAddresses::default()
         };
     }
@@ -6030,10 +7065,11 @@ mod tests {
                 "this host could not create a directory link"
             );
             let (address, kind, manifest, payload) = &samples()[0];
-            let mut writer = BatchWriter::new(&scratch.0, BINARY).unwrap();
-            let refusal = writer
-                .append(stage(*address, *kind, manifest, payload))
-                .and_then(|()| writer.commit().map(|_| ()))
+            let refusal = BatchWriter::new(&scratch.0, BINARY)
+                .and_then(|mut writer| {
+                    writer.append(stage(*address, *kind, manifest, payload))?;
+                    writer.commit().map(|_| ())
+                })
                 .unwrap_err();
             let reason = format!("{refusal:#}");
             assert!(
@@ -6041,7 +7077,6 @@ mod tests {
                     || reason.contains("store directory is not private to this user"),
                 "{planted_at}: {reason}"
             );
-            drop(writer);
             assert_eq!(
                 fs::read_dir(&outside.0).unwrap().count(),
                 0,
@@ -6268,6 +7303,29 @@ mod tests {
         }
     }
 
+    #[test]
+    fn listing_promotes_newly_held_packs_and_preserves_duplicates() {
+        let names = [1, 2, 1].map(|tag| ContainerName {
+            first: 1,
+            last: 9,
+            digest: [tag; 32],
+            file_name: tag.to_string(),
+        });
+        let mut held = HeldAddresses::default();
+        let mut places = None;
+        let lookup = |held: &HeldAddresses, places: &mut Option<Places>| {
+            covering_by_address(&names, places, any_graph(3), held).len()
+        };
+        assert_eq!(lookup(&held, &mut places), 3);
+        held.remember([2; 32], graphs(&[4]), 10);
+        assert_eq!(lookup(&held, &mut places), 2);
+        assert_eq!(places.as_ref().unwrap().others, [0, 2]);
+        held.remember([1; 32], graphs(&[3]), 10);
+        assert_eq!(lookup(&held, &mut places), 2);
+        assert_eq!(places.as_ref().unwrap().others, [2]);
+        assert_eq!(places.as_ref().unwrap().of_number, [1, 0]);
+    }
+
     fn xorshift(state: &mut u64) -> u64 {
         *state ^= *state << 13;
         *state ^= *state >> 7;
@@ -6275,7 +7333,7 @@ mod tests {
         *state
     }
 
-    /// The remembered addresses are one sorted list with the container of
+    /// The remembered addresses are in sorted runs with the container of
     /// each: whatever order the containers arrive in, an address finds
     /// exactly the containers that hold it, a container is remembered once,
     /// and nothing is remembered past the bound.
@@ -6309,9 +7367,14 @@ mod tests {
                     fits.then(|| model.len() as u32 - 1)
                 );
             }
-            assert!(held.addresses.is_sorted());
-            assert_eq!(held.addresses.len(), held.holders.len());
-            assert_eq!(held.addresses.len(), held.marks.len());
+            for (i, &start) in held.runs.iter().enumerate() {
+                let end = held
+                    .runs
+                    .get(i + 1)
+                    .copied()
+                    .unwrap_or(held.addresses.len());
+                assert!(held.addresses[start..end].is_sorted_by_key(|row| (row.0, row.1)));
+            }
             assert_eq!(
                 held.addresses.len(),
                 model.iter().map(Vec::len).sum::<usize>()
@@ -6330,6 +7393,24 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn reverse_arrivals_keep_holder_order_across_run_merges() {
+        let mut held = HeldAddresses::default();
+        let mut many = false;
+        for id in 0..1024u32 {
+            let mut digest = [0; 32];
+            digest[..4].copy_from_slice(&id.to_le_bytes());
+            let keys = [5, 4096 - u64::from(id), 5];
+            held.remember(digest, graphs(&keys), 2048);
+            many |= held.runs.len() > 1;
+            assert!(held.runs.len() <= 12);
+            assert!(held.holders_of(any_graph(5)).eq(0..=id));
+            assert!(held.holders_of(any_graph(keys[1])).eq([id]));
+        }
+        assert!(many);
+        assert_eq!(held.addresses.len(), 2048);
     }
 
     /// The lookup by address returns the containers the walk over the whole

@@ -224,7 +224,11 @@ pub(crate) fn flow_control(insn: &Insn) -> FlowControl {
 /// The traversal's view of a decoded instruction (`crate::mips::Decoded`):
 /// flow, target, delay-slot control and register masks. Conditional
 /// branches carry a placeholder condition: only their link matters there.
-pub(crate) fn traversal_view(variant: Variant, insn: &Insn) -> crate::mips::Decoded {
+pub(crate) fn traversal_view(
+    variant: Variant,
+    insn: &Insn,
+    render_text: bool,
+) -> crate::mips::Decoded {
     use crate::mips::{BranchCondition, Control, Decoded, Operation};
     let register = |index: usize| match insn.ops[index] {
         Op::Gpr(register) => register,
@@ -253,7 +257,11 @@ pub(crate) fn traversal_view(variant: Variant, insn: &Insn) -> crate::mips::Deco
     Decoded {
         flow: flow_control(insn),
         target: insn.target,
-        text: insn.text(variant.names()),
+        text: if render_text {
+            insn.text(variant.names())
+        } else {
+            String::new()
+        },
         control,
         reads: insn.reads,
         writes: insn.writes,

@@ -1634,6 +1634,7 @@ fn run_lifted_forked(
     callees: &dyn CalleeSource,
     fork: Option<&mut SignatureFork<'_>>,
 ) -> Output {
+    let _timing = crate::wall::enter(crate::wall::Stage::Decompile);
     if profile.is_legacy() {
         let ssa = build_ssa(&ir);
         let decompilation = render(&ir, &ssa);
@@ -1717,28 +1718,39 @@ fn confidence(
     stats: &EmitStats,
     hidden_saves: usize,
 ) -> ConfidenceSummary {
-    let count = |test: fn(&calls::RecoveredCall) -> bool| {
-        calls.calls.iter().filter(|call| test(call)).count() as u32
-    };
-    let abi_assumed_calls = count(|call| call.assumption.is_some());
-    // A stack argument is a guess, and so is the convention of a callee
-    // that is handed a register the convention does not pass or that is
-    // taken to keep the return register.
-    let low_argument = calls.calls.iter().any(|call| {
-        call.lowest_confidence() == Some(Confidence::Low)
+    // Count recovered evidence and find the confidence floor together.
+    // A carried register and a kept result can lower the floor regardless
+    // of how the argument count was established.
+    let mut abi_assumed_calls = 0u32;
+    let mut prototype_calls = 0u32;
+    let mut documented_arc_signature_calls = 0u32;
+    let mut summary_calls = 0u32;
+    let mut heuristic_arity_calls = 0u32;
+    let mut low_argument = false;
+    for call in &calls.calls {
+        abi_assumed_calls += u32::from(call.assumption.is_some());
+        documented_arc_signature_calls += u32::from(
+            call.signature_evidence == Some(calls::SignatureEvidence::ObjcArcRuntimeContract),
+        );
+        match call.arity {
+            Source::Prototype => prototype_calls += 1,
+            Source::Heuristic => heuristic_arity_calls += 1,
+            Source::Summary => summary_calls += 1,
+            Source::AbiDefault | Source::Unknown => {}
+        }
+        low_argument = low_argument
+            || call.lowest_confidence() == Some(Confidence::Low)
             || call
                 .carried
                 .is_some_and(|carried| carried.confidence == Confidence::Low)
-            || call.keeps_result
-    });
+            || call.keeps_result;
+    }
     ConfidenceSummary {
         abi_assumed_calls,
-        prototype_calls: count(|call| call.arity == Source::Prototype),
-        documented_arc_signature_calls: count(|call| {
-            call.signature_evidence == Some(calls::SignatureEvidence::ObjcArcRuntimeContract)
-        }),
-        summary_calls: count(|call| call.arity == Source::Summary),
-        heuristic_arity_calls: count(|call| call.arity == Source::Heuristic),
+        prototype_calls,
+        documented_arc_signature_calls,
+        summary_calls,
+        heuristic_arity_calls,
         // Each register save left out of the text assumes that nothing
         // reaches its slot through another pointer.
         alias_assumptions: hidden_saves as u32,
@@ -1777,6 +1789,9 @@ mod frame_declaration_tests;
 /// tail call may enter: the starts left out of `ir` and the destinations of
 /// the graph's tail jumps.
 fn go_tail_targets(ir: &FunctionIr, side: &GraphSideInfo, callees: &dyn CalleeSource) -> Vec<u64> {
+    if side.tail_jumps.is_empty() && side.tail_targets.is_empty() {
+        return Vec::new();
+    }
     let jumped = ir
         .blocks
         .iter()
@@ -1829,6 +1844,7 @@ fn call_shapes(
     schema: u32,
     import_tails: bool,
 ) {
+    let _pass = crate::wall::enter(crate::wall::Stage::CallShapes);
     // The variables the builder named: `calls::prepare` names more.
     let built = mixed_tail_jumps.then_some(function.vars.len());
     // Bit 101: a register jump to a constant address a table declares a
@@ -2138,12 +2154,13 @@ fn native_forked(
     // The pair-results layer: the returns at which the builder observes
     // the second integer return register, and what the evidence says of
     // it (`pair_results`).
-    let pair_plan_of = |ir: &FunctionIr, side: Option<&GraphSideInfo>| {
+    type Convention = std::cell::OnceCell<Option<CallConvention>>;
+    let pair_plan_of = |ir: &FunctionIr, side: Option<&GraphSideInfo>, known: &Convention| {
         if !(calls_pass && profile.has_pair_results()) {
             return None;
         }
         let side = side?;
-        let convention = calls::function_convention(ir, Some(side), profile);
+        let convention = *known.get_or_init(|| calls::function_convention(ir, Some(side), profile));
         if profile.has_outputs_025_later() && super::results_i386::applies(side) {
             return super::results_i386::plan(side);
         }
@@ -2177,7 +2194,10 @@ fn native_forked(
         }
         read_results(&mut ir, side);
     }
-    let mut pair_plan = pair_plan_of(&ir, side.as_ref());
+    // The ABI probe can scan the full IR. After the i386 updates the
+    // function stays fixed until a successful tail-start retry replaces it.
+    let mut known_convention = Convention::new();
+    let mut pair_plan = pair_plan_of(&ir, side.as_ref(), &known_convention);
     let mut sites = float_sites_from(&ir, &float_hidden);
     // The returns whose result the code leaves in the floating-point
     // return register alone: that register is observed there, the integer
@@ -2233,10 +2253,12 @@ fn native_forked(
     // XMM0 to XMM7 (`calls::x64::callee_sites`).
     let sysv_callees = |ir: &FunctionIr,
                         side: Option<&GraphSideInfo>,
+                        known: &Convention,
                         direct: &[(u64, u64)],
                         sites: &mut super::xmm_results::Sites| {
         let sysv = Some(crate::ir::CallConvention::SysvAmd64);
-        (declares_floats == sysv && calls::function_convention(ir, side, profile) == sysv)
+        (declares_floats == sysv
+            && *known.get_or_init(|| calls::function_convention(ir, side, profile)) == sysv)
             .then(|| calls::x64::callee_sites(ir, direct, callees, sites))
             .flatten()
     };
@@ -2249,7 +2271,9 @@ fn native_forked(
             let abi =
                 calls::arm::platform(&side.format, &side.architecture, side.arm32_vfp_arguments)?;
             // Go's own functions, a wrapper that only jumps to one included.
-            let convention = match calls::function_convention(&ir, Some(side), profile)? {
+            let convention = match (*known_convention
+                .get_or_init(|| calls::function_convention(&ir, Some(side), profile)))?
+            {
                 crate::ir::CallConvention::Aapcs64 if !side.go_tail_targets.is_empty() => {
                     crate::ir::CallConvention::GoInternalArm64
                 }
@@ -2263,7 +2287,7 @@ fn native_forked(
         .flatten();
     let mut arm_floats = arm_abi
         .and_then(|abi| calls::arm::sites(&ir, abi, callees, &mut sites))
-        .or_else(|| sysv_callees(&ir, side.as_ref(), &direct, &mut sites));
+        .or_else(|| sysv_callees(&ir, side.as_ref(), &known_convention, &direct, &mut sites));
     // The hard-float AAPCS32 returns a floating-point result in D0.
     sites
         .returns
@@ -2317,9 +2341,7 @@ fn native_forked(
             }
         };
     side_registers_of(&ir, side.as_ref(), &mut sites);
-    if let Some(side) = side.as_mut() {
-        side.float_sites = sites.clone();
-    }
+    let left_floats = sites.left_floats;
     // The instructions that order the memory accesses around them, by the
     // graph's processor (`memory_order`).
     let ordered = BuildOptions {
@@ -2338,9 +2360,13 @@ fn native_forked(
                         side: Option<&mut GraphSideInfo>,
                         sites: &mut super::xmm_results::Sites,
                         options: &BuildOptions| {
+        // A second request changes only the observations passed to
+        // lowering. Tail trimming can change the IR, so each such retry
+        // must create its own outline. Preserve the error path below.
+        let outline = ssa_build::Outline::of(ir, options);
         let build = |side: Option<&GraphSideInfo>, sites: &super::xmm_results::Sites| {
-            ssa_build::build_with_float_sites(
-                ir,
+            ssa_build::build_outlined(
+                outline.as_ref().map_err(|error| *error)?,
                 options,
                 &objc_arc_calls,
                 &stack_checks,
@@ -2350,26 +2376,32 @@ fn native_forked(
             )
         };
         let built = build(side.as_deref(), sites);
-        let Ok(first) = &built else {
+        let convention = sites.asks_beside;
+        let request = built.as_ref().ok().and_then(|first| {
+            let asked = super::entry_registers::sites(ir, convention, &first.asks, callees);
+            (asked != super::entry_registers::Asked::default()).then_some((asked, first.stats.work))
+        });
+        // Transfer the finished observations once, including on failure.
+        // Keep the original request flag unless a second build consumed it.
+        let Some((asked, work)) = request else {
+            if let Some(side) = side {
+                side.float_sites = std::mem::take(sites);
+            }
             return (built, 0);
         };
-        let convention = sites.asks_beside.take();
-        let asked = super::entry_registers::sites(ir, convention, &first.asks, callees);
-        if asked == super::entry_registers::Asked::default() {
-            return (built, 0);
-        }
+        drop(built);
+        sites.asks_beside = None;
         sites.entry_inputs = asked.inputs;
         sites.left_behind = asked.behind;
         sites.entry_jumps = asked.jumps;
-        let work = first.stats.work;
         let Some(side) = side else {
             return (build(None, sites), work);
         };
         for (callee, (convention, left)) in asked.left {
             super::left_registers::note(side, callee, convention, left);
         }
-        side.float_sites = sites.clone();
-        (build(Some(side), sites), work)
+        side.float_sites = std::mem::take(sites);
+        (build(Some(side), &side.float_sites), work)
     };
     // Construction work spent on builds that were discarded for a retry,
     // charged against the function's budget with the kept build's own.
@@ -2480,7 +2512,8 @@ fn native_forked(
                     super::results_i386::note_left_out(&mut trimmed_side, &untrimmed, &starts);
                     read_results(&mut again, &mut trimmed_side);
                 }
-                let mut retry_plan = pair_plan_of(&again, Some(&trimmed_side));
+                let retry_convention = Convention::new();
+                let mut retry_plan = pair_plan_of(&again, Some(&trimmed_side), &retry_convention);
                 let mut retry_sites = float_sites_from(&again, &retry_hidden);
                 float_alone(&again, &retry_hidden, &mut retry_sites, &mut retry_plan);
                 let decided = read_by_callers(&again, beside, &retry_sites.float_alone);
@@ -2498,12 +2531,18 @@ fn native_forked(
                 let retry_arm = arm_abi
                     .and_then(|abi| calls::arm::sites(&again, abi, callees, &mut retry_sites))
                     .or_else(|| {
-                        sysv_callees(&again, Some(&trimmed_side), &direct, &mut retry_sites)
+                        sysv_callees(
+                            &again,
+                            Some(&trimmed_side),
+                            &retry_convention,
+                            &direct,
+                            &mut retry_sites,
+                        )
                     });
                 retry_sites
                     .returns
                     .extend(calls::arm32_vfp_returns(&again, Some(&trimmed_side)));
-                retry_sites.left_floats = sites.left_floats;
+                retry_sites.left_floats = left_floats;
                 if let Some(plan) = &retry_plan {
                     retry_sites.second_returns = plan.returns.clone();
                     retry_sites.received = plan.received;
@@ -2523,7 +2562,6 @@ fn native_forked(
                     retry_sites.left_returns = plan.observed();
                 }
                 side_registers_of(&again, Some(&trimmed_side), &mut retry_sites);
-                trimmed_side.float_sites = retry_sites.clone();
                 let (retried, asked) = build_asking(
                     &again,
                     Some(&mut trimmed_side),
@@ -2570,6 +2608,7 @@ fn native_forked(
                 discarded_work = earlier.saturating_add(asked);
                 *side = trimmed_side;
                 ir = again;
+                known_convention = retry_convention;
                 float_hidden = retry_hidden;
                 arm_floats = retry_arm;
                 pair_plan = retry_plan;
@@ -2633,7 +2672,7 @@ fn native_forked(
             // cancelled run skips the stages left and returns the flat
             // listing, which its caller discards.
             let mut cancelled = super::cancel::requested();
-            let read_members = super::left_floats::read_members(&function, sites.left_floats);
+            let read_members = super::left_floats::read_members(&function, left_floats);
             let simplify = (profile.passes.contains(PassSet::SIMPLIFY) && !cancelled).then(|| {
                 let options = simplify::Options {
                     work_budget: options
@@ -2738,11 +2777,9 @@ fn native_forked(
                 {
                     discharge_terminal_noreturn_abi(&mut function, side);
                 }
-                // It takes a walk over the effects of the function.
-                let convention = std::cell::OnceCell::new();
                 let convention = || {
-                    let find = || calls::function_convention(&ir, side.as_ref(), profile);
-                    *convention.get_or_init(find)
+                    *known_convention
+                        .get_or_init(|| calls::function_convention(&ir, side.as_ref(), profile))
                 };
                 // The return-targets layer: a register return whose target
                 // provably is not the caller's link is an indirect jump.
@@ -2814,7 +2851,7 @@ fn native_forked(
                 if profile.has_outputs_025_later() {
                     super::left_floats::name_constants(&ir, &mut function);
                     super::left_floats::settle_joins(&mut function, callees);
-                    super::left_floats::settle(&mut function, sites.left_floats, &read_members);
+                    super::left_floats::settle(&mut function, left_floats, &read_members);
                     super::no_convention::settle(&ir, side.as_ref(), profile, &mut function);
                 }
                 let spent = if profile.has_outputs_025_later() {
@@ -2823,6 +2860,7 @@ fn native_forked(
                     Vec::new()
                 };
                 let read_since = super::read_since::ReadSince::new(&ir, spent);
+                let _pass = crate::wall::enter(crate::wall::Stage::RecoverCalls);
                 let mut table = calls::recover_with_objc_arc(
                     &function,
                     callees,
@@ -2849,6 +2887,7 @@ fn native_forked(
                             &side.float_sites.uncounted
                         }),
                 );
+                drop(_pass);
                 // What such a pop left in RAX is no result, unless a call
                 // may take the value it pushed.
                 super::made_room::leave_returns(&mut function, &table);
@@ -3301,12 +3340,14 @@ fn typed_text(
     work_budget: u64,
     purpose: Purpose,
 ) -> TypedText {
+    let _timing = crate::wall::enter(crate::wall::Stage::TypedText);
     let with_provenance = purpose == Purpose::Output;
     let mut fallback = None;
     let mut emitted = None;
     let provenance;
     let mixed_parameters;
     if profile.renders_constant_literals() {
+        let _pass = crate::wall::enter(crate::wall::Stage::ResolveNames);
         table.constants = if profile.has_names() {
             super::names::resolve(
                 function,
@@ -3411,6 +3452,7 @@ fn typed_text(
         }
     });
     let summarized = |function: &hir::Function| {
+        let _pass = crate::wall::enter(crate::wall::Stage::Summary);
         let mut summary = summary::summarize(
             function,
             &table,
@@ -3607,6 +3649,7 @@ fn typed_text(
     };
     let jump_tables = side.map_or(&[][..], |side| &side.jump_tables[..]);
     let mut types = side.filter(|_| profile.has_library_types()).map(|side| {
+        let _pass = crate::wall::enter(crate::wall::Stage::InferTypes);
         let mut typing = super::library_types::infer_all(
             function,
             &table,
@@ -3628,7 +3671,7 @@ fn typed_text(
             profile.has_pointer_evidence(),
             profile.has_forwarded_pointers(),
         );
-        typing.forgot_void_results(forgotten.clone());
+        typing.forgot_void_results(forgotten);
         typing.unread_by_callers(unread.clone());
         typing.share_struct_pointees(profile.has_wrapper_struct_pointers());
         typing
@@ -3859,7 +3902,11 @@ fn typed_text(
             // The status of the function is the status of what
             // was emitted: an assumed convention alone does not
             // make it partial, and is counted instead.
+            let vfp_exit = function.has_issue(IssueKind::ArmVfpExitState);
             function.status = match decompilation.status {
+                // Showing every register expression resolves a rendering
+                // question only. Keep the unresolved ABI on the SSA axis.
+                DecompilationStatus::Complete if vfp_exit => Status::Partial,
                 DecompilationStatus::Complete => Status::Complete,
                 DecompilationStatus::Partial => Status::Partial,
                 DecompilationStatus::Unsupported => Status::Unsupported,
@@ -3874,6 +3921,7 @@ fn typed_text(
             if stack_words {
                 assumed.min = Confidence::Low;
             }
+            assumed.undecided_result |= vfp_exit;
             decompilation.confidence = Some(assumed.clone());
             provenance = with_provenance.then(|| {
                 Box::new(provenance::build(

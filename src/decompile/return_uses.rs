@@ -1337,6 +1337,9 @@ fn call_sites(calls: impl Iterator<Item = (u64, u64)>) -> impl Iterator<Item = (
     calls.filter_map(|(target, next)| Some((target, next.checked_sub(5)?)))
 }
 
+#[path = "cost_order.rs"]
+mod cost_order;
+
 impl CallOrder {
     /// `calls` are `(target, return address)` of `call rel32` instructions,
     /// `jumps` `(target, jump address)` of direct jumps taken as tail calls.
@@ -1425,7 +1428,63 @@ impl CallOrder {
     fn from_aarch64_code(
         entries: &[u64],
         whole: &[Range<u64>],
+        read: impl FnMut(u64, &mut [u8]) -> Option<usize>,
+    ) -> Option<Self> {
+        Self::from_aligned_code(entries, whole, read, |address, raw| {
+            let word = u32::from_le_bytes(raw);
+            if !matches!(word & 0xfc00_0000, 0x9400_0000 | 0x1400_0000) {
+                return None;
+            }
+            // imm26 is sign-extended and expressed in words.
+            let offset = (i64::from((word << 6) as i32) >> 6) * 4;
+            Some(address.wrapping_add_signed(offset))
+        })
+    }
+
+    /// MIPS32/64 ELF direct transfers order candidates only. The ordinary
+    /// analyzer still decides whether a site actually calls the target.
+    #[cold]
+    pub(crate) fn for_mips_image(image: &Image, entries: &[u64]) -> Option<Self> {
+        if image.info.format != "elf" {
+            return None;
+        }
+        let variant = crate::mips64::Variant::for_architecture(&image.info.architecture)?;
+        Self::from_aligned_code(
+            entries,
+            &CallerIndex::whole_code(image),
+            |at, buffer| image.read_code_into(at, buffer).ok().map(<[u8]>::len),
+            |address, raw| Self::mips_target(variant, address, raw),
+        )
+    }
+
+    fn mips_target(variant: crate::mips64::Variant, address: u64, raw: [u8; 4]) -> Option<u64> {
+        let word = variant.word(raw);
+        match word >> 26 {
+            // J and JAL use the high bits of the delay slot's address.
+            2 | 3 => Some(
+                (variant.advance(address, 4) & !0x0fff_ffff) | (u64::from(word & 0x03ff_ffff) << 2),
+            ),
+            // BLTZAL, BGEZAL and their branch-likely forms.
+            1 if matches!((word >> 16) & 31, 16..=19) => {
+                let offset = i64::from(word as i16) * 4;
+                Some(
+                    variant.advance(address, 4).wrapping_add_signed(offset)
+                        & if variant.address_space_end() == 1 << 32 {
+                            u64::from(u32::MAX)
+                        } else {
+                            u64::MAX
+                        },
+                )
+            }
+            _ => None,
+        }
+    }
+
+    fn from_aligned_code(
+        entries: &[u64],
+        whole: &[Range<u64>],
         mut read: impl FnMut(u64, &mut [u8]) -> Option<usize>,
+        target_of: impl Fn(u64, [u8; 4]) -> Option<u64>,
     ) -> Option<Self> {
         if whole.is_empty() {
             return None;
@@ -1449,15 +1508,11 @@ impl CallOrder {
                         return None;
                     }
                     for (index, word) in words.enumerate() {
-                        let word = u32::from_le_bytes([word[0], word[1], word[2], word[3]]);
-                        if !matches!(word & 0xfc00_0000, 0x9400_0000 | 0x1400_0000) {
-                            continue;
-                        }
                         let address = at + 4 * index as u64;
-                        // imm26 is sign-extended and expressed in words.
-                        let offset = (i64::from((word << 6) as i32) >> 6) * 4;
-                        let target = address.wrapping_add_signed(offset);
-                        if whole.iter().any(|range| range.contains(&target)) {
+                        let raw = [word[0], word[1], word[2], word[3]];
+                        if let Some(target) = target_of(address, raw)
+                            && whole.iter().any(|range| range.contains(&target))
+                        {
                             add(target, address);
                         }
                     }
@@ -1518,7 +1573,8 @@ impl CallOrder {
         edges.truncate(u32::MAX as usize);
         let mut offsets = vec![0u32; count + 1];
         Self::edge_offsets(&mut offsets, edges.iter().map(|&(caller, _)| caller));
-        let ranks = Self::rank_edges(&offsets, &edges);
+        let mut ranks = Self::rank_edges(&offsets, &edges);
+        cost_order::apply(entries, &edges, &mut ranks);
 
         // Reuse the forward offsets to build the reverse caller list.
         offsets.fill(0);
@@ -1624,6 +1680,54 @@ impl CallOrder {
                 .get(caller)
                 .is_none_or(|started| !started.load(std::sync::atomic::Ordering::Relaxed))
         })
+    }
+}
+
+#[test]
+fn mips_signature_order_checks_endian_calls_and_short_reads() {
+    use crate::mips64::{Abi, Variant};
+    let entries = [0x1000, 0x1008, 0x1010];
+    for big in [false, true] {
+        let variant = Variant::new(Abi::O32, big);
+        let encode = |word: u32| {
+            if big {
+                word.to_be_bytes()
+            } else {
+                word.to_le_bytes()
+            }
+        };
+        // JAL 0x1008, then BAL 0x1010. The delay slots contain nops.
+        let code: Vec<_> = [0x0c00_0402, 0, 0x0411_0001, 0, 0x03e0_0008, 0]
+            .into_iter()
+            .flat_map(encode)
+            .collect();
+        let run = |size: usize| {
+            CallOrder::from_aligned_code(
+                &entries,
+                std::slice::from_ref(&(0x1000..0x1018)),
+                |at, buf| {
+                    let offset = usize::try_from(at - 0x1000).ok()?;
+                    let n = size.min(buf.len());
+                    buf[..n].copy_from_slice(&code[offset..offset + n]);
+                    Some(n)
+                },
+                |at, raw| CallOrder::mips_target(variant, at, raw),
+            )
+        };
+        let order = run(8).unwrap();
+        assert!(order.rank(2) < order.rank(1) && order.rank(1) < order.rank(0));
+        assert!(order.awaits_caller(2));
+        order.start(1);
+        assert!(order.callers_started(2));
+        assert!(run(3).is_none());
+        assert_eq!(
+            CallOrder::mips_target(variant, 0x0fff_fffc, encode(0x0c00_0000)),
+            Some(0x1000_0000)
+        );
+        assert_eq!(
+            CallOrder::mips_target(variant, 0x1008, encode(0x0411_fffd)),
+            Some(0x1000)
+        );
     }
 }
 

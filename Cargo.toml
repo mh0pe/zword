@@ -1,6 +1,6 @@
 [package]
 name = "zword"
-version = "0.2.6"
+version = "0.3.0-rc.1"
 edition = "2024"
 # The oldest toolchain that builds every target with the locked dependencies
 # (ra_ap_* 0.0.360 declare 1.98); checked with `cargo +1.98.1 check --all-targets`.
@@ -20,10 +20,26 @@ exclude = [
     "tests/prototypes/benchmark_imports.tsv",
 ]
 
+[target.'cfg(all(target_endian = "little", any(all(any(target_arch = "x86_64", target_arch = "aarch64"), any(target_os = "linux", target_os = "macos", target_os = "windows", target_os = "android", target_os = "ios")), all(target_arch = "arm", any(target_os = "linux", target_os = "android")))))'.dependencies]
+ring = { version = "=0.17.14", default-features = false, optional = true }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+io-uring = { version = "=0.7.17", optional = true }
+
 [features]
+# Probe io_uring for private Linux TSV files. Portable writes remain available.
+async-export = ["dep:io-uring"]
+default = ["blake3-sections"]
+# Opt-in CPU-dispatched SHA-256 on supported hosts. The normal build keeps
+# the existing RustCrypto dispatch path for these operations.
+native-sha256 = ["dep:ring"]
+# ZWDBAT04 for new projects. Existing projects keep their format until
+# explicitly migrated. ZWORD_BATCH_FORMAT=03 opts out for new projects.
+blake3-sections = ["dep:blake3"]
 # mimalloc as the global allocator: 10 to 17% less sweep CPU, 24 to 46% more
 # peak RSS (benchmarks/results/speed-batch7). Off by default.
 mimalloc = ["dep:mimalloc"]
+function-profile = ["mimalloc"]
 # The ZWORD_BENCH_* environment switches: experimental store writers and
 # measurement paths that the benchmark harnesses compare (`bench_switch!` in
 # src/capsule.rs). Off by default and in every release build. Without it the
@@ -39,7 +55,8 @@ bench-switches = []
 #   capsule, patch, source_index, store;
 # - at the top of a module: capsule::unnamed, isolation::os_limits (Job
 #   Objects, setrlimit, proc_pid_rusage), macos_path_trust, patch::write,
-#   secret, store::import_paths, store::trust, and the inline module
+#   secret, store::import_paths, store::trust, and the inline modules
+#   sweep::placement::affinity (Linux worker CPU masks) and
 #   windows_path_trust::windows_profile;
 # - on single functions: annotations (one), artifact (two), patch::write
 #   (one more), sweep::export (six), and the MCP server's security module
@@ -82,6 +99,7 @@ anyhow = "1.0"
 mimalloc = { version = "=0.1.52", optional = true, features = ["v2"] }
 axum = "0.8"
 base64 = "0.23"
+blake3 = { version = "=1.8.2", optional = true }
 clap = { version = "4.5", features = ["derive"] }
 ctr = "0.9"
 # The zlib-rs backend (zip enables it too): batch containers switch one
@@ -97,6 +115,8 @@ hmac = "0.12"
 # encoder and the gas, intel, nasm and fast formatters are not used.
 iced-x86 = { version = "1.21", default-features = false, features = ["std", "decoder", "encoder", "op_code_info", "instr_info", "masm"] }
 lzfse_rust = "0.2.1"
+# Runtime CPU dispatch for byte scans with a portable fallback.
+memchr = "2.8"
 object = "0.41"
 p256 = { version = "0.14", default-features = false, features = ["arithmetic", "ecdh", "pem", "pkcs8", "std"] }
 quick-xml = "0.41"

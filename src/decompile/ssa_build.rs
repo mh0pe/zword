@@ -255,6 +255,32 @@ pub enum Reach {
     Dropped(u32),
 }
 
+/// The CFG builds predecessor lists by visiting each source block in
+/// increasing order. Renaming contributes exactly one input per edge, so
+/// the source block itself is a sort key for predecessor order.
+fn order_phi_inputs(inputs: &mut [(BlockId, Reach)]) {
+    inputs.sort_unstable_by_key(|&(from, _)| from);
+}
+
+#[test]
+fn phi_input_order_matches_predecessor_rank_for_wide_joins() {
+    for count in [0, 1, 2, 3, 8, 65, 257] {
+        let preds: Vec<BlockId> = (0..count).map(|i| 5 + 7 * i).collect();
+        let mut inputs: Vec<_> = preds
+            .iter()
+            .rev()
+            .map(|&from| (from, Reach::Value(from + 1)))
+            .collect();
+        if count > 2 {
+            inputs.rotate_left(count as usize / 3);
+        }
+        let mut reference = inputs.clone();
+        reference.sort_by_key(|(from, _)| preds.iter().position(|pred| pred == from).unwrap());
+        order_phi_inputs(&mut inputs);
+        assert_eq!(inputs, reference);
+    }
+}
+
 #[derive(Debug, Clone, Default)]
 pub struct Bindings {
     /// Reads by an instruction's effects, of the state before it.
@@ -366,7 +392,7 @@ pub(super) fn build_with_float_sites(
     float_sites: &FloatSites,
 ) -> Result<Build, BuildError> {
     build_outlined(
-        Outline::of(ir, options)?,
+        &Outline::of(ir, options)?,
         options,
         objc_arc_calls,
         darwin_stack_checks,
@@ -398,7 +424,7 @@ impl<'a> Outline<'a> {
     pub(crate) fn build(self, options: &BuildOptions) -> Result<Build, BuildError> {
         let none = &BTreeMap::new();
         build_outlined(
-            self,
+            &self,
             options,
             none,
             &BTreeMap::new(),
@@ -447,8 +473,11 @@ impl<'a> Outline<'a> {
     }
 }
 
-fn build_outlined(
-    Outline { ir, cfg, budget }: Outline<'_>,
+/// Callers may change register observations while holding the input IR
+/// fixed. Borrow the immutable graph and dominators, but restart each
+/// lowering at exactly the work budget remaining after CFG construction.
+pub(super) fn build_outlined(
+    outline: &Outline<'_>,
     options: &BuildOptions,
     objc_arc_calls: &BTreeMap<u64, ObjcArcRegister>,
     darwin_stack_checks: &BTreeMap<u64, u64>,
@@ -456,24 +485,34 @@ fn build_outlined(
     callee_overwrites_preserved: &[(u64, Vec<String>)],
     float_sites: &FloatSites,
 ) -> Result<Build, BuildError> {
+    let _timing = crate::wall::enter(crate::wall::Stage::Ssa);
     let mut builder = Builder::new(
-        ir,
+        outline.ir,
         options,
-        cfg,
-        budget,
+        &outline.cfg,
+        outline.budget.clone(),
         objc_arc_calls,
         darwin_stack_checks,
         keeps_darwin_stack_check_x12,
         callee_overwrites_preserved,
     );
     builder.float_sites = float_sites;
-    builder.collect().map_err(stop_error)?;
+    {
+        let _pass = crate::wall::enter(crate::wall::Stage::Collect);
+        builder.collect().map_err(stop_error)?;
+    }
     if let Some(cpu) = options.memory_order {
         builder.order_points(cpu);
     }
-    builder.solve().map_err(BuildError::Limit)?;
-    builder.place_phis().map_err(BuildError::Limit)?;
-    builder.rename().map_err(stop_error)?;
+    {
+        let _pass = crate::wall::enter(crate::wall::Stage::Liveness);
+        builder.solve().map_err(BuildError::Limit)?;
+        builder.place_phis().map_err(BuildError::Limit)?;
+    }
+    {
+        let _pass = crate::wall::enter(crate::wall::Stage::Rename);
+        builder.rename().map_err(stop_error)?;
+    }
     builder.finish().map_err(BuildError::Limit)
 }
 
@@ -783,6 +822,7 @@ struct Cfg {
 
 impl Cfg {
     fn build(ir: &FunctionIr, budget: &mut Budget) -> Result<Self, Stop> {
+        let _pass = crate::wall::enter(crate::wall::Stage::Cfg);
         budget.enter(Stage::Cfg);
         if ir.blocks.len() > MAX_BLOCKS {
             return Err(budget.limit().into());
@@ -4264,9 +4304,23 @@ type VarList = smallvec::SmallVec<[VarId; 8]>;
 const VECTOR_REGISTER_START: usize = 31;
 const STACK_POINTER_REGISTER: usize = VECTOR_REGISTER_START + 32;
 const X64_INTEGER_START: usize = STACK_POINTER_REGISTER + 1;
-const REGISTER_SLOTS: usize = X64_INTEGER_START + 16;
+const ARM32_INTEGER_START: usize = X64_INTEGER_START + 16;
+const ARM32_DOUBLE_START: usize = ARM32_INTEGER_START + 16;
+const MIPS_INTEGER_START: usize = ARM32_DOUBLE_START + 32;
+const REGISTER_SLOTS: usize = MIPS_INTEGER_START + 32;
 const NO_VAR: VarId = VarId::MAX;
 const _: () = assert!(MAX_VARIABLES <= NO_VAR as usize);
+
+// Only canonical names have a direct slot. Alternate spellings in a
+// stored or synthetic graph must remain distinct variables.
+fn numbered_slot(digits: &str, start: usize, count: usize) -> Option<usize> {
+    let index = match digits.as_bytes() {
+        [d @ b'0'..=b'9'] => usize::from(*d - b'0'),
+        [t @ b'1'..=b'3', d @ b'0'..=b'9'] => usize::from(*t - b'0') * 10 + usize::from(*d - b'0'),
+        _ => return None,
+    };
+    (index < count).then_some(start + index)
+}
 
 fn register_slot(root: &str) -> Option<usize> {
     match root.as_bytes().first() {
@@ -4275,6 +4329,11 @@ fn register_slot(root: &str) -> Option<usize> {
             aarch64_vector_index(root).map(|index| VECTOR_REGISTER_START + usize::from(index))
         }
         Some(b's') if root == "sp" => Some(STACK_POINTER_REGISTER),
+        Some(b'a') => match root.strip_prefix("arm_r") {
+            Some(digits) => numbered_slot(digits, ARM32_INTEGER_START, 16),
+            None => numbered_slot(root.strip_prefix("arm_d")?, ARM32_DOUBLE_START, 32),
+        },
+        Some(b'm') => numbered_slot(root.strip_prefix("mips_r")?, MIPS_INTEGER_START, 32),
         // Only exact roots share these slots. The register's encoding
         // indexes the lookup table, never the first-seen variable list.
         Some(b'r') => {
@@ -4300,6 +4359,28 @@ fn register_slot(root: &str) -> Option<usize> {
             Some(X64_INTEGER_START + index)
         }
         _ => None,
+    }
+}
+
+#[test]
+fn arm_and_mips_slots_preserve_widths_and_first_seen_order() {
+    let budget = Budget::new(10_000);
+    let mut vars = Vars::default();
+    for (prefix, count) in [("mips_r", 32), ("arm_d", 32), ("arm_r", 16)] {
+        for n in (0..count).rev() {
+            let root = format!("{prefix}{n}");
+            let id = vars.list.len() as VarId;
+            assert!(register_slot(&root).is_some());
+            assert_eq!(vars.intern_register(&root, &budget).ok(), Some(id));
+            assert_eq!(vars.lookup_register(&root), Some(id));
+            assert_eq!(vars.list[usize::from(id)].bits, root_bits(&root));
+        }
+    }
+    for root in [
+        "arm_r00", "arm_r16", "arm_d32", "arm_d-1", "mips_r32", "mips_r+3", "mips_r",
+    ] {
+        assert_eq!(register_slot(root), None);
+        assert_eq!(vars.lookup_register(root), None);
     }
 }
 
@@ -4360,7 +4441,9 @@ impl Vars {
         let id = self.next_id(budget)?;
         let bits = if let Some(slot) = slot {
             self.register_slots[slot] = id;
-            if (VECTOR_REGISTER_START..STACK_POINTER_REGISTER).contains(&slot) {
+            if slot >= ARM32_INTEGER_START {
+                root_bits(root)
+            } else if (VECTOR_REGISTER_START..STACK_POINTER_REGISTER).contains(&slot) {
                 128
             } else {
                 64
@@ -4626,7 +4709,7 @@ struct Builder<'a> {
     callee_overwrites_preserved: &'a [(u64, Vec<String>)],
     /// Where floating-point values are observed (`build_with_float_sites`).
     float_sites: &'a FloatSites,
-    cfg: Cfg,
+    cfg: &'a Cfg,
     budget: Budget,
     vars: Vars,
     /// Per HIR instruction index.
@@ -4644,11 +4727,17 @@ struct Builder<'a> {
     exit_uses: BitMatrix,
     live: Option<liveness::Liveness>,
     call_masks: Vec<((CallConvention, bool), Vec<u64>)>,
+    // Reused by liveness and rename. The MIPS suffix applies only to
+    // MIPS returns under a schema that models its calling convention.
+    preserved: VarList,
+    mips_preserved: VarList,
     // Renaming state.
     function: Function,
     block_phis: PhiArena,
-    /// A phi's inputs, one per predecessor: most phis join two paths.
-    phi_inputs: IdMap<ValueId, smallvec::SmallVec<[(BlockId, Reach); 2]>>,
+    /// Placement assigns the first consecutive value IDs to phis, before
+    /// renaming materializes any other value. Index by ID throughout both
+    /// fixed points. The two-input case stays inline.
+    phi_inputs: Vec<smallvec::SmallVec<[(BlockId, Reach); 2]>>,
     /// The definitions in scope per variable, innermost last. Most
     /// variables hold one or two at a time.
     stacks: Vec<smallvec::SmallVec<[Reach; 2]>>,
@@ -4682,7 +4771,7 @@ impl<'a> Builder<'a> {
     fn new(
         ir: &'a FunctionIr,
         options: &'a BuildOptions,
-        cfg: Cfg,
+        cfg: &'a Cfg,
         budget: Budget,
         objc_arc_calls: &'a BTreeMap<u64, ObjcArcRegister>,
         darwin_stack_checks: &'a BTreeMap<u64, u64>,
@@ -4711,6 +4800,8 @@ impl<'a> Builder<'a> {
             exit_uses: BitMatrix::new(0, 0),
             live: None,
             call_masks: Vec::new(),
+            preserved: VarList::new(),
+            mips_preserved: VarList::new(),
             function: Function {
                 entry: ir.entry,
                 source_schema_version: ir.schema_version,
@@ -5211,6 +5302,27 @@ impl<'a> Builder<'a> {
         for (convention, darwin_stack_check) in conventions {
             self.call_mask(convention, darwin_stack_check);
         }
+        // Every return uses the same variable table and convention masks.
+        // Filter in the original candidate order, even on mixed graphs.
+        if self
+            .cfg
+            .nodes
+            .iter()
+            .any(|node| node.exit == NodeExit::Return)
+        {
+            let observed = |root: &&str| {
+                let var = self.vars.lookup_register(root)?;
+                let kept = STACK_POINTERS.contains(root)
+                    || *root == "mips_r29"
+                    || self
+                        .call_masks
+                        .iter()
+                        .all(|((abi, _), _)| abi.preserves_register(root));
+                kept.then_some(var)
+            };
+            self.preserved = PRESERVED_CANDIDATES.iter().filter_map(observed).collect();
+            self.mips_preserved = MIPS_PRESERVED.iter().filter_map(observed).collect();
+        }
         self.uses = BitMatrix::new(blocks, variables);
         self.defs = BitMatrix::new(blocks, variables);
         self.any_reads = BitMatrix::new(blocks, variables);
@@ -5435,23 +5547,12 @@ impl<'a> Builder<'a> {
                 let mips = if kind == ReturnKind::Mips
                     && self.ir.schema_version >= crate::ir::MIPS_O32_IR_SCHEMA_VERSION
                 {
-                    MIPS_PRESERVED
+                    self.mips_preserved.as_slice()
                 } else {
                     &[]
                 };
-                for root in PRESERVED_CANDIDATES.iter().chain(mips) {
-                    // A register some call in this function clobbers under
-                    // its convention is not one this function preserves.
-                    let preserved = STACK_POINTERS.contains(root)
-                        || *root == "mips_r29"
-                        || self
-                            .call_masks
-                            .iter()
-                            .all(|((convention, _), _)| convention.preserves_register(root));
-                    if preserved
-                        && let Some(var) = lookup(root)
-                        && !result.iter().any(|(_, seen)| *seen == var)
-                    {
+                for &var in self.preserved.iter().chain(mips) {
+                    if !result.iter().any(|(_, seen)| *seen == var) {
                         result.push((RetLoc::Preserved(var), var));
                     }
                 }
@@ -5516,11 +5617,22 @@ impl<'a> Builder<'a> {
     /// definitions, kept only where the variable is live in.
     fn place_phis(&mut self) -> Result<(), LimitHit> {
         self.budget.enter(Stage::PhiPlacement);
+        // Straight-line leaf functions and wrappers have no joins. The
+        // implicit edge to the entry matters if it also has a back edge.
+        // A frontier walk would charge no work on this path.
+        if self.cfg.predecessors.first().is_some_and(|p| p.is_empty())
+            && self.cfg.predecessors.iter().all(|p| p.len() < 2)
+        {
+            return Ok(());
+        }
         let frontiers: Vec<dom::Edges> =
             dom::frontiers_from(&self.cfg.tree, &self.cfg.predecessors, &mut self.budget)?;
         let blocks = self.cfg.nodes.len();
         let live = self.live.as_ref().expect("liveness is solved first");
         // Only a variable live into some join can need a phi.
+        if !self.cfg.predecessors.iter().any(|preds| preds.len() >= 2) {
+            return Ok(());
+        }
         let mut candidates = vec![0u64; live.live_in.words()];
         for block in 0..blocks {
             if self.cfg.predecessors[block].len() >= 2 {
@@ -5529,7 +5641,10 @@ impl<'a> Builder<'a> {
                 }
             }
         }
-        let candidates: Vec<usize> = iter_bits(&candidates).collect();
+        let mut candidates = iter_bits(&candidates).peekable();
+        if candidates.peek().is_none() {
+            return Ok(());
+        }
         let mut placed = vec![u32::MAX; blocks];
         let mut queued = vec![u32::MAX; blocks];
         let mut work = Vec::new();
@@ -5564,6 +5679,7 @@ impl<'a> Builder<'a> {
         self.block_phis
             .items
             .reserve_exact(phis.len().min(MAX_VALUES));
+        self.phi_inputs.reserve_exact(phis.len().min(MAX_VALUES));
         for (block, var) in phis {
             let info = &self.var_list()[usize::from(var)];
             let (bits, class) = (info.bits, info.class);
@@ -5582,6 +5698,8 @@ impl<'a> Builder<'a> {
                     Stop::Limit(limit) => limit,
                     _ => self.budget.limit(),
                 })?;
+            debug_assert_eq!(self.phi_inputs.len(), id as usize);
+            self.phi_inputs.push(smallvec::SmallVec::new());
             self.block_phis.push(block, (var, id));
         }
         Ok(())
@@ -6256,10 +6374,7 @@ impl<'a> Builder<'a> {
                     Some(reach) => reach,
                     None => Reach::Value(self.materialize(var)?),
                 };
-                self.phi_inputs
-                    .entry(phi)
-                    .or_default()
-                    .push((block as BlockId, reach));
+                self.phi_inputs[phi as usize].push((block as BlockId, reach));
             }
         }
         self.function.blocks[block] = Block {
@@ -6343,20 +6458,24 @@ impl<'a> Builder<'a> {
     /// directly or through other such phis, says nothing a single unknown
     /// does not: it becomes one, with every merged cause in its origin.
     fn resolve_phis(&mut self) -> Result<(), LimitHit> {
-        let phis: Vec<ValueId> = self
-            .function
-            .blocks
-            .iter()
-            .flat_map(|block| block.phis.iter().copied())
-            .collect();
+        // Placement follows (block, variable) order, the same order as
+        // scanning the output blocks and their phi lists.
+        let mut open: Vec<ValueId> = (0..self.phi_inputs.len() as ValueId).collect();
+        // A straight-line function has no joins. Keep the zero-cost
+        // cancellation check of the empty fixed point where it applies.
+        if open.is_empty() {
+            if self.options.win64_xmm0_joins
+                && self.vars.lookup_register("xmm0").is_none()
+                && self.float_sites.left_behind.is_empty()
+            {
+                self.budget.spend(0)?;
+            }
+            return Ok(());
+        }
         // Greatest fixed point: assume every phi merges only unknowns and
         // withdraw the assumption wherever another value flows in.
         let mut merged = vec![false; self.function.values.len()];
-        for &phi in &phis {
-            merged[phi as usize] = true;
-        }
-        // The phis still assumed so, in order.
-        let mut open = phis.clone();
+        merged[..open.len()].fill(true);
         // The work of the last round, which looked at what stays merged.
         let mut round;
         loop {
@@ -6367,8 +6486,8 @@ impl<'a> Builder<'a> {
                 let phi = open[at];
                 let inputs = self
                     .phi_inputs
-                    .get(&phi)
-                    .map_or(&[][..], |inputs| inputs.as_slice());
+                    .get(phi as usize)
+                    .map_or(&[][..], |row| row.as_slice());
                 let work = inputs.len() as u64 + 1;
                 round += work;
                 self.budget.spend(work)?;
@@ -6392,25 +6511,30 @@ impl<'a> Builder<'a> {
         // that never names XMM0 none does.
         let floats = self.options.win64_xmm0_joins && self.vars.lookup_register("xmm0").is_some();
         if floats || !self.float_sites.left_behind.is_empty() {
-            self.keep_result_joins(&phis, &open, &mut merged)?;
+            self.keep_result_joins(&open, &mut merged)?;
         } else if self.options.win64_xmm0_joins {
             // What it spends to find that there is none.
             self.budget.spend(round)?;
         }
         // The causes behind each merged phi, through other merged phis.
-        let mut stamp = vec![ValueId::MAX; self.function.values.len()];
+        let mut stamp = if open.is_empty() {
+            Vec::new()
+        } else {
+            vec![ValueId::MAX; self.function.values.len()]
+        };
+        let mut pending = Vec::new();
         for &phi in &open {
             if !merged[phi as usize] {
                 continue;
             }
             let mut causes = BTreeSet::new();
-            let mut pending = vec![phi];
+            pending.push(phi);
             stamp[phi as usize] = phi;
             while let Some(current) = pending.pop() {
                 let inputs = self
                     .phi_inputs
-                    .get(&current)
-                    .map_or(&[][..], |inputs| inputs.as_slice());
+                    .get(current as usize)
+                    .map_or(&[][..], |row| row.as_slice());
                 self.budget.spend(inputs.len() as u64 + 1)?;
                 for &(_, reach) in inputs {
                     match reach {
@@ -6455,22 +6579,25 @@ impl<'a> Builder<'a> {
         for block in 0..self.function.blocks.len() {
             // Read in place: a limit hit ends the build (`finish` takes the
             // builder), so the list is put back only on success.
-            let preds = std::mem::take(&mut self.function.blocks[block].preds);
-            let listed = std::mem::take(&mut self.function.blocks[block].phis);
-            let mut kept = Vec::with_capacity(listed.len());
-            for phi in listed {
-                self.budget.spend(preds.len() as u64 + 1)?;
-                let mut inputs = self.phi_inputs.remove(&phi).unwrap_or_default();
+            let num_preds = self.function.blocks[block].preds.len();
+            let mut listed = std::mem::take(&mut self.function.blocks[block].phis);
+            let mut kept = 0;
+            for at in 0..listed.len() {
+                let phi = listed[at];
+                self.budget.spend(num_preds as u64 + 1)?;
+                let mut inputs = std::mem::take(&mut self.phi_inputs[phi as usize]);
                 if merged[phi as usize] {
                     continue;
                 }
-                kept.push(phi);
-                inputs.sort_by_key(|(from, _)| {
-                    preds
+                listed[kept] = phi;
+                kept += 1;
+                order_phi_inputs(&mut inputs);
+                debug_assert!(
+                    inputs
                         .iter()
-                        .position(|pred| pred == from)
-                        .unwrap_or(usize::MAX)
-                });
+                        .map(|&(from, _)| from)
+                        .eq(self.function.blocks[block].preds.iter().copied())
+                );
                 let mut resolved = Vec::with_capacity(inputs.len());
                 for (from, reach) in inputs {
                     let id = match reach {
@@ -6496,8 +6623,8 @@ impl<'a> Builder<'a> {
                     *slot = resolved.into_boxed_slice();
                 }
             }
-            self.function.blocks[block].phis = kept;
-            self.function.blocks[block].preds = preds;
+            listed.truncate(kept);
+            self.function.blocks[block].phis = listed;
         }
         Ok(())
     }
@@ -6511,13 +6638,8 @@ impl<'a> Builder<'a> {
     /// value stays with its input, so no value is credited to another
     /// call, and a path that wrote the register brings what it wrote. A
     /// join with an unknown on some path is still one unknown. `open` are
-    /// the phis of `phis` that `merged` holds.
-    fn keep_result_joins(
-        &mut self,
-        phis: &[ValueId],
-        open: &[ValueId],
-        merged: &mut [bool],
-    ) -> Result<(), LimitHit> {
+    /// the phis that `merged` holds.
+    fn keep_result_joins(&mut self, open: &[ValueId], merged: &mut [bool]) -> Result<(), LimitHit> {
         // The one call an input is such a result of.
         let result_of = |builder: &Self, reach: Reach| {
             let (cause, var) = match reach {
@@ -6546,7 +6668,7 @@ impl<'a> Builder<'a> {
         let mut candidates: Vec<ValueId> = Vec::new();
         let mut any = false;
         for &phi in open {
-            let inputs = self.phi_inputs.get(&phi).map_or(&[][..], |inputs| inputs);
+            let inputs = self.phi_inputs[phi as usize].as_slice();
             self.budget.spend(inputs.len() as u64 + 1)?;
             let mut results = 0;
             let holds = inputs.iter().all(|&(_, reach)| {
@@ -6573,7 +6695,7 @@ impl<'a> Builder<'a> {
             let mut kept = 0;
             for at in 0..candidates.len() {
                 let phi = candidates[at];
-                let inputs = self.phi_inputs.get(&phi).map_or(&[][..], |inputs| inputs);
+                let inputs = self.phi_inputs[phi as usize].as_slice();
                 self.budget.spend(inputs.len() as u64 + 1)?;
                 let holds = inputs.iter().all(|&(_, reach)| match reach {
                     Reach::Value(id)
@@ -6607,7 +6729,10 @@ impl<'a> Builder<'a> {
                 && !several
             {
                 next += 1;
-                let inputs = self.phi_inputs.get(&at).map_or(&[][..], |inputs| inputs);
+                let inputs = self
+                    .phi_inputs
+                    .get(at as usize)
+                    .map_or(&[][..], |row| row.as_slice());
                 self.budget.spend((inputs.len() * seen.len()) as u64 + 1)?;
                 for &(_, reach) in inputs {
                     match (result_of(self, reach), reach) {
@@ -6631,7 +6756,7 @@ impl<'a> Builder<'a> {
             super::call_results::really_read(&self.function, self.float_sites.moved_results);
         // A round costs the inputs of every phi read so far; those of an
         // earlier round have nothing left to mark.
-        let mut unread = phis.to_vec();
+        let mut unread: Vec<ValueId> = (0..self.phi_inputs.len() as ValueId).collect();
         let mut marked = 0;
         loop {
             let mut changed = false;
@@ -6644,7 +6769,7 @@ impl<'a> Builder<'a> {
                     kept += 1;
                     continue;
                 }
-                let inputs = self.phi_inputs.get(&phi).map_or(&[][..], |inputs| inputs);
+                let inputs = self.phi_inputs[phi as usize].as_slice();
                 let work = inputs.len() as u64 + 1;
                 marked += work;
                 self.budget.spend(work)?;
@@ -6675,12 +6800,21 @@ impl<'a> Builder<'a> {
     /// is a real read even when its value is unknown, and so is a register
     /// a callee is known to read (`Self::handed_by_jump`).
     fn drop_unread_unknowns(&mut self) -> Result<(), LimitHit> {
-        let unknown: Vec<bool> = self
-            .function
-            .values
+        // Without unknowns neither a speculative argument nor an exit
+        // register can be dropped. Keep the original value-count charge.
+        let values = &self.function.values;
+        let Some(first) = values
             .iter()
-            .map(|value| matches!(value.op, Op::Unknown { .. }))
-            .collect();
+            .position(|value| matches!(value.op, Op::Unknown { .. }))
+        else {
+            self.budget.spend(values.len() as u64)?;
+            return Ok(());
+        };
+        let mut unknown = vec![false; values.len()];
+        unknown[first] = true;
+        for (slot, value) in unknown[first + 1..].iter_mut().zip(&values[first + 1..]) {
+            *slot = matches!(value.op, Op::Unknown { .. });
+        }
         // What a call left in its second result register: where the function
         // moved it to another one for a later call, or reads it itself, that
         // call may take it (`Self::holds_second_result`).
@@ -6698,10 +6832,12 @@ impl<'a> Builder<'a> {
             second == Some(register) && left[arg.value as usize]
         };
         let mut read = Vec::new();
-        if self.function.values.iter().any(|value| match &value.op {
-            Op::Call(site) => site.args.iter().any(stays),
-            _ => false,
-        }) {
+        if second.is_some()
+            && self.function.values.iter().any(|value| match &value.op {
+                Op::Call(site) => site.args.iter().any(stays),
+                _ => false,
+            })
+        {
             self.budget.spend(self.function.values.len() as u64)?;
             read = super::call_results::really_read(&self.function, true);
         }

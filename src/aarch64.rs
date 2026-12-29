@@ -8,10 +8,66 @@ pub(crate) fn is_aarch64(architecture: &str) -> bool {
     matches!(architecture, "aarch64" | "aarch64_ilp32")
 }
 
-pub(crate) fn decode(bytes: &[u8]) -> Result<Instruction, DecodeError> {
-    // A64 instruction fetches are always little-endian. An ELF data byte
-    // order flag does not change the order of these instruction bytes.
+// Graph traversal, refinement and lifting often decode the same standard
+// instruction. Only the raw decoder is independent of the PC and image.
+// Keep extension selection and any operand corrections outside this cache.
+const DECODE_BITS: u32 = 11;
+fn decode_slot(word: u32) -> usize {
+    (word.wrapping_mul(0x9e37_79b1) >> (32 - DECODE_BITS)) as usize
+}
+
+type DecodeTable = Vec<Option<(u32, Instruction)>>;
+thread_local! {
+    static WORDS: std::cell::RefCell<DecodeTable> =
+        std::cell::RefCell::new(vec![None; 1 << DECODE_BITS]);
+}
+
+fn uncached(bytes: &[u8]) -> Result<Instruction, DecodeError> {
     InstDecoder::default().decode(&mut U8Reader::new(bytes))
+}
+
+pub(crate) fn decode(bytes: &[u8]) -> Result<Instruction, DecodeError> {
+    // A64 instruction fetches are always little-endian. Leave short
+    // reads and callers supplying a longer window to the decoder.
+    let Ok(raw) = <[u8; INSTRUCTION_BYTES]>::try_from(bytes) else {
+        return uncached(bytes);
+    };
+    let word = u32::from_le_bytes(raw);
+    WORDS
+        .try_with(|table| {
+            let Ok(mut table) = table.try_borrow_mut() else {
+                return uncached(bytes);
+            };
+            let entry = &mut table[decode_slot(word)];
+            if let Some((key, instruction)) = entry
+                && *key == word
+            {
+                return Ok(*instruction);
+            }
+            let decoded = uncached(bytes)?;
+            *entry = Some((word, decoded));
+            Ok(decoded)
+        })
+        .unwrap_or_else(|_| uncached(bytes))
+}
+
+#[test]
+fn cached_words_match_raw_decoder_on_aliases_and_short_reads() {
+    let word = 0x9100_03fdu32;
+    let other = (0x9100_0400..=0x91ff_ffff)
+        .find(|&other| decode_slot(word) == decode_slot(other))
+        .unwrap();
+    assert!(uncached(&other.to_le_bytes()).is_ok());
+    for raw in [word, word, other, other, word, 0xffff_ffff, 0, 0xd65f_03c0] {
+        let mut bytes = raw.to_le_bytes().to_vec();
+        bytes.push(0xff);
+        for len in [4, 0, 1, 2, 3, 4, 5] {
+            assert_eq!(
+                format!("{:?}", decode(&bytes[..len])),
+                format!("{:?}", uncached(&bytes[..len]))
+            );
+        }
+    }
 }
 
 /// A V2 fileset member has a distinct identity from a V1 view of the same
