@@ -14,6 +14,9 @@ use crate::ir::{
 };
 use serde::Serialize;
 
+#[path = "arm_vfp_paths.rs"]
+pub(crate) mod paths;
+
 const MAX_SITES: usize = 128;
 const MAX_STEPS: usize = 65536;
 const MAX_DEPTH: usize = 96;
@@ -387,7 +390,7 @@ mod tests {
     const BLX: u16 = 0x4798; // r3
     const POP: u16 = 0xbd10;
 
-    fn fixture(words: &[u16]) -> FunctionIr {
+    pub(super) fn fixture(words: &[u16]) -> FunctionIr {
         let bytes = words
             .iter()
             .flat_map(|w| w.to_le_bytes())

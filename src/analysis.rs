@@ -1466,11 +1466,13 @@ mod pe_seh;
 mod slot_targets;
 mod sparc_delay;
 mod thumb_adr;
+mod thumb_callbacks;
+pub(crate) mod thumb_effects;
+pub(crate) use thumb_callbacks::callback_evidence;
 mod thumb_control;
 
 /// A fixed, data-backed Thumb BLX target. This answers the destination
 /// question only. It does not establish the callee's effects.
-#[cfg(test)]
 pub(crate) fn thumb_static_call(image: &Image, graph: &FunctionGraph, site: u64) -> Option<u64> {
     if graph.arm_mode != Some(ArmMode::Thumb) || graph.architecture != "arm" {
         return None;

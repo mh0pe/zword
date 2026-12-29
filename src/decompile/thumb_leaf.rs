@@ -12,7 +12,10 @@ use crate::ir::{
     RegisterSlice, Value,
 };
 
-pub(super) fn lift(
+#[path = "thumb_compose.rs"]
+mod thumb_compose;
+
+pub(crate) fn lift(
     graph: &FunctionGraph,
     profile: &SemanticProfile,
     callees: &dyn CalleeSource,
@@ -32,11 +35,30 @@ pub(super) fn lift(
     };
     let get = |pc: u64, n: usize| source.fixed_arm_bytes(pc, n);
     let mut resolved = 0;
-    for (block, record) in ir.blocks.iter_mut().zip(&graph.blocks) {
-        if block.start != record.start || block.instructions.len() != record.instructions.len() {
-            continue;
+    // Thumb IT materialization can split a block, retaining the real PCs.
+    // Require a one-to-one mapping before borrowing evidence from the graph.
+    let mut records = std::collections::BTreeMap::new();
+    for r in graph.blocks.iter().flat_map(|b| &b.instructions) {
+        if records.insert(r.address, r).is_some() {
+            return ir;
         }
-        for (op, r) in block.instructions.iter_mut().zip(&record.instructions) {
+    }
+    if ir.blocks.iter().flat_map(|b| &b.instructions).count() != records.len() {
+        return ir;
+    }
+    let mut seen = std::collections::BTreeSet::new();
+    for i in ir.blocks.iter().flat_map(|b| &b.instructions) {
+        if !seen.insert(i.address)
+            || !records
+                .get(&i.address)
+                .is_some_and(|r| r.size == i.size && i.bytes.as_str() == &*r.bytes.as_str())
+        {
+            return ir;
+        }
+    }
+    for block in &mut ir.blocks {
+        for op in &mut block.instructions {
+            let r = records[&op.address];
             let pc = op.address;
             let [
                 Effect::AbiCall {
@@ -56,15 +78,22 @@ pub(super) fn lift(
                 || r.flow != "call"
                 || r.thumb_it.is_some()
                 || r.go_call.is_some()
-                || pc > u64::from(u32::MAX) - 4
+                || pc >= 0xf0000000 - 4
                 || r.successors[..] != [pc + 4]
+                || !records.contains_key(&(pc + 4))
                 || get(pc, 4) != Some(r.bytes.as_slice())
                 || destination(pc, r.bytes.as_slice()) != Some(*target)
             {
                 continue;
             }
-            if let Some(mut effects) = body(*target, &get) {
-                effects.push(write(14, constant((pc as u32 + 4) | 1)));
+            let link = (pc + 4) | 1;
+            if let Some(effects) = body(*target, &get)
+                .map(|mut effects| {
+                    effects.push(write(14, constant(link as u32)));
+                    effects
+                })
+                .or_else(|| thumb_compose::compose(*target, link, &get))
+            {
                 op.effects = effects;
                 op.status = LiftStatus::Exact;
                 resolved += 1;

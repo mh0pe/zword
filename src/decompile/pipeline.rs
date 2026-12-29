@@ -17,7 +17,7 @@ use crate::analysis::{
 use crate::arm32::ArmMode;
 
 #[path = "thumb_leaf.rs"]
-mod thumb_leaf;
+pub(crate) mod thumb_leaf;
 use crate::ir::{CallConvention, Effect, FunctionIr, LiftStatus, lift_function_for_profile};
 use crate::jump_table::JumpTableEvidence;
 use crate::power;

@@ -116,6 +116,88 @@ fn retained_lift_keeps_the_recorded_gap_and_recounts_refused_tails() {
 }
 
 #[test]
+fn retained_lift_accounts_for_each_nested_tail_gap_once() {
+    use crate::analysis::AnalysisStatus;
+    let mut source = function(vec![
+        block(0, &[16], vec![branch(16, None)]),
+        block(
+            16,
+            &[32],
+            vec![
+                Effect::Call {
+                    target: ControlTarget::Direct { address: 0x800 },
+                },
+                branch(32, None),
+            ],
+        ),
+        block(
+            32,
+            &[16],
+            vec![
+                Effect::Opaque {
+                    reason: "unknown operation".into(),
+                },
+                branch(16, None),
+            ],
+        ),
+    ]);
+    source.status = AnalysisStatus::Partial;
+    source.blocks[1].instructions[0].status = LiftStatus::Partial;
+    source.blocks[2].instructions[0].status = LiftStatus::Opaque;
+    let mut kept = source.clone();
+    leave_out(&mut kept, &[16]);
+    let t = tail_obligations(&source, &kept).unwrap();
+    assert_eq!(t.removed_blocks, 2);
+    assert_eq!(t.removed_instructions, 4);
+    assert_eq!((t.exact, t.partial, t.opaque), (2, 1, 1));
+    assert_eq!(t.handoffs.len(), 1);
+    assert_eq!(t.handoffs[0].target, "0x10");
+    assert_eq!(t.residuals.len(), 2);
+    assert_eq!(t.residuals[0].direct_target.as_deref(), Some("0x800"));
+    assert_eq!(t.residuals[1].kind, "other_effect");
+    assert_eq!(kept.status, AnalysisStatus::Partial);
+    assert!(tail_obligations(&source, &source).is_none());
+
+    // Keeping a different set on a retry changes the handoff and the
+    // only remaining hidden gap. Never charge a retained block twice.
+    let mut retry = source.clone();
+    leave_out(&mut retry, &[32]);
+    let trace = tail_obligations(&source, &retry).unwrap();
+    assert_eq!(trace.removed_blocks, 1);
+    assert_eq!(trace.handoffs[0].target, "0x20");
+    assert_eq!(trace.residuals.len(), 1);
+    assert_eq!(trace.residuals[0].status, LiftStatus::Opaque);
+}
+
+#[test]
+fn retained_lift_rejects_mismatch_ambiguous_entry_and_stale_graph() {
+    let mut full = jump_to_named_start();
+    full.status = crate::analysis::AnalysisStatus::Partial;
+    full.blocks[1].instructions[0].effects = vec![Effect::Call {
+        target: ControlTarget::Indirect { value: read("rax") },
+    }];
+    full.blocks[1].instructions[0].status = LiftStatus::Partial;
+    let mut body = full.clone();
+    leave_out(&mut body, &[0x100]);
+    let trace = tail_obligations(&full, &body).unwrap();
+    assert_eq!(trace.residuals[0].kind, "indirect_call");
+    assert_eq!(trace.residuals[0].direct_target, None);
+
+    let mut forged = body.clone();
+    forged.blocks[0].instructions[0].bytes = "fefe".into();
+    assert!(tail_obligations(&full, &forged).is_none());
+    let mut ambiguous = full.clone();
+    ambiguous.blocks[0].successors.push(0);
+    let mut ambiguous_body = ambiguous.clone();
+    leave_out(&mut ambiguous_body, &[0x100]);
+    assert!(tail_obligations(&ambiguous, &ambiguous_body).is_none());
+
+    let mut stale = full.clone();
+    stale.blocks.push(block(0x200, &[], vec![ret()]));
+    assert!(tail_obligations(&stale, &body).is_none());
+}
+
+#[test]
 fn retained_lift_requires_a_nonempty_consistent_partition() {
     use crate::decompile::Coverage;
 
