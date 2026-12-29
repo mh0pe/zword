@@ -176,7 +176,7 @@ use super::{
 use crate::arm32::ArmMode;
 use crate::image::{ClosureSlot, Image};
 
-mod thumb_context;
+pub(super) mod thumb_context;
 
 /// Rounds in which the members of one component are examined again, for
 /// the plans of releases before 0.2.5.
@@ -265,6 +265,26 @@ fn thumb_context_evidence(
     target: u64,
     isa: InstructionSet,
 ) -> Option<(String, bool)> {
+    let (ctx, helper) = thumb_transfer(image, target, isa)?;
+    let via = helper
+        .map(|next| format!(" via direct helper 0x{next:x}"))
+        .unwrap_or_default();
+    Some((
+        format!(
+            "Thumb saved-context transfer at 0x{:x} restores SP from [0x{:x}] and branches to LR from [0x{:x}] assuming a valid saved context{via}",
+            ctx.restore, ctx.sp, ctx.lr
+        ),
+        true,
+    ))
+}
+
+// Keep the evidence and the nested effect checker on the same decoder.
+// Warning strings are for presentation only.
+pub(super) fn thumb_transfer(
+    image: &Image,
+    target: u64,
+    isa: InstructionSet,
+) -> Option<(thumb_context::Transfer, Option<u64>)> {
     if isa != InstructionSet::Arm32(ArmMode::Thumb) || !image.is_arm32_static_executable() {
         return None;
     }
@@ -291,7 +311,7 @@ fn thumb_context_evidence(
         (mode == ArmMode::Thumb).then_some(callee)
     };
     let (ctx, via) = if let Some(ctx) = thumb_context::derive(target, read, call) {
-        (ctx, String::new())
+        (ctx, None)
     } else {
         // At most one straight-line helper. Its own terminal call must end at
         // a referenced constant, and the outer call still needs a dead site.
@@ -305,7 +325,7 @@ fn thumb_context_evidence(
         if (ctx.base..ctx.end).contains(&status) {
             return None;
         }
-        (ctx, format!(" via direct helper 0x{next:x}"))
+        (ctx, Some(next))
     };
     if image.info.segments.iter().any(|s| {
         let end = s.address.saturating_add(s.file_size.min(s.memory_size));
@@ -313,13 +333,7 @@ fn thumb_context_evidence(
     }) {
         return None;
     }
-    Some((
-        format!(
-            "Thumb saved-context transfer at 0x{:x} restores SP from [0x{:x}] and branches to LR from [0x{:x}] assuming a valid saved context{via}",
-            ctx.restore, ctx.sp, ctx.lr
-        ),
-        true,
-    ))
+    Some((ctx, via))
 }
 
 /// The closure's proof that the function at `target` does not return.

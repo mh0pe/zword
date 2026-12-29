@@ -4,8 +4,10 @@
 //! Missing bytes, a different branch mode or any unsupported operation fail.
 //! Callers still have to establish that there is no local continuation.
 
-#[derive(Debug, PartialEq, Eq)]
-pub(super) struct Transfer {
+pub(in crate::analysis) mod resume;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(in crate::analysis) struct Transfer {
     pub(super) restore: u64,
     pub(super) base: u64,
     pub(super) end: u64,

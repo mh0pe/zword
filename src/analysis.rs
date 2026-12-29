@@ -1468,6 +1468,7 @@ mod sparc_delay;
 mod thumb_adr;
 mod thumb_callbacks;
 pub(crate) mod thumb_effects;
+mod thumb_link;
 pub(crate) use thumb_callbacks::callback_evidence;
 mod thumb_control;
 
