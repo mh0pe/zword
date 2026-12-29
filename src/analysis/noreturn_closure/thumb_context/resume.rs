@@ -7,6 +7,8 @@ use serde::Serialize;
 use std::collections::BTreeSet;
 
 mod lifetime;
+mod prefix;
+mod transfer;
 
 #[derive(Debug, PartialEq, Eq, PartialOrd, Ord, Serialize)]
 struct Pair {
@@ -29,6 +31,8 @@ pub(in crate::analysis) struct Witness {
     lr_slot: u64,
     candidates: BTreeSet<Pair>,
     lifetime: Vec<lifetime::Projection>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    transfers_if_live: Vec<Option<transfer::Summary>>,
     pub(in crate::analysis) limited: bool,
     scope: &'static str,
 }
@@ -159,6 +163,7 @@ where
 
 pub(in crate::analysis) fn scan(
     image: &Image,
+    target: u64,
     t: Transfer,
     helper: Option<u64>,
     stop: &impl Fn() -> bool,
@@ -171,6 +176,7 @@ pub(in crate::analysis) fn scan(
         lr_slot: t.lr,
         candidates: BTreeSet::new(),
         lifetime: Vec::new(),
+        transfers_if_live: Vec::new(),
         limited: false,
         scope: "Candidate halfword sequences only. Requires unpredicated execution at the decoded boundaries, valid disjoint stack and frame, successful accesses, same live save generation and unchanged saved words through restore. No completeness, uniqueness, reachability or ordinary return follows.",
     };
@@ -232,12 +238,40 @@ pub(in crate::analysis) fn scan(
             p += (n - 2) as u64;
         }
     }
+    // Only compose at the verified wrapper boundary. A forwarding
+    // caller's earlier stores, calls and possible exits are still open.
+    match project_candidates(&out.candidates, stop, |pair| {
+        reader.compose_transfer(helper.unwrap_or(target), t, pair)
+    }) {
+        Some(rows) => out.transfers_if_live = rows,
+        None => out.limited = true,
+    }
     out.finish(t)
+}
+
+// Never shift a later transfer onto a failed candidate. An explicit null
+// marks an unknown projection. Limited scans omit the whole list.
+fn project_candidates<'a, P: 'a, T>(
+    pairs: impl IntoIterator<Item = &'a P>,
+    stop: &impl Fn() -> bool,
+    project: impl Fn(&P) -> Option<T>,
+) -> Option<Vec<Option<T>>> {
+    pairs
+        .into_iter()
+        .map(|pair| (!stop()).then(|| project(pair)))
+        .collect()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn thumb_resume_unknown_candidate_keeps_its_position() {
+        let values = [3, 0, 5];
+        let rows = project_candidates(&values, &|| false, |&n| (n != 0).then_some(n));
+        assert_eq!(rows, Some(vec![Some(3), None, Some(5)]));
+        assert!(project_candidates(&values, &|| true, |&n| Some(n)).is_none());
+    }
     fn words(mem: &mut [u8], at: usize, values: &[u16]) {
         for (i, v) in values.iter().enumerate() {
             mem[at + i * 2..at + i * 2 + 2].copy_from_slice(&v.to_le_bytes());

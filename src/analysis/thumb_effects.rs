@@ -477,7 +477,7 @@ pub(crate) fn verify(
     };
     c.report.status = c.node(graph);
     for (target, (transfer, helper)) in c.transfers {
-        let witness = resume::scan(image, transfer, helper, &c.stop);
+        let witness = resume::scan(image, target, transfer, helper, &c.stop);
         c.report.limited |= witness.limited;
         c.report.contexts.insert(target, witness);
         if c.report.limited {

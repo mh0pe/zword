@@ -6,17 +6,17 @@ use serde::Serialize;
 use std::collections::BTreeSet;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
-struct Slot {
-    address: u64,
+pub(super) struct Slot {
+    pub(super) address: u64,
     // The saved architectural value. None denotes a spare word which
     // must still be initialized and readable.
-    register: Option<u8>,
-    store_pc: u64,
-    load_pc: u64,
+    pub(super) register: Option<u8>,
+    pub(super) store_pc: u64,
+    pub(super) load_pc: u64,
 }
 
 #[derive(Debug, Serialize)]
-struct Nonlocal {
+pub(super) struct Nonlocal {
     branch_pc: u64,
     continuation: u64,
     restored_successor: u64,
@@ -56,7 +56,7 @@ pub(super) struct Projection {
 // Construct the symbolic save transfer in increasing store order. These
 // offsets belong to the exact instruction forms recognized by Reader.
 // The spare word is read first on the descending restore.
-fn layout(t: Transfer, p: &Pair) -> Option<(Vec<Slot>, Nonlocal)> {
+pub(super) fn layout(t: Transfer, p: &Pair) -> Option<(Vec<Slot>, Nonlocal)> {
     if t.base == 0
         || t.base & 3 != 0
         || t.end > u64::from(u32::MAX)
