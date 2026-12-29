@@ -1,0 +1,38 @@
+name: Console XID emulator build
+on:
+  push:
+    branches: ["feat/console-coverage"]
+    paths:
+      - ".github/workflows/console-xid.yml"
+      - "benchmarks/console/gaps/xid/enable_xid.py"
+permissions:
+  contents: read
+jobs:
+  xid:
+    runs-on: windows-2025
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: Cxbx-Reloaded/Cxbx-Reloaded
+          ref: 585c49a50af1255ab155099e06f24505f9c5a800
+          path: emulator
+          submodules: recursive
+          persist-credentials: false
+      - name: Attach a port 1 Duke and enable endpoint 2
+        run: python benchmarks/console/gaps/xid/enable_xid.py emulator
+      - name: Generate
+        run: cmake -S emulator -B emulator/build -G "Visual Studio 17 2022" -A Win32 -DCMAKE_SYSTEM_VERSION=7
+      - name: Compile Win32 release
+        run: cmake --build emulator/build --config Release -j $env:NUMBER_OF_PROCESSORS
+      - name: Stage emulator
+        run: cmake --install emulator/build --config Release --prefix output
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: cxbx-xid-585c49a
+          path: output/bin
+          if-no-files-found: error
+          retention-days: 3
