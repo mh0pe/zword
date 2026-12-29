@@ -1181,7 +1181,7 @@ fn encode_decompilation<S: Serialize + ?Sized>(
             write_json_blob(&mut pack, ssa_document)?,
         )
     };
-    let diagnostics = encode_json_blob(&mut pack, &decomp.unknowns, MAX_CHUNK_BYTES as u64, false)?;
+    let diagnostics = encode_diagnostics(&mut pack, &decomp.unknowns)?;
     let mut chunks = Vec::new();
     if derive && compact_chunks_are_line_limited(&decomp.lines) {
         // No chunk can reach the byte limit, so the sizing pass below would
@@ -3065,6 +3065,26 @@ fn save_chunk(
 
 fn write_json_blob<T: Serialize>(pack: &mut impl Write, value: &T) -> Result<SemanticBlob> {
     encode_json_blob(pack, value, MAX_BLOB_BYTES, true)
+}
+
+/// A complete analysis often has no diagnostics. Avoid an 8 KiB serializer
+/// buffer and a fresh digest for the same two bytes on every such function.
+fn encode_diagnostics(pack: &mut impl Write, unknowns: &[Unknown]) -> Result<SemanticBlob> {
+    if !unknowns.is_empty() {
+        return encode_json_blob(pack, &unknowns, MAX_CHUNK_BYTES as u64, false);
+    }
+    const EMPTY: &[u8] = b"[]";
+    static DIGEST: OnceLock<String> = OnceLock::new();
+    pack.write_all(EMPTY)?;
+    Ok(SemanticBlob {
+        sha256: DIGEST
+            .get_or_init(|| crate::analysis::hex(&FastSha256::digest(EMPTY)))
+            .clone(),
+        bytes: EMPTY.len() as u64,
+        page_hashes: Vec::new(),
+        derived: false,
+        pack_offset: 0,
+    })
 }
 
 /// Hash derived documents in slot order while keeping each length bounded.
@@ -11865,6 +11885,32 @@ mod tests {
     const BINARY_ID: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
     const GRAPH_ID: &str = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
     const ENTRY: u64 = 0x401000;
+
+    #[test]
+    fn diagnostic_fast_path_preserves_json_and_manifest_fields() -> Result<()> {
+        // A partial write must fail before a manifest can refer to the bytes.
+        let mut short = [0_u8; 1];
+        assert!(encode_diagnostics(&mut short.as_mut_slice(), &[]).is_err());
+        let diagnostic = Unknown {
+            address: Some(ENTRY),
+            reason: "unresolved effect".to_owned(),
+            code: None,
+        };
+        for unknowns in [Vec::new(), vec![diagnostic]] {
+            let mut expected = Vec::new();
+            let canonical =
+                encode_json_blob(&mut expected, &unknowns, MAX_CHUNK_BYTES as u64, false)?;
+            let mut actual = Vec::new();
+            let encoded = encode_diagnostics(&mut actual, &unknowns)?;
+            assert_eq!(actual, expected);
+            assert_eq!(
+                serde_json::to_vec(&encoded)?,
+                serde_json::to_vec(&canonical)?
+            );
+            assert_eq!(encoded.pack_offset, canonical.pack_offset);
+        }
+        Ok(())
+    }
 
     struct TestStore(PathBuf);
 
