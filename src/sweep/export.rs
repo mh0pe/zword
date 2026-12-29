@@ -1177,8 +1177,9 @@ impl FreshText {
 // Make a publication batch independently dispatchable. Splitting the old
 // two-batch jobs in half lets a free reader pass a slow batch even when the
 // writer is blocked on the oldest result. Bound the full reorder window by
-// (readers + 2) MiB and (readers + 2) * 64 rows, including completed jobs.
-const CHUNK_BYTES: usize = 512 * 1024;
+// (readers + 2) * 8 MiB and (readers + 2) * 64 rows, including completed jobs.
+// Grow on demand. A 512 KiB cap sent wide batches back to the serial writer.
+const CHUNK_BYTES: usize = 4 * 1024 * 1024;
 const MAX_READERS: usize = 8;
 
 fn replay_depth(count: usize, readers: usize) -> usize {
@@ -1457,11 +1458,11 @@ fn pack_order_keeps_addresses_and_streaming_holes_in_output_order() -> Result<()
 }
 
 #[test]
-fn replay_lookahead_preserves_total_buffer_budget() {
+fn replay_lookahead_bounds_total_buffer_budget() {
     for readers in 2..=MAX_READERS {
         let depth = replay_depth(4096, readers);
         assert!(depth >= 2 * readers);
-        assert!(depth * CHUNK_BYTES <= (readers + 2) * (1 << 20));
+        assert!(depth * CHUNK_BYTES <= (readers + 2) * (8 << 20));
         assert!(depth * ChunkWidth::new().rows <= (readers + 2) * 64);
         assert_eq!(replay_depth(128, readers), readers + 2);
     }
