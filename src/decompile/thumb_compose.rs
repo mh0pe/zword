@@ -208,6 +208,58 @@ impl State {
     }
 }
 
+// Register expressions can be forwarded to the caller as trees. A second
+// occurrence can then turn one volatile load into two reads. Until a
+// shared temporary survives rendering, require a local constant witness
+// for any duplicated input. Do not change the callee's register or flag IR.
+pub(super) fn immediate_input(effects: &[Effect]) -> Option<usize> {
+    let [
+        Effect::Write {
+            destination: Location::Register { slice },
+            value: Value::Constant { bits: 32, .. },
+            zero_extend_upper: false,
+        },
+        tail @ ..,
+    ] = effects
+    else {
+        return None;
+    };
+    if !matches!(tail, [] | [Effect::Flags { .. }]) {
+        return None;
+    }
+    number(slice)
+}
+
+pub(super) fn single_evaluation(effects: &[Effect], immediate: Option<usize>) -> bool {
+    fn visit(v: &Value, seen: &mut [bool; 15], immediate: Option<usize>) -> bool {
+        match v {
+            Value::Constant { .. } => true,
+            Value::Read { location } => {
+                let Location::Register { slice } = location.as_ref() else {
+                    return false;
+                };
+                let Some(n) = number(slice) else {
+                    return false;
+                };
+                Some(n) == immediate || !std::mem::replace(&mut seen[n], true)
+            }
+            Value::Binary { left, right, .. } => {
+                visit(left, seen, immediate) && visit(right, seen, immediate)
+            }
+            _ => false,
+        }
+    }
+
+    let mut seen = [false; 15];
+    effects.iter().all(|effect| match effect {
+        Effect::Write { value, .. } => visit(value, &mut seen, immediate),
+        Effect::Flags { left, right, .. } => {
+            visit(left, &mut seen, immediate) && visit(right, &mut seen, immediate)
+        }
+        _ => false,
+    })
+}
+
 pub(super) fn compose<'a>(
     target: u64,
     link: u64,
@@ -271,6 +323,26 @@ mod tests {
         ] {
             assert!(run(w).is_none(), "{w:x?}");
         }
+    }
+    #[test]
+    fn thumb_recursive_forwarding_does_not_repeat_unbound_inputs() {
+        // x + (x << 1) + 7 reads the register twice, not the original memory.
+        let r = run(&[0xeb00, 0x0040, 0x3007, 0x4770]).unwrap();
+        assert!(!single_evaluation(&r, None));
+        assert!(!single_evaluation(&r, Some(1)));
+        assert!(single_evaluation(&r, Some(0)));
+        assert_eq!(immediate_input(&[write(0, constant(9))]), Some(0));
+        assert_eq!(immediate_input(&[write(0, read(1))]), None);
+        assert_eq!(
+            immediate_input(&[write(0, constant(9)), write(0, read(1))]),
+            None
+        );
+        let forward = run(&[0x4608, 0x4770]).unwrap();
+        assert!(single_evaluation(&forward, None));
+        assert!(!single_evaluation(
+            &[write(0, read(1)), write(2, read(1))],
+            None
+        ));
     }
     #[test]
     fn thumb_recursive_substitution_and_flags() {

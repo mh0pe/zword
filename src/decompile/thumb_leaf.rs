@@ -57,9 +57,17 @@ pub(crate) fn lift(
         }
     }
     for block in &mut ir.blocks {
+        let mut previous: Option<(u64, usize)> = None;
         for op in &mut block.instructions {
             let r = records[&op.address];
             let pc = op.address;
+            let immediate = previous
+                .take()
+                .and_then(|(next, n)| (next == pc).then_some(n));
+            if op.status == LiftStatus::Exact && r.thumb_it.is_none() && r.successors.len() == 1 {
+                previous =
+                    thumb_compose::immediate_input(&op.effects).map(|n| (r.successors[0], n));
+            }
             let [
                 Effect::AbiCall {
                     target: ControlTarget::Direct { address: target },
@@ -92,7 +100,10 @@ pub(crate) fn lift(
                     effects.push(write(14, constant(link as u32)));
                     effects
                 })
-                .or_else(|| thumb_compose::compose(*target, link, &get))
+                .or_else(|| {
+                    thumb_compose::compose(*target, link, &get)
+                        .filter(|effects| thumb_compose::single_evaluation(effects, immediate))
+                })
             {
                 op.effects = effects;
                 op.status = LiftStatus::Exact;
