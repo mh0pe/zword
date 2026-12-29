@@ -713,3 +713,65 @@ fn what_two_calls_left_is_no_value_of_the_functions() {
         assert_eq!(found, 0, "{second} {result:?} {reasons}: {text}");
     }
 }
+
+/// Without a VFP calling-convention declaration, stores still tell us
+/// exactly which bits are live at this exit. They do not prove a result.
+#[test]
+fn thumb_stored_vfp_lanes_are_shown_once_and_stay_undecided() {
+    use super::shared_returns_tests::decompile;
+    use crate::decompile::DecompilationStatus;
+
+    let code = [
+        0x90, 0xed, 0x00, 0x0a, // vldr s0, [r0]
+        0x90, 0xed, 0x01, 0x1a, // vldr s2, [r0, #4]
+        0x30, 0xee, 0x01, 0x0a, // vadd.f32 s0, s0, s2
+        0x80, 0xed, 0x02, 0x0a, // vstr s0, [r0, #8]
+        0x80, 0xed, 0x03, 0x1a, // vstr s2, [r0, #12]
+        0x70, 0x47, // bx lr
+    ];
+    let output = decompile(Cpu::Thumb, &code);
+    let result = &output.decompilation;
+    let text = result.text();
+    assert_eq!(result.status, DecompilationStatus::Partial, "{text}");
+    assert!(
+        result
+            .unknowns
+            .iter()
+            .any(|item| item.reason == issue_reason(IssueKind::UsedResultNotProven)),
+        "{result:?}"
+    );
+    assert!(text.contains("arm_s0 (VFP at exit) = "), "{text}");
+    assert!(text.contains("arm_s2 (VFP at exit) = "), "{text}");
+    assert!(
+        !text.contains("arm_s1") && !text.contains("__invalid_operand"),
+        "{text}"
+    );
+    assert_eq!(
+        text.matches("__arm32_float_bits32_add_32(").count(),
+        1,
+        "{text}"
+    );
+}
+
+/// Reusing the register after its store invalidates that store as
+/// evidence of what the register contains at the return.
+#[test]
+fn thumb_overwritten_vfp_store_is_not_a_result() {
+    use super::shared_returns_tests::decompile;
+    let code = [
+        0x90, 0xed, 0x00, 0x0a, // vldr s0, [r0]
+        0x80, 0xed, 0x02, 0x0a, // vstr s0, [r0, #8]
+        0x90, 0xed, 0x01, 0x0a, // vldr s0, [r0, #4]
+        0x70, 0x47, // bx lr
+    ];
+    let output = decompile(Cpu::Thumb, &code);
+    let result = &output.decompilation;
+    assert!(!result.text().contains("VFP at exit"), "{result:?}");
+    assert!(
+        result
+            .unknowns
+            .iter()
+            .any(|item| item.reason == issue_reason(IssueKind::FloatReturnNotRendered)),
+        "{result:?}"
+    );
+}

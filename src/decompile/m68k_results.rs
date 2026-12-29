@@ -854,6 +854,11 @@ pub(crate) fn left_at(
         .iter()
         .filter_map(|&(loc, value)| match loc {
             RetLoc::Left(var) => {
+                if let Some((lane, operand)) =
+                    super::left_registers::stored_vfp_lane(function, var, value)
+                {
+                    return Some((format!("{lane} (VFP at exit)"), operand));
+                }
                 let name = function.var_name(var);
                 let short = name.strip_prefix("m68k_").unwrap_or(&name).to_owned();
                 Some((short, value))

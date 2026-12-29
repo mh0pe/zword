@@ -5805,6 +5805,11 @@ impl Printer<'_> {
         let may = super::left_registers::shown(function, values)
             .next()
             .is_none();
+        // A live VFP lane may simply be a value also written to memory.
+        // The exit state alone tells us nothing about its use by a caller.
+        let vfp = left
+            .iter()
+            .any(|(register, _)| register.ends_with(" (VFP at exit)"));
         let mut names = Vec::with_capacity(left.len());
         for (register, value) in left {
             let mut note = self.line(0);
@@ -5823,6 +5828,13 @@ impl Printer<'_> {
                 _ => name,
             })
             .collect();
+        if vfp {
+            line.text.push_str(&format!(
+                " /* {}: exit values, caller use unknown */",
+                names.join(", ")
+            ));
+            return;
+        }
         line.text.push_str(&format!(
             " /* {}: left for the caller{} */",
             names.join(", "),

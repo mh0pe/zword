@@ -4665,13 +4665,21 @@ fn without_later_outputs(base: &'static SemanticProfile) -> &'static SemanticPro
     with_offsets(base, 0, OUTPUTS_025_PROFILE_OFFSET)
 }
 
-/// The twin with the outputs of 0.2.6 (bit 89) for a graph of x86-64 code;
+/// Bit 89 gates x86-64 output and the fork’s Thumb IT guard lowering.
 /// every other graph keeps the profile it has.
 fn with_outputs_026_for_graph(
     base: &'static SemanticProfile,
     graph: &crate::analysis::FunctionGraph,
 ) -> &'static SemanticProfile {
-    if graph.architecture == "x86_64" && base.has_outputs_025_later() {
+    let thumb_guards = graph.architecture == "arm"
+        && graph.arm_mode == Some(crate::arm32::ArmMode::Thumb)
+        && matches!(graph.format.as_str(), "elf" | "raw_firmware")
+        && graph
+            .blocks
+            .iter()
+            .flat_map(|b| &b.instructions)
+            .any(|r| r.flow == "thumb_it");
+    if (graph.architecture == "x86_64" || thumb_guards) && base.has_outputs_025_later() {
         with_offsets(base, OUTPUTS_026_PROFILE_OFFSET, 0)
     } else {
         base

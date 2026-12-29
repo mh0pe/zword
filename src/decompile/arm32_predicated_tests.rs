@@ -49,7 +49,7 @@ const WHOLE: [&str; 26] = [
 ];
 
 /// The functions the layer has nothing to say about.
-const UNTOUCHED: [&str; 5] = ["p_ret", "ldrd_base", "n_overlap", "n_overlap_ne", "n_thumb"];
+const UNTOUCHED: [&str; 4] = ["p_ret", "ldrd_base", "n_overlap", "n_overlap_ne"];
 
 fn graph(name: &str) -> FunctionGraph {
     graph_in(FORMS, name)
@@ -202,7 +202,7 @@ fn predicated_vfp_transfers_have_no_unmodeled_effect() {
 }
 
 /// Code without one of the forms, a predicated return, the UNPREDICTABLE
-/// write-back forms and Thumb code keep their IR, and all but the predicated
+/// write-back forms keep their IR, and all but the predicated
 /// return their text. `ldrd_base` stores the word it leaves in R0, and the
 /// assumptions say so.
 #[test]
@@ -576,4 +576,25 @@ fn a_conditional_call_leaves_the_flags_to_its_callee() {
     );
     assert!(text.contains("unknown_nzcv"), "{text}");
     assert!(check_traces("c_after", &ir, &output) > 0);
+}
+
+#[test]
+fn thumb_it_load_is_guarded_and_the_earlier_lift_is_preserved() {
+    let body = graph("n_thumb");
+    let (ir, out) = decompile(&body, profile::current());
+    let (earlier, _) = decompile(&body, profile::before_outputs_026());
+    assert!(earlier.partial_count + earlier.opaque_count > 0);
+    assert_eq!(ir.partial_count + ir.opaque_count, 0);
+    assert_eq!(out.decompilation.status, DecompilationStatus::Complete);
+    let text = out.decompilation.text();
+    assert!(
+        text.contains("arm_r0") && text.contains("arm_r1") && text.contains("arm_r2"),
+        "{text}"
+    );
+    assert!(
+        !text.contains("__opaque") && !text.contains("unknown_"),
+        "{text}"
+    );
+    check_citations("n_thumb", &out);
+    assert_eq!(check_traces("n_thumb", &ir, &out), 6);
 }

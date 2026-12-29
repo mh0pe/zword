@@ -50,7 +50,7 @@ use super::entry_registers::{
     MAX_BODIES, SideRegisters, asks_what_is_left, bit, is_own_frame, keeps_its_frame, names,
     registers, stack_offset, stack_pointer,
 };
-use super::hir::{Function, Op, RetLoc, Target, Terminator, ValueId, VarId};
+use super::hir::{Function, IssueKind, Op, RetLoc, Target, Terminator, ValueId, VarId};
 use super::pair_results::{PairConvention, explicit_destination, is_return};
 use super::pipeline::GraphSideInfo;
 use super::result_addresses;
@@ -933,6 +933,143 @@ pub(crate) struct LeftRegisters {
     given_back: Vec<&'static str>,
 }
 
+/// An ARM image without hard-float metadata may still have a value of its
+/// own in D0 through D3 at a return. A store and a return of that value
+/// can have the same code as the store alone. Show the bits at the exit
+/// without changing the signature or treating a later call as a reader.
+///
+/// Keep the whole root in the HIR. Both operand accounting and the exit
+/// comment must use the same lane, so an S write never creates a read of
+/// its unknown neighbour or a second evaluation of the stored expression.
+pub(super) fn stored_vfp_lane(
+    function: &Function,
+    var: VarId,
+    value: ValueId,
+) -> Option<(&'static str, ValueId)> {
+    let (double, singles) = match function.var_name_ref(var).as_ref() {
+        "arm_d0" => ("arm_d0", ["arm_s0", "arm_s1"]),
+        "arm_d1" => ("arm_d1", ["arm_s2", "arm_s3"]),
+        "arm_d2" => ("arm_d2", ["arm_s4", "arm_s5"]),
+        "arm_d3" => ("arm_d3", ["arm_s6", "arm_s7"]),
+        _ => return None,
+    };
+    if function.value(value).bits != 64 {
+        return None;
+    }
+    match function.value(value).op {
+        Op::Insert { lo, v, .. }
+            if matches!(lo, 0 | 32)
+                && function.value(v).bits == 32
+                && !matches!(
+                    function.value(v).op,
+                    Op::Unknown { .. } | Op::Phi { .. } | Op::CallResult { .. }
+                ) =>
+        {
+            Some((singles[usize::from(lo / 32)], v))
+        }
+        Op::Insert { .. }
+        | Op::Phi { .. }
+        | Op::Unknown { .. }
+        | Op::CallResult { .. }
+        | Op::LiveIn(_) => None,
+        _ => Some((double, value)),
+    }
+}
+
+/// A write of the other half would leave another candidate behind.
+/// An untouched or call-clobbered half adds no result of this function.
+fn other_half_unwritten(function: &Function, var: VarId, value: ValueId) -> bool {
+    let Op::Insert { lo, mut into, .. } = function.value(value).op else {
+        return true;
+    };
+    for _ in 0..MAX_FOLLOWED {
+        match function.value(into).op {
+            Op::Insert {
+                lo: offset,
+                into: prior,
+                v,
+            } if lo == offset && function.value(v).bits == 32 => into = prior,
+            Op::LiveIn(source) => return source == var,
+            Op::Unknown { .. } => return true,
+            _ => return false,
+        }
+    }
+    false
+}
+
+fn show_stored_vfp(function: &mut Function) {
+    let missing = IssueKind::FloatReturnNotRendered;
+    if !function.has_issue(missing) {
+        return;
+    }
+    let mut changed = false;
+    for index in 0..function.blocks.len() {
+        let block = &function.blocks[index];
+        let Terminator::Return { values, .. } = &block.term else {
+            continue;
+        };
+        let Some(last) = (block.first_insn + block.insn_count)
+            .checked_sub(1)
+            .and_then(|last| function.insns.get(last as usize))
+        else {
+            continue;
+        };
+        let address = last.address;
+        let Some(issue) = function
+            .issues
+            .iter()
+            .position(|issue| issue.kind == missing && issue.address == Some(address))
+        else {
+            continue;
+        };
+        let mut shown = Vec::new();
+        let mut all = true;
+        for (place, &(loc, value)) in values.iter().enumerate() {
+            let RetLoc::Live(var) = loc else { continue };
+            if !matches!(
+                function.var_name_ref(var).as_ref(),
+                "arm_d0" | "arm_d1" | "arm_d2" | "arm_d3"
+            ) || matches!(function.value(value).op, Op::Unknown { .. } | Op::LiveIn(_))
+            {
+                continue;
+            }
+            let Some((_, operand)) = stored_vfp_lane(function, var, value) else {
+                all = false;
+                continue;
+            };
+            // Only a store on this exit path counts. A different store
+            // of the same register before its last write proves nothing.
+            let stored = block
+                .body
+                .iter()
+                .any(|&id| matches!(function.value(id).op, Op::Store { v, .. } if v == operand));
+            if stored {
+                shown.push((place, var));
+            }
+            all &= stored && other_half_unwritten(function, var, value);
+        }
+        if shown.is_empty() {
+            continue;
+        }
+        if let Terminator::Return { values, .. } = &mut function.blocks[index].term {
+            for (place, var) in shown {
+                values[place].0 = RetLoc::Left(var);
+            }
+        }
+        // Keep the exit partial. Only when every candidate has an
+        // expression is the uncertainty solely about its role.
+        if all {
+            function.issues[issue].kind = IssueKind::UsedResultNotProven;
+            changed = true;
+        }
+    }
+    if changed {
+        function
+            .issues
+            .sort_by_key(|issue| (issue.kind, issue.address));
+    }
+}
+
 /// Marks the values that `function` leaves for its caller at its returns and
 /// jumps, so that the text names them there ([`RetLoc::Left`]), and notes the
 /// registers for the line of assumptions. Behind `calls::prepare`. `own` is
@@ -948,6 +1085,9 @@ pub(crate) fn settle(
     let Some(convention) = convention.filter(|_| !landing_pad) else {
         return;
     };
+    if convention == CallConvention::Aapcs32 {
+        show_stored_vfp(function);
+    }
     let own = own.unwrap_or_default().left;
     if own == Left::default() {
         return;
@@ -1011,7 +1151,9 @@ pub(crate) fn shown<'a>(
     values: &'a [(RetLoc, ValueId)],
 ) -> impl Iterator<Item = ValueId> + 'a {
     values.iter().filter_map(|&(loc, value)| match loc {
-        RetLoc::Left(var) if !function.var_name_ref(var).starts_with("m68k_") => Some(value),
+        RetLoc::Left(var) if !function.var_name_ref(var).starts_with("m68k_") => {
+            Some(stored_vfp_lane(function, var, value).map_or(value, |(_, lane)| lane))
+        }
         _ => None,
     })
 }
