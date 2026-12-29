@@ -57,6 +57,68 @@ most expensive image is last and the second most expensive is next to last.
   succeeds. The internal wall_s stops before the final verifier binary check,
   receipt write and publication. Overlapping stage durations cannot be summed.
 
+## Compare at four fixed physical cores
+
+Measure each CPU model separately. Use the same host, executable settings,
+storage, input order and verifier for each pair. Pin the driver too. This keeps
+imports, analysis, verification and publication inside the four-core mask.
+
+Build the baseline in a separate checkout using the same release command
+without `base64-simd` when the baseline predates that feature. Build the native
+verifier once as shown above. Set BASE to the absolute baseline CLI path,
+REFERENCE to the independent reference JSONL and OUT to a new private parent.
+
+```bash
+set -euo pipefail
+B=benchmarks/native-fork
+cargo build --locked --release --bin zword --target-dir target/fixed-four \
+  --features native-sha256,mimalloc,async-export,base64-simd
+NEW="$PWD/target/fixed-four/release/zword"
+CPUS=$(PYTHONPATH="$B" python3 -B - <<'PY'
+from pathlib import Path
+from waterfall import physical_cpus
+ids = physical_cpus()[:4]
+siblings = {Path(f'/sys/devices/system/cpu/cpu{i}/topology/thread_siblings_list').read_text() for i in ids}
+if len(ids) != 4 or len(siblings) != 4:
+    raise SystemExit("Four distinct physical cores are required")
+print(','.join(map(str, ids)))
+PY
+)
+for pair in {1..7}; do
+  builds=(base candidate)
+  if ((pair % 2 == 0)); then builds=(candidate base); fi
+  order=()
+  if ((pair % 4 < 2)); then order=(--reverse); fi
+  for build in "${builds[@]}"; do
+    bin="$BASE"
+    if [[ "$build" == candidate ]]; then bin="$NEW"; fi
+    /usr/bin/time -f '%e %U %S' -o "$OUT/$pair-$build.time" \
+      taskset -c "$CPUS" python3 -B "$B/waterfall.py" "$bin" "$MANIFEST" \
+      "$OUT/$pair-$build" --workers 4 --estimate-costs --verify native \
+      --reference "$REFERENCE" "${order[@]}"
+  done
+  for f in "$OUT/$pair-base/"*.tsv; do
+    cmp -- "$f" "$OUT/$pair-candidate/${f##*/}"
+  done
+done
+```
+
+Use the outer elapsed seconds in the time files. Divide the median baseline
+time by the median candidate time for each host. Retain the receipts, record
+CPU topology, and repeat a whole pair if unrelated activity invalidates it.
+Restart the series on replacement hardware. Keep traces and compiler training
+outside timed runs.
+
+### Optional build experiments
+
+`base64-simd` dispatches the bounded first-export encoder at runtime. The
+portable encoder and streaming fallback remain available. The throughput
+builder accepts `--simd-rows` and `--cpu-target native`, `x86-64-v3` or
+`x86-64-v4`. These options apply to both compiler passes. Choose only a CPU
+target supported by the training and execution hosts. The compiler profile
+uses the existing training corpus. It contains no saved analysis results.
+Treat every build as a separate candidate and verify the same output bytes.
+
 ## Contiguous groups on wide hosts
 
 Use `--lane-sizes` to keep the two largest images on their own lanes
