@@ -40,6 +40,7 @@ struct CPU {
   bool (*io_read)(CPU *,u32 address,u32 bytes,u64 *value);
   const ZTrace *trace;
   int (*service)(CPU *,const char *name,u32 param);
+  bool (*io_write)(CPU *,u32 address,u32 bytes,u64 value);
 };
 
 static inline int z_in(CPU *s, u32 a, u32 n) {
@@ -59,6 +60,8 @@ static inline u64 z_read(CPU *s,u32 a,u32 n) {
   return v;
 }
 static inline void z_write(CPU *s,u32 a,u32 n,u64 v) {
+  if (!s->fault && s->io_write && (a<s->base || a-s->base>=s->size) &&
+      s->io_write(s,a,n,v)) return;
   if (!z_in(s,a,n)) return;
   for(u32 i=0;i<n;++i) s->mem[a-s->base+i]=(u8)(v >> (8u*(Z_BIG ? n-i-1u:i)));
 }

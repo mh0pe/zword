@@ -1,0 +1,65 @@
+{
+  "platform": "xbox",
+  "release": "v0.2.0-alpha.2",
+  "image": "default.xbe",
+  "sha256": "10c7c715239ce10daca8679cd693af8e4f6867a40ab729269a05ff5cef50ab47",
+  "emulator": "Cxbx-Reloaded CI-585c49a under Wine 12.0-rc2",
+  "capture": "GNU GDB 15.1 x86 hardware execute breakpoints at guest site and target, EAX destination and stack check. Each call also required [ESP] == site + 2.",
+  "addressing": "XBE virtual address",
+  "observed": [
+    {
+      "site": "0x32196",
+      "target": "0x12750",
+      "state": "0x210104",
+      "kind": "call",
+      "opcode": "ffd0",
+      "stack_delta": -4,
+      "phase": "loading_and_title"
+    },
+    {
+      "site": "0x32210",
+      "target": "0x63c90",
+      "state": "0x211474",
+      "kind": "call",
+      "opcode": "ffd0",
+      "stack_delta": -4,
+      "phase": "loading_and_title"
+    },
+    {
+      "site": "0x323a0",
+      "target": "0x63e00",
+      "state": "0x211474",
+      "kind": "call",
+      "opcode": "ffd0",
+      "stack_delta": -4,
+      "phase": "loading_and_title"
+    },
+    {
+      "site": "0x63e43",
+      "target": "0x63e45",
+      "state": "0x211474",
+      "kind": "jump",
+      "opcode": "ffe0",
+      "stack_delta": 0,
+      "phase": "loading_and_title"
+    },
+    {
+      "site": "0x32321",
+      "target": "0x63dc0",
+      "state": "0x211474",
+      "kind": "call",
+      "opcode": "ffd0",
+      "stack_delta": -4,
+      "phase": "loading_and_title"
+    },
+    {
+      "site": "0x63e43",
+      "target": "0x63f93",
+      "state": "0x211474",
+      "kind": "jump",
+      "opcode": "ffe0",
+      "stack_delta": 0,
+      "phase": "attract_replay"
+    }
+  ]
+}

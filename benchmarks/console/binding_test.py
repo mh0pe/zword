@@ -31,6 +31,19 @@ def test(binary):
         manifest.write_text(json.dumps(packet))
         rejected = subprocess.run([*call, "--strict"], capture_output=True)
         assert rejected.returncode and not out.exists()
+        # Guest 4111 returns immediately. The trace can independently reach
+        # a dispatcher at 4096, which is never a candidate in this census.
+        pcs.write_text("4111\n")
+        inspect = call[:-2]
+        assert not json.loads(subprocess.check_output(inspect))["runtime_bindings"]
+        traced = json.loads(subprocess.check_output([*inspect, "--trace-sites"]))
+        assert traced["entries"] == {"4111": 0} and traced["trace_roots"] == [4096]
+        assert traced["runtime_bindings"] == {"4096": [4099, 4105]}
+        assert subprocess.run([*call, "--trace-sites", "--strict"], capture_output=True).returncode
+        assert not out.exists()
+        pcs.write_text("4096\n4111\n")
+        reached = json.loads(subprocess.check_output([*inspect, "--trace-sites"]))
+        assert reached["trace_roots"] == []
         graph = json.loads(subprocess.check_output(call))
         assert graph["runtime_bindings"] == {"4096": [4099,4105]}
         assert graph["indirect_sites"] == [4096] and graph["entries"]["4096"] & 2

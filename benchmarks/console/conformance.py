@@ -69,6 +69,39 @@ int main(void) {
         wr32(s,16,0x3fc00000);wr32(s,20,0x40100000);
         assert(!zrun(s,8)&&rd32(s,24)==0x40700000&&s->depth==0);
         """)
+        # FPATAN pops one register. FSTP ST(1) writes the empty destination
+        # before popping, so the return value remains at the new stack top.
+        check("x87-store-pop-empty-dst","xbox","d9e8 d9e8 d9f3 ddd9 c3","""
+        s->x87_control=0x37f;
+        assert(!zrun(s,8) && s->depth==1 && s->top==0);
+        assert(fabsl(s->st[0]-atan2l(1.L,1.L))<1.e-16L);
+        """)
+        check("x87-store-extend","xbox","ddd1 c3","""
+        s->top=7; s->depth=1; s->st[7]=2.5L;
+        assert(!zrun(s,2) && s->depth==2 && s->top==7 && s->st[0]==2.5L);
+        """)
+        check("x87-store-underflow","xbox","ddd9 c3","""
+        assert(zrun(s,2)==9 && s->depth==0);
+        """)
+        check("x87-store-hole","xbox","dddA c3","""
+        s->depth=1;
+        assert(zrun(s,2)==9 && s->depth==1);
+        """)
+        for op in ("d9f5", "d9f8"):
+            check("x87-masked-remainder-"+op,"xbox",op+" ddd9 c3","""
+            s->x87_control=0x37f; s->depth=2;
+            assert(!zrun(s,3) && s->depth==1 && (s->x87_status&1));
+            assert(isnan(s->st[1]) && signbit(s->st[1]));
+            """)
+            check("x87-infinite-divisor-"+op,"xbox",op+" c3","""
+            s->x87_control=0x37f; s->depth=2;
+            s->st[0]=-0.0L; s->st[1]=INFINITY; s->x87_status=0x4701;
+            assert(!zrun(s,2) && s->x87_status==1 && signbit(s->st[0]));
+            """)
+            check("x87-unmasked-remainder-"+op,"xbox",op+" c3","""
+            s->x87_control=0x37e; s->depth=2; s->st[0]=1;
+            assert(zrun(s,2)==9 && s->st[0]==1);
+            """)
         check("sse","xbox","0f1000 0f584010 0f114020 c3","""
         for(int i=0;i<8;i++)wr32(s,i*4,0x3f800000);
         assert(!zrun(s,8));

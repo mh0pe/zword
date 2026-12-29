@@ -144,12 +144,29 @@ int main(void) {
         if(init){
 #ifdef XBOX
             u32 sp=(u32)s.r[SP];
+#ifdef XBOX_STATES
+            if(entry==0x32260){
+                state.push_base=0x1400000;
+                state.push_size=0x100000;
+                if(rd32(&s,0x275094))return 13;
+                wr32(&s,0x275094,state.push_base);
+            }
+            if(entry==0x32330){
+                wr32(&s,sp+4,0);
+                if(zrun_at(&s,init,4096)) return 14;
+                s.r[SP]=sp;
+                if(zrun_at(&s,0x32260,65536) || rd32(&s,0x23b61c)!=1)return 15;
+                s.r[SP]=sp;
+            }
+#endif
             wr32(&s,sp+4,arg);
             int irc=zrun_at(&s,init,4096);
             if(irc || (u32)s.r[SP]!=sp+4) return 4;
             s.r[SP]=sp;
             wr32(&s,sp+4,arg2);
+#ifndef XBOX_STATES
             wr32(&s,sp+8,1);
+#endif
 #elif defined(EE)
             /* Construct guest objects in scratch RAM using the release
              * constructors. Only data pointers are passed by the host. */

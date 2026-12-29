@@ -1,0 +1,15 @@
+{
+  "states": 35,
+  "contexts": 140,
+  "exits": {
+    "enter/budget": 18,
+    "paint/Invalid memory read (UC_ERR_READ_UNMAPPED)": 11,
+    "timer/return": 34,
+    "back/return": 35,
+    "enter/return": 17,
+    "paint/return": 24,
+    "timer/budget": 1
+  },
+  "pairs": 119,
+  "events": 1702
+}

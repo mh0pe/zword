@@ -62,10 +62,35 @@ Buttons/Start = Return
 D-Pad/Right = Right
 D-Pad/Down = Down
 EOF
-timeout -k 5 180 "${DOLPHIN:-dolphin-emu-nogui}" -p x11 -v OGL -u "$user" \
+deadline=180
+if [ "${TRACE_MODE:-}" = gameplay ]; then
+    deadline=440
+    cat >"$user/Config/GCPadNew.ini" <<'EOF'
+[GCPad1]
+Device = XInput2/0/Virtual core pointer
+Buttons/A = Return
+Buttons/B = space
+Buttons/Start = Escape
+D-Pad/Right = Right
+D-Pad/Left = Left
+D-Pad/Down = Down
+D-Pad/Up = Up
+EOF
+    if [ "$platform" = wii ]; then
+        for i in 1 2 3 4; do
+            printf '[Wiimote%s]\nSource = 0\n' "$i"
+        done >"$user/Config/WiimoteNew.ini"
+    fi
+fi
+timeout -k 5 "$deadline" "${DOLPHIN:-dolphin-emu-nogui}" -p x11 -v OGL -u "$user" \
     "${options[@]}" -e "$image" >"$out/emulator.log" 2>&1 &
 job=$!
+if [ "${TRACE_MODE:-}" = gameplay ] && [ "$platform" = wii ]; then
+    python3 "$here/../gameplay/wii_input.py" "$out" >"$out/pad.log" 2>&1 &
+    pad=$!
+fi
 trap 'kill "$job" 2>/dev/null || true; wait "$job" 2>/dev/null || true' EXIT
 python3 -u "$here/dolphin_trace.py" "$platform" "$image" "$graph" "$socket" \
-    "$out/$platform.json" | tee "$out/steps.log"
+    "$out/$platform.json" ${TRACE_MODE:+--gameplay} | tee "$out/steps.log"
+if [ -n "${pad:-}" ]; then wait "$pad"; fi
 test -s "$out/$platform.json"

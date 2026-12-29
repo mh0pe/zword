@@ -331,7 +331,32 @@ static void test_files(void) {
     assert(CALL(236,NtWriteFile,32,rd32(s,PTR),0,0,0,IO,DATA,4,0)==0xc0000022);
 }
 
+static void test_push(void) {
+    reset();
+    wr32(s,0xfd100410,0x10000);
+    assert(s->fault && !x.flush_count);
+    reset();
+    x.push_base=HEAP;
+    x.push_size=4096;
+    wr32(s,0xfd100410,0x10000);
+    assert(!rd32(s,0xfd100410) && !s->fault && x.flush_count==1);
+    wr32(s,0xfd800040,HEAP+40);
+    assert(!s->fault && x.dma_put==HEAP+40 && x.put_count==1);
+    wr32(s,0xfd800040,HEAP+41);
+    assert(s->fault && x.put_count==1);
+    s->fault=0;
+    wr32(s,0xfd800040,HEAP+4100);
+    assert(s->fault && x.put_count==1);
+    s->fault=0;
+    wr16(s,0xfd100410,0);
+    assert(s->fault && x.flush_count==1);
+    s->fault=0;
+    rd32(s,0xfd800044);
+    assert(s->fault);
+}
+
 int main(void) {
+    test_push();
     test_abi(); test_msr(); test_clocks(); test_memory(); test_vm(); test_state(); test_interrupts();
     test_handles(); test_files();
     puts("Xbox services OK");

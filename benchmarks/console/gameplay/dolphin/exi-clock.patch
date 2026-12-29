@@ -1,0 +1,36 @@
+--- a/Source/Core/Core/HW/EXI/EXI_Channel.cpp
++++ b/Source/Core/Core/HW/EXI/EXI_Channel.cpp
+@@ -3,6 +3,8 @@
+ 
+ #include "Core/HW/EXI/EXI_Channel.h"
+ 
++#include <cstdio>
++
+ #include <memory>
+ 
+ #include "Common/Assert.h"
+@@ -105,7 +107,24 @@
+                    {
+                      IEXIDevice* device = GetDevice(m_status.CHIP_SELECT);
+                      if (device == nullptr)
++                     {
++                       // Clocking an immediate EXI transfer with CS deasserted
++                       // is valid during SD card power-up. No chip drives MISO.
++                       if (!m_status.CHIP_SELECT && !m_control.DMA &&
++                           m_control.RW != 3)
++                       {
++                         if (m_control.RW != EXI_WRITE)
++                           m_imm_data = 0xffffffffu << (8 * (3 - m_control.TLEN));
++                         static unsigned samples[3] = {};
++                         if (m_channel_id < 3 && samples[m_channel_id]++ < 12)
++                           std::fprintf(stderr, "EXI idle clocks: channel=%u length=%u rw=%u\n",
++                                        unsigned(m_channel_id), unsigned(m_control.TLEN + 1),
++                                        unsigned(m_control.RW));
++                         m_control.TSTART = 0;
++                         SendTransferComplete();
++                       }
+                        return;
++                     }
+ 
+                      if (m_control.DMA == 0)
+                      {

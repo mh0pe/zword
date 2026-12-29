@@ -1,0 +1,342 @@
+{
+  "platform": "gamecube",
+  "game": "Wiicross 1.01",
+  "guest_sha256": "ea9d0577523c1b476bcd3be98dcb4e1612c5d689e7617ecd27cd69cc042c2e30",
+  "emulator": "Dolphin 5.0-17995",
+  "source_sha256": "482e5612bf7510323ed13257a537ea6748bfbe1c190696208a219cd7b5c7e7ff",
+  "debian_sha256": "611bed3f3d91184f1cbdae604f5bdb27e34e117e3f154fb218f725500e46043f",
+  "patch_sha256": "6f71eee678aa196bd2299dc0a494bb5234ced4fa4d0cccca6bda7850ffe3bdb0",
+  "stock_sha256": "af765a63480ade0de4125e879ca2365965cbf1fcc58e2bdc9e34cf9009e980a0",
+  "patched_sha256": "d5497a8ccf80d08c7f1d853a98cca8bda239a794bfe536cc45785641d4897803",
+  "scope": "Local X11, private Xvfb display 800x600, 640x480 game, JIT, 1.0 speed, no memory cards or cheats, software GL, muted, input via XTest. No guest writes from scripts.",
+  "runs": {
+    "stock": {
+      "sha256": "ea9d0577523c1b476bcd3be98dcb4e1612c5d689e7617ecd27cd69cc042c2e30",
+      "confirmed_steps": 317,
+      "rejects": {},
+      "sites": 20,
+      "distinct_edges": 40,
+      "kinds": {
+        "jump": 20,
+        "call": 20
+      },
+      "manifest_sha256": "218f60f4f4d68961345f6a7b8bedcb9e871e99e3844e44bc5b01b2cbcdcc2a8f",
+      "steps_sha256": "eb7c04f9b2857a8067e8a22f833ec2fabb125bec4500b3a2c5d57d7b280e0096",
+      "mode": "Unmodified Dolphin, black screen",
+      "per_site_limit": 24,
+      "first_12_idle_clocks": {},
+      "controller_sequence": [
+        "wait10",
+        "wait12",
+        "wait6",
+        "Return",
+        "wait3",
+        "Return",
+        "wait3",
+        "Return",
+        "wait3",
+        "Right",
+        "Down",
+        "b",
+        "a",
+        "wait1",
+        "Return"
+      ],
+      "frames": [],
+      "cell_changes": []
+    },
+    "normal": {
+      "sha256": "ea9d0577523c1b476bcd3be98dcb4e1612c5d689e7617ecd27cd69cc042c2e30",
+      "confirmed_steps": 661,
+      "rejects": {},
+      "sites": 38,
+      "distinct_edges": 66,
+      "kinds": {
+        "jump": 36,
+        "call": 30
+      },
+      "manifest_sha256": "80db6cab48d4ce444a3a88e1a276cb9bf742c1d23678bce5b8aa8864a3b26d41",
+      "steps_sha256": "acd418f161aec338b6874ef54db9f1d26256cb22ec38b3a0ba59a7b447d23b73",
+      "mode": "Patched Dolphin, normal mode, first puzzle",
+      "per_site_limit": 24,
+      "first_12_idle_clocks": {
+        "EXI idle clocks: channel=2 length=4 rw=1": 12
+      },
+      "controller_sequence": [
+        "wait10",
+        "wait12",
+        "wait6",
+        "Return",
+        "wait3",
+        "Return",
+        "wait3",
+        "Return",
+        "wait3",
+        "Right",
+        "Return",
+        "wait3",
+        "Down",
+        "Right",
+        "BackSpace",
+        "Right",
+        "Return",
+        "Right",
+        "Right",
+        "Right",
+        "Right",
+        "Right",
+        "Return",
+        "wait1",
+        "s",
+        "wait1"
+      ],
+      "frames": [
+        {
+          "frame": "frames/01-wait12.png",
+          "sha256": "4703c0e9e79053fad54b1ffebd7273e9a70dcf6719eb285f5707f6077b0ee136"
+        },
+        {
+          "frame": "frames/03-Return.png",
+          "sha256": "b8ef1444126ebca2094a0b5f65d230292532c5e456d51406ffa427a57eaa9ffd"
+        },
+        {
+          "frame": "frames/05-Return.png",
+          "sha256": "07d52fd46273a8f50f5b65f46ada34754cfa8cdeb317ed60ba09beb99200e76c"
+        },
+        {
+          "frame": "frames/08-wait3.png",
+          "sha256": "9b4e1656a231b3449285843003d46867ff5d4c4cd7d927a34eb53d428baa564b"
+        },
+        {
+          "frame": "frames/11-wait3.png",
+          "sha256": "de96f1b23a9e1c171b6d09dc38473ae8c5cfc2994f56f4cb11124a6a7c58fb28"
+        }
+      ],
+      "cell_changes": [
+        {
+          "description": "row 2 column 2 X cleared",
+          "sample_xy": [
+            331,
+            185
+          ],
+          "before": {
+            "frame": "frames/13-Right.png",
+            "sha256": "2fd8a88d6893c1247c3e8c258a780a6f0accb55cb60b0b10e1cbfe23f73a5ed4",
+            "rgb": [
+              0,
+              0,
+              0
+            ]
+          },
+          "after": {
+            "frame": "frames/14-BackSpace.png",
+            "sha256": "96be4997b33528424ef18640f0c9412fd1201ca72b0f1f86e1e49ca343a35278",
+            "rgb": [
+              202,
+              204,
+              231
+            ]
+          }
+        },
+        {
+          "description": "row 2 column 3 X added",
+          "sample_xy": [
+            349,
+            185
+          ],
+          "before": {
+            "frame": "frames/15-Right.png",
+            "sha256": "3dd3f44ec5e289235902b1832a48851284b88ac13954d36d4832556b658d4bbc",
+            "rgb": [
+              202,
+              204,
+              231
+            ]
+          },
+          "after": {
+            "frame": "frames/16-Return.png",
+            "sha256": "92095c45086234fd1f7a3980c686e62ac243938cc09e1859d560c7a765b77a33",
+            "rgb": [
+              0,
+              0,
+              0
+            ]
+          }
+        },
+        {
+          "description": "row 2 column 8 filled",
+          "sample_xy": [
+            441,
+            185
+          ],
+          "before": {
+            "frame": "extra/04-Right.png",
+            "sha256": "8903f0c4ec5f3cfbbcd84d500c7ee32ed0dd51072a185c37bdbb5e903491d709",
+            "rgb": [
+              202,
+              204,
+              231
+            ]
+          },
+          "after": {
+            "frame": "extra/05-Return.png",
+            "sha256": "bbd68705060840af7b8e723ad54809b571a7d19e32187e244c4eccda379d770b",
+            "rgb": [
+              255,
+              170,
+              0
+            ]
+          }
+        }
+      ]
+    },
+    "gamecube": {
+      "sha256": "ea9d0577523c1b476bcd3be98dcb4e1612c5d689e7617ecd27cd69cc042c2e30",
+      "confirmed_steps": 998,
+      "rejects": {},
+      "sites": 38,
+      "distinct_edges": 73,
+      "kinds": {
+        "jump": 43,
+        "call": 30
+      },
+      "manifest_sha256": "0b30d198ff03481bccffc830053895f9eb274a138aa4b30ef5d88b483d89552f",
+      "steps_sha256": "df9be19ed70fffabe56bf563553d443c03a80c20568471f4864ffbccdad41671",
+      "mode": "Patched Dolphin, free mode, second puzzle",
+      "per_site_limit": "32 except 1024 at 0x8000d4f4",
+      "first_12_idle_clocks": {
+        "EXI idle clocks: channel=2 length=4 rw=1": 12
+      },
+      "controller_sequence": [
+        "wait14",
+        "wait10",
+        "wait6",
+        "Return",
+        "wait3",
+        "Down",
+        "Return",
+        "wait3",
+        "Right",
+        "Return",
+        "wait5",
+        "Right",
+        "Return",
+        "wait6",
+        "Right",
+        "Right",
+        "Right",
+        "Down",
+        "Return",
+        "wait2",
+        "Down",
+        "BackSpace",
+        "wait2",
+        "Left",
+        "Return",
+        "wait2",
+        "s",
+        "wait2"
+      ],
+      "frames": [
+        {
+          "frame": "frames/01-wait10.png",
+          "sha256": "4703c0e9e79053fad54b1ffebd7273e9a70dcf6719eb285f5707f6077b0ee136"
+        },
+        {
+          "frame": "frames/05-Down.png",
+          "sha256": "529ec5a1ad4785e48281aec24a73a345e4f09310c612bbcc104f616f839b1b6c"
+        },
+        {
+          "frame": "frames/08-Right.png",
+          "sha256": "cf3994d5e8f78085eec763c331e6e578a7bb62d8491ef55fe34c16c02ca2dbed"
+        },
+        {
+          "frame": "frames/10-wait5.png",
+          "sha256": "43a1f0b84d43fd463cf5d3fccd135b75859fa187be0a5e25ea6494856700a8fa"
+        },
+        {
+          "frame": "frames/13-wait6.png",
+          "sha256": "b7b7d993f4c31340d1583a23dded45ef38f69f1212d4194b45226ed557ec3c9f"
+        }
+      ],
+      "cell_changes": [
+        {
+          "description": "row 2 column 4 filled",
+          "sample_xy": [
+            368,
+            185
+          ],
+          "before": {
+            "frame": "frames/17-Down.png",
+            "sha256": "c219a7e030ef09e63a9a5eb382750bc1fbc5cde04fd714f400c9e173a37d2085",
+            "rgb": [
+              202,
+              204,
+              231
+            ]
+          },
+          "after": {
+            "frame": "frames/18-Return.png",
+            "sha256": "a3eaa31bee44aa06ce5b95d50d8566aaa2aad4cd2e7dce7012174e0031166c64",
+            "rgb": [
+              255,
+              170,
+              0
+            ]
+          }
+        },
+        {
+          "description": "row 3 column 4 X added",
+          "sample_xy": [
+            368,
+            205
+          ],
+          "before": {
+            "frame": "frames/20-Down.png",
+            "sha256": "2db6bcc754af19aaac6c1f3096735bae05c5e664da347415bd02ecd66275b0e4",
+            "rgb": [
+              204,
+              207,
+              233
+            ]
+          },
+          "after": {
+            "frame": "frames/21-BackSpace.png",
+            "sha256": "c9dd889bafd7cd14794bda19255dfaa17161597f4f524c59321ec244916ddfe8",
+            "rgb": [
+              0,
+              0,
+              0
+            ]
+          }
+        },
+        {
+          "description": "row 3 column 3 filled",
+          "sample_xy": [
+            349,
+            205
+          ],
+          "before": {
+            "frame": "frames/23-Left.png",
+            "sha256": "e5f3d8927687f8720341151c5fbadc75cd4f4b040723a6ff86d5aa5ad8d739eb",
+            "rgb": [
+              204,
+              207,
+              233
+            ]
+          },
+          "after": {
+            "frame": "frames/24-Return.png",
+            "sha256": "30d23528f4a24a5b05407bbe24eec2fe4ce58be6f965cd51cf032fe56d5f4912",
+            "rgb": [
+              255,
+              170,
+              0
+            ]
+          }
+        }
+      ]
+    }
+  },
+  "coverage_relation": "stock subset of normal subset of gamecube"
+}

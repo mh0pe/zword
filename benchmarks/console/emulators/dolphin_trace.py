@@ -13,9 +13,9 @@ import time
 
 
 class Dolphin:
-    def __init__(self, path):
+    def __init__(self, path, timeout=30):
         self.c = socket.socket(socket.AF_UNIX)
-        self.c.settimeout(30)
+        self.c.settimeout(timeout)
         for _ in range(300):
             try:
                 self.c.connect(str(path))
@@ -54,11 +54,17 @@ class Dolphin:
             raise ValueError(answer)
 
 
-def main(k, image, graph, channel, out):
+def main(k, image, graph, channel, out, gameplay=False):
     binary = image.read_bytes()
     header = struct.unpack_from(">54I", binary)
     digest = hashlib.sha256(binary).hexdigest()
-    sites = json.loads(graph.read_text())["indirect_sites"]
+    if gameplay:
+        # The original graph can miss whole callbacks. Watch all matching
+        # instructions in the executable sections, even outside that graph.
+        sites = [pc for base, n in zip(header[18:25], header[36:43])
+                 for pc in range(base, base + n - 3, 4)]
+    else:
+        sites = json.loads(graph.read_text())["indirect_sites"]
     def word(pc):
         for off,addr,n in zip(header[:7],header[18:25],header[36:43]):
             if addr<=pc<=addr+n-4:
@@ -66,14 +72,15 @@ def main(k, image, graph, channel, out):
         return None
     table = {a:word(a) for a in sites if word(a) in (0x4e800421,0x4e800420,0x4e800021)}
     edges, visits = Counter(), Counter()
-    c = Dolphin(channel)
+    c = Dolphin(channel, 180 if gameplay else 30)
     print(k, "start",c.cmd("p40"),len(table),flush=True)
     for a in table:
         c.bp(a,True)
     print(k,"armed",flush=True)
     start = time.monotonic()
+    limit, cap = (240, 24) if gameplay else (105, 6)
     try:
-        while time.monotonic()-start<105:
+        while time.monotonic()-start < limit:
             stop = c.cmd("c")
             pc = int(c.cmd("p40"),16)
             if pc not in table:
@@ -91,7 +98,7 @@ def main(k, image, graph, channel, out):
             visits[pc]+=1
             if after==target and word(target) is not None:
                 edges[pc,target,"call" if ins&1 else "jump"]+=1
-            if visits[pc]<6:
+            if visits[pc] < cap:
                 c.bp(pc,True)
             out.write_text(json.dumps(dict(version=1,platform=k,sha256=digest,edges=[
                 dict(site=p,target=t,kind=kind) for p,t,kind in sorted(edges)]))+"\n")
@@ -105,5 +112,7 @@ if __name__ == "__main__":
     parser.add_argument("platform",choices=["gamecube","wii"])
     for name in ("image","graph","socket","output"):
         parser.add_argument(name,type=Path)
+    parser.add_argument("--gameplay", action="store_true",
+                        help="scan all text sections, recording up to 24 visits per site")
     args=parser.parse_args()
-    main(args.platform,args.image,args.graph,args.socket,args.output)
+    main(args.platform,args.image,args.graph,args.socket,args.output,args.gameplay)

@@ -663,7 +663,13 @@ fn floating(i: &Instruction) -> Res<String> {
         Fstp | Fst | Fist | Fistp | Fisttp => {
             let (store, n) = if i.op0_kind() == OpKind::Register {
                 let (x, n) = st(i, 0)?;
-                (format!("{x}={top};"), n)
+                // Only ST(0) is read. Writing the next empty physical slot
+                // extends the contiguous stack before a possible pop. Keep
+                // rejecting holes, which the depth-only model cannot encode.
+                (
+                    format!("{x}={top}; if(s->depth<{n}u)s->depth={n}u;"),
+                    (n - 1).max(1),
+                )
             } else {
                 let a = operand_address(i)?;
                 let rounding = if m == Fisttp {

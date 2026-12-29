@@ -321,6 +321,7 @@ static inline bool ze_io_read(CPU *s,u32 a,u32 n,u64 *value) {
 static inline void ze_bind(CPU *s, ZEE *state) {
     s->platform = state;
     s->mapped = NULL;
+    s->io_write = NULL;
     s->io_read = ze_io_read;
     s->service = ze_service;
 }

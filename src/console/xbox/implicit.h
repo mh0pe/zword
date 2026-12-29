@@ -68,7 +68,19 @@ static inline void ix_prefetch(CPU *s,u32 a,u32 locality) {
 // an integer. FPREM adjusts a rounded-away quotient towards zero.
 static inline int ix_remainder(CPU *s,u32 nearest) {
   long double x=s->st[s->top], y=s->st[(s->top+1)&7];
-  if(!isfinite(x)||!isfinite(y)||!y)return s->fault=9;
+  if(isnan(x)||isnan(y))return s->fault=9;
+  if(isinf(x)||y==0.0L){
+    // Invalid operation, including 0/0. A masked x87 invalid result is
+    // the negative indefinite quiet NaN and leaves IE sticky.
+    if(!(s->x87_control&1u))return s->fault=9;
+    s->x87_status=(s->x87_status&~0x4700u)|1u;
+    s->st[s->top]=copysignl(nanl(""),-1.0L);
+    return 0;
+  }
+  if(isinf(y)){
+    s->x87_status&=~0x4700u;
+    return 0;
+  }
   int d=x?ilogbl(x)-ilogbl(y):0;
   if(d>=64){
     // For a partial reduction Intel permits a step of 32 to 63 bits.

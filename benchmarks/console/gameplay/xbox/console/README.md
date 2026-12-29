@@ -1,0 +1,20 @@
+# Neverball Xbox execution
+
+The pinned homebrew XBE ran under Cxbx-Reloaded with the default RDTSC handling. The timing run reached the title and played its own attract replay. The guest ball moved, while the X11 display remained black. No user-controlled gameplay or usable console video was demonstrated. These are observations of the original guest and say nothing about whether translated C can render those frames.
+
+## Reproduction
+
+Use a fresh, disposable directory with the portable Wine and Cxbx releases identified in summary.json extracted under wine/ and cx/. Place the verified XBE at guest/default.xbe and the corresponding extracted non-audio data at guest/Neverball/. The Linux host needs Xvfb, Mesa software OpenGL, procps, GDB with x86 hardware breakpoints, Python 3, Pillow and python-xlib. The observer requires permission to inspect its own Wine process via /proc. Use an unused display, here :87.
+
+Run `TRACE=branches bash /path/to/replay.sh` for the loading and title calls. Run `TRACE=timers bash /path/to/replay.sh` from another fresh directory for the timer and demo probes. The script writes only to the disposable copy, including game settings and the two supplied recordings. It enables the supported no-audio marker and sets vsync to zero. The game chooses a recording at random after 20 seconds and a fade. The selected recording, scheduling, guest time and frame count can differ. A failed start at joy_init or a missed hardware breakpoint requires another fresh run. Raw GDB and Wine logs can contain machine paths and should stay private.
+
+## What the evidence means
+
+* branches.json contains observations from two runs. The hardware probes checked the source PC, EAX, destination execution, stack movement and call return address where applicable. The two destinations at 0x63e43 are a switch dispatch in title_timer. Only observed destinations are recorded. The reproduction scripts consolidate the original debugger attachments.
+* motion.csv samples state, time, frame and position values. 0x23b614 contains the current state pointer and 0x23b618 the state time. 0x26889c advances after glFlipNV2A returns. A completed swap does not prove visible output. The title mode at 0x2671ec moves from 1 (title) through 2 (fade) to 3 (demo) and 4 (demo fade).
+* game_client_fly at 0x4dc90 references gl.view[CURR] at 0x24c710 and gd.vary at 0x24c4ac. The camera position starts at 0x24c728. The ball count and vector pointer are at 0x24c4d0 and 0x24c4f4. For one ball the position is three floats at vector + 36, according to share/solid_vary.h. curr_coins at 0x4d9a0 reads 0x24c3f0.
+* In this build, the frequency at image offset 0x2032e8 was 733333333 Hz. Live values at 0x2132e8 and SDL cache 0x274f60 were 83333333 Hz. Cxbx's standard handling changed the in-memory RDTSC opcode at 0x1477b2 from 0f31 to ef90. The XBE on disk was unchanged. No debugger writes to guest memory or registers were used to drive the game.
+* The timer breakpoint records SDL delta at 0x68bce. The game rejects delta values of zero and values of 1000 ms or more. Breakpoint overhead affects elapsed time, so these runs are unsuitable as performance benchmarks. The original run also sampled the active graphics attachment using a private read-only EGL diagnostic. The reproduction uses X11 samples to assess visible output.
+* During input diagnostics a keyboard-backed Duke was attached to port 1. The XID list at 0x276088 stayed null. In Cxbx revision 585c49a, src/core/kernel/init/CxbxKrnl.cpp disables the USB LLE setting and src/devices/usb/XidGamepad.cpp compiles out delivery of input reports at endpoint 2.
+
+The recorded guest selected Replays/demo1.nbr and the coin count changed from 4 at frame 427 to 9 at frame 428. The first 550 timer observations were followed by the mode 3 hardware probe. An additional 100 timer samples were recorded later during playback. The reproduction script stops probing after the mode 3 transfer. A further timing pass can use the same timers.gdb with a reduced sample count. No direct jump observations are claimed for either fade.

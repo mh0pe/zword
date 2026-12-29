@@ -1,0 +1,443 @@
+{
+  "baseline": {
+    "trace": {
+      "blocks": 55000000,
+      "branches": 21025,
+      "rejected": 0,
+      "unique": 38,
+      "sites": 18
+    },
+    "player": [],
+    "frames": {},
+    "manifest_sha256": "b99e94f58fbec2e0518a9431167dadeac93d593d3894d364ff2c163e9338fcab",
+    "completion": "block limit",
+    "last_block_sample": "block 55000000 at 0012ab00 real=0012ab00 ra=0010f490 branches=21025",
+    "hit_pcs": [
+      "001000d8",
+      "00125140",
+      "0010ec08",
+      "00116a00",
+      "00122b50",
+      "00123000",
+      "0012aaf8",
+      "0012ab00"
+    ]
+  },
+  "hblank": {
+    "trace": {
+      "blocks": 85000000,
+      "branches": 29310,
+      "rejected": 0,
+      "unique": 48,
+      "sites": 28
+    },
+    "player": [],
+    "frames": {},
+    "manifest_sha256": "20e0535bef56a6e5763219506bceed3362f0dc3a8af487b99ffa27504ccd055c",
+    "completion": "block limit",
+    "last_block_sample": "block 85000000 at 00128bc8 real=00128bc8 ra=0010fa20 branches=29310",
+    "hit_pcs": [
+      "001000d8",
+      "00125140",
+      "0010ec08",
+      "00116a00",
+      "00122b50",
+      "00123000",
+      "0012aaf8",
+      "0012ab00",
+      "001242e8"
+    ]
+  },
+  "title": {
+    "trace": {
+      "blocks": 35377568,
+      "branches": 31931,
+      "rejected": 0,
+      "unique": 38,
+      "pending": 0,
+      "sites": 18
+    },
+    "player": [
+      {
+        "update": "600",
+        "world": "0073fc40",
+        "x": "0.000000",
+        "y": "0.000000",
+        "z": "0.000000"
+      },
+      {
+        "update": "660",
+        "world": "0073fc40",
+        "x": "0.000000",
+        "y": "0.000000",
+        "z": "0.000000"
+      },
+      {
+        "update": "720",
+        "world": "0073fc40",
+        "x": "0.000000",
+        "y": "0.000000",
+        "z": "0.000000"
+      },
+      {
+        "update": "750",
+        "world": "0073fc40",
+        "x": "0.000000",
+        "y": "0.000000",
+        "z": "0.000000"
+      }
+    ],
+    "frames": {
+      "600": {
+        "sha256": "38185f8b77fd7ffce9c89874bcd8b8cf5f8daac223366994ced6f90ae964bc64",
+        "center_rgb_colors": 14466
+      },
+      "660": {
+        "sha256": "38185f8b77fd7ffce9c89874bcd8b8cf5f8daac223366994ced6f90ae964bc64",
+        "center_rgb_colors": 14466
+      },
+      "720": {
+        "sha256": "38185f8b77fd7ffce9c89874bcd8b8cf5f8daac223366994ced6f90ae964bc64",
+        "center_rgb_colors": 14466
+      },
+      "750": {
+        "sha256": "38185f8b77fd7ffce9c89874bcd8b8cf5f8daac223366994ced6f90ae964bc64",
+        "center_rgb_colors": 14466
+      }
+    },
+    "manifest_sha256": "b99e94f58fbec2e0518a9431167dadeac93d593d3894d364ff2c163e9338fcab",
+    "completion": "completed 780 frames, 781 video callbacks",
+    "last_block_sample": "block 35000000 at 00113730 real=00113730 ra=00113a94 branches=30877",
+    "hit_pcs": [
+      "001000d8",
+      "00125140",
+      "0010ec08",
+      "00116a00",
+      "00122b50",
+      "00123000",
+      "0012aaf8",
+      "0012ab00"
+    ]
+  },
+  "idle": {
+    "trace": {
+      "blocks": 76306299,
+      "branches": 34274,
+      "rejected": 0,
+      "unique": 48,
+      "pending": 0,
+      "sites": 28
+    },
+    "player": [
+      {
+        "update": "600",
+        "world": "0073fc40",
+        "x": "30.000000",
+        "y": "-1.299999",
+        "z": "10.000000"
+      },
+      {
+        "update": "660",
+        "world": "0073fc40",
+        "x": "30.000000",
+        "y": "-1.299999",
+        "z": "10.000000"
+      },
+      {
+        "update": "720",
+        "world": "0073fc40",
+        "x": "30.000000",
+        "y": "-1.299999",
+        "z": "10.000000"
+      },
+      {
+        "update": "750",
+        "world": "0073fc40",
+        "x": "30.000000",
+        "y": "-1.299999",
+        "z": "10.000000"
+      }
+    ],
+    "frames": {
+      "600": {
+        "sha256": "ad69bf31a8a3a1c0e33b7874982a7ce1eac3d7dcd3180615f7f31b517b811cf9",
+        "center_rgb_colors": 9749
+      },
+      "660": {
+        "sha256": "9fbbb56129c075c99dcf7e3395f64a26026536d7efd84dd3eb18ea80efca197b",
+        "center_rgb_colors": 9598
+      },
+      "720": {
+        "sha256": "47ef713fb4b4f0bd48117efb3d1f66a3b9fe53f6f04a2fc58d347ecc36cb74f6",
+        "center_rgb_colors": 9934
+      },
+      "750": {
+        "sha256": "c407539d91d58dfb601b6821b42991349e8419f094ee119bf2ef475c01f92d37",
+        "center_rgb_colors": 10145
+      }
+    },
+    "manifest_sha256": "20e0535bef56a6e5763219506bceed3362f0dc3a8af487b99ffa27504ccd055c",
+    "completion": "completed 780 frames, 781 video callbacks",
+    "last_block_sample": "block 75000000 at 0011e968 real=0011e968 ra=001234fc branches=34042",
+    "hit_pcs": [
+      "001000d8",
+      "00125140",
+      "0010ec08",
+      "00116a00",
+      "00122b50",
+      "00123000",
+      "0012aaf8",
+      "0012ab00"
+    ]
+  },
+  "input": {
+    "trace": {
+      "blocks": 74865829,
+      "branches": 34212,
+      "rejected": 0,
+      "unique": 52,
+      "pending": 0,
+      "sites": 32
+    },
+    "player": [
+      {
+        "update": "600",
+        "world": "0073fc40",
+        "x": "30.000000",
+        "y": "-1.299999",
+        "z": "10.000000"
+      },
+      {
+        "update": "660",
+        "world": "0073fc40",
+        "x": "30.547365",
+        "y": "-1.299999",
+        "z": "7.182595"
+      },
+      {
+        "update": "720",
+        "world": "0073fc40",
+        "x": "28.790191",
+        "y": "-1.299999",
+        "z": "7.711908"
+      },
+      {
+        "update": "750",
+        "world": "0073fc40",
+        "x": "28.790191",
+        "y": "-1.299999",
+        "z": "7.711908"
+      }
+    ],
+    "frames": {
+      "600": {
+        "sha256": "ad69bf31a8a3a1c0e33b7874982a7ce1eac3d7dcd3180615f7f31b517b811cf9",
+        "center_rgb_colors": 9749
+      },
+      "660": {
+        "sha256": "09ca6a12bdde0f7924d94334c26d874c3fd6f8f4a4b2076816c5917ded434c43",
+        "center_rgb_colors": 11271
+      },
+      "720": {
+        "sha256": "c8f148a5259901cddc3b3df5904fbae73323de3a7d840e4c6409810ffd7b7c4f",
+        "center_rgb_colors": 10323
+      },
+      "750": {
+        "sha256": "9d2d6475d7e23b61e29ee93eb24eb85def87f2f0b3708dca0e1bb22c22be1c51",
+        "center_rgb_colors": 10452
+      }
+    },
+    "manifest_sha256": "57178b562aac8ada9cb0ab5913ddb07d1a2c330302a5ecf4fd3fee12691650c7",
+    "completion": "completed 780 frames, 781 video callbacks",
+    "last_block_sample": "block 70000000 at 00134ee8 real=00134ee8 ra=0011c25c branches=33357",
+    "hit_pcs": [
+      "001000d8",
+      "00125140",
+      "0010ec08",
+      "00116a00",
+      "00122b50",
+      "00123000",
+      "0012aaf8",
+      "0012ab00"
+    ]
+  },
+  "attack": {
+    "trace": {
+      "blocks": 74847124,
+      "branches": 34208,
+      "rejected": 0,
+      "unique": 52,
+      "pending": 0,
+      "sites": 32
+    },
+    "player": [
+      {
+        "update": "600",
+        "world": "0073fc40",
+        "x": "30.000000",
+        "y": "-1.299999",
+        "z": "10.000000",
+        "animation": "0",
+        "attacking": "0"
+      },
+      {
+        "update": "660",
+        "world": "0073fc40",
+        "x": "30.547365",
+        "y": "-1.299999",
+        "z": "7.182595",
+        "animation": "0",
+        "attacking": "0"
+      },
+      {
+        "update": "720",
+        "world": "0073fc40",
+        "x": "28.790191",
+        "y": "-1.299999",
+        "z": "7.711908",
+        "animation": "0",
+        "attacking": "0"
+      },
+      {
+        "update": "730",
+        "world": "0073fc40",
+        "x": "28.790191",
+        "y": "-1.299999",
+        "z": "7.711908",
+        "animation": "2",
+        "attacking": "0"
+      },
+      {
+        "update": "734",
+        "world": "0073fc40",
+        "x": "28.790191",
+        "y": "-1.299999",
+        "z": "7.711908",
+        "animation": "2",
+        "attacking": "1"
+      },
+      {
+        "update": "740",
+        "world": "0073fc40",
+        "x": "28.790191",
+        "y": "-1.299999",
+        "z": "7.711908",
+        "animation": "2",
+        "attacking": "0"
+      },
+      {
+        "update": "750",
+        "world": "0073fc40",
+        "x": "28.790191",
+        "y": "-1.299999",
+        "z": "7.711908",
+        "animation": "2",
+        "attacking": "0"
+      }
+    ],
+    "frames": {
+      "600": {
+        "sha256": "ad69bf31a8a3a1c0e33b7874982a7ce1eac3d7dcd3180615f7f31b517b811cf9",
+        "center_rgb_colors": 9749
+      },
+      "660": {
+        "sha256": "09ca6a12bdde0f7924d94334c26d874c3fd6f8f4a4b2076816c5917ded434c43",
+        "center_rgb_colors": 11271
+      },
+      "720": {
+        "sha256": "c8f148a5259901cddc3b3df5904fbae73323de3a7d840e4c6409810ffd7b7c4f",
+        "center_rgb_colors": 10323
+      },
+      "750": {
+        "sha256": "8e4c390f55d289dd1b910acab69270a168305124237b1fb2b0745648886f867b",
+        "center_rgb_colors": 10124
+      }
+    },
+    "manifest_sha256": "57178b562aac8ada9cb0ab5913ddb07d1a2c330302a5ecf4fd3fee12691650c7",
+    "completion": "completed 780 frames, 781 video callbacks",
+    "last_block_sample": "block 70000000 at 0011bf14 real=0011bf14 ra=0011c25c branches=33357",
+    "hit_pcs": [
+      "001000d8",
+      "00125140",
+      "0010ec08",
+      "00116a00",
+      "00122b50",
+      "00123000",
+      "0012aaf8",
+      "0012ab00",
+      "001242e8",
+      "0011fb24"
+    ]
+  },
+  "global": {
+    "trace": {
+      "blocks": 74793068,
+      "branches": 34216,
+      "rejected": 0,
+      "unique": 52,
+      "pending": 0,
+      "sites": 32
+    },
+    "player": [
+      {
+        "update": "600",
+        "world": "0073fc40",
+        "x": "30.000000",
+        "y": "-1.299999",
+        "z": "10.000000"
+      },
+      {
+        "update": "660",
+        "world": "0073fc40",
+        "x": "30.547430",
+        "y": "-1.299999",
+        "z": "7.182618"
+      },
+      {
+        "update": "720",
+        "world": "0073fc40",
+        "x": "28.790283",
+        "y": "-1.299999",
+        "z": "7.711936"
+      },
+      {
+        "update": "750",
+        "world": "0073fc40",
+        "x": "28.790283",
+        "y": "-1.299999",
+        "z": "7.711936"
+      }
+    ],
+    "frames": {
+      "600": {
+        "sha256": "ffeb7b35b6d1470416fd632fbe62caace80e7b787a6348f823c6980fa72ef6bd",
+        "center_rgb_colors": 9556
+      },
+      "660": {
+        "sha256": "4ef01532f89443e36f986823246427c00adb798933812bd1287ca23b7c54ceda",
+        "center_rgb_colors": 11304
+      },
+      "720": {
+        "sha256": "b748a1ee6ada974ae8724ba663560069283b7204cec007a1364481084bf09d09",
+        "center_rgb_colors": 10300
+      },
+      "750": {
+        "sha256": "6f3ef8795336d3f2ce99e1628bde646a35c1e0387112a0f794063190928b0782",
+        "center_rgb_colors": 10352
+      }
+    },
+    "manifest_sha256": "57178b562aac8ada9cb0ab5913ddb07d1a2c330302a5ecf4fd3fee12691650c7",
+    "completion": "completed 780 frames, 781 video callbacks",
+    "last_block_sample": "block 70000000 at 00116360 real=00116360 ra=0011eef4 branches=33371",
+    "hit_pcs": [
+      "001000d8",
+      "00125140",
+      "0010ec08",
+      "00116a00",
+      "00122b50",
+      "00123000",
+      "0012aaf8",
+      "0012ab00"
+    ]
+  }
+}

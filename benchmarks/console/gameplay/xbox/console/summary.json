@@ -1,0 +1,78 @@
+{
+  "platform": "xbox",
+  "title": "Neverball-Upstream",
+  "game_release": "https://github.com/ZacharyLeahan/neverball-nxdk/releases/tag/v0.2.0-alpha.2",
+  "xbe_sha256": "10c7c715239ce10daca8679cd693af8e4f6867a40ab729269a05ff5cef50ab47",
+  "emulator_release": "https://github.com/Cxbx-Reloaded/Cxbx-Reloaded/releases/tag/CI-585c49a",
+  "emulator_archive_sha256": "010d1e85bee9f82f05ae57ca483e7ae61fecba06c1637bf6b5a74ca09b03bf43",
+  "wine_release": "https://github.com/Kron4ek/Wine-Builds/releases/tag/12.0-rc2",
+  "wine_archive_sha256": "f4b0b25f0814bbef17e272bca8bb689629540927802cfaef94675b9395233421",
+  "wine_build": "wine-12.0-rc2-amd64-wow64.tar.xz",
+  "guest_data": "Non-audio release assets with the no-audio diagnostic marker and two packaged gui/demo*.nbr recordings copied to Replays. Config vsync=0, background=0, mipmap=0, textures=2.",
+  "branch_observations": "branches.json contains paired hardware observations from a title run and this attract replay run.",
+  "timing": "Hardware breakpoint at 0x68bce after reading SDL ticks. Debugger overhead changes wall time. This is a diagnostic trace, not a throughput benchmark.",
+  "timer_file_hz": 733333333,
+  "timer_live_hz": 83333333,
+  "rdtsc": {
+    "pc": "0x1477b2",
+    "image": "0f31",
+    "live": "ef90",
+    "reason": "Default Cxbx RDTSC interception enabled."
+  },
+  "timer_samples": 650,
+  "discarded_dt_ge_1000": 325,
+  "accepted_dt_1_to_999": 325,
+  "swaps": 454,
+  "host_elapsed_s": 339.05,
+  "state_time_s": 34.322,
+  "screen_samples": 82,
+  "nonblack_screen_samples": 0,
+  "visible_gameplay": false,
+  "manual_control_verified": false,
+  "modes": {
+    "1": {
+      "samples": 866,
+      "distinct_positions": 1
+    },
+    "2": {
+      "samples": 74,
+      "distinct_positions": 2
+    },
+    "3": {
+      "samples": 1021,
+      "distinct_positions": 234
+    },
+    "4": {
+      "samples": 93,
+      "distinct_positions": 1
+    }
+  },
+  "timer_probe_batches": [
+    550,
+    100
+  ],
+  "selected_replay": "Replays/demo1.nbr",
+  "replay_level": "map-medium/locks.sol",
+  "replay_sha256": "f00138054daec9a8ad76590fd761746c68521d6179fd87f183ff4bd2d6f04999",
+  "coin_observations": [
+    {
+      "frame": 275,
+      "coins": 4,
+      "state_time_s": 28.762
+    },
+    {
+      "frame": 427,
+      "coins": 4,
+      "state_time_s": 33.253
+    },
+    {
+      "frame": 428,
+      "coins": 9,
+      "state_time_s": 33.49
+    }
+  ],
+  "mode3_first_frame": 198,
+  "mode3_first_state_time_s": 21.169,
+  "mode4_first_state_time_s": 33.957,
+  "termination": "Observer stopped the guest after replay playback entered its fade state. No game inputs were applied during playback."
+}

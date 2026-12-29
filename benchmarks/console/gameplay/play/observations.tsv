@@ -1,0 +1,53 @@
+site	target	kind	baseline	hblank	title	idle	input	attack	global	source_symbol	target_symbol
+0x00100178	0x00126f30	call	1	1	1	1	1	1	1	_start+0xa0	_ps2sdk_args_parse+0x0
+0x00100190	0x00126ec0	call	1	1	1	1	1	1	1	_start+0xb8	_ps2sdk_libc_init+0x0
+0x00100190	0x00135d98	call	1	1	1	1	1	1	1	_start+0xb8	_init+0x0
+0x0010ce24	0x0010ce2c	jump	1765	1777	1765	1777	1777	1777	1777	(anonymous namespace)::stbi__create_png_image_raw((anonymous namespace)::stbi__png*, unsigned char*, unsigned int, int, unsigned int, unsigned int, int, int)+0x194	(anonymous namespace)::stbi__create_png_image_raw((anonymous namespace)::stbi__png*, unsigned char*, unsigned int, int, unsigned int, unsigned int, int, int)+0x19c
+0x0010ce24	0x0010e2e0	jump	3100	3517	3100	3517	3517	3517	3517	(anonymous namespace)::stbi__create_png_image_raw((anonymous namespace)::stbi__png*, unsigned char*, unsigned int, int, unsigned int, unsigned int, int, int)+0x194	(anonymous namespace)::stbi__create_png_image_raw((anonymous namespace)::stbi__png*, unsigned char*, unsigned int, int, unsigned int, unsigned int, int, int)+0x1650
+0x0010ce24	0x0010e2fc	jump	7450	7741	7450	7741	7741	7741	7741	(anonymous namespace)::stbi__create_png_image_raw((anonymous namespace)::stbi__png*, unsigned char*, unsigned int, int, unsigned int, unsigned int, int, int)+0x194	(anonymous namespace)::stbi__create_png_image_raw((anonymous namespace)::stbi__png*, unsigned char*, unsigned int, int, unsigned int, unsigned int, int, int)+0x166c
+0x0010ce24	0x0010e340	jump	2405	3221	2405	3221	3221	3221	3221	(anonymous namespace)::stbi__create_png_image_raw((anonymous namespace)::stbi__png*, unsigned char*, unsigned int, int, unsigned int, unsigned int, int, int)+0x194	(anonymous namespace)::stbi__create_png_image_raw((anonymous namespace)::stbi__png*, unsigned char*, unsigned int, int, unsigned int, unsigned int, int, int)+0x16b0
+0x0010ce9c	0x0010cea4	jump	38	38	38	38	38	38	38	(anonymous namespace)::stbi__create_png_image_raw((anonymous namespace)::stbi__png*, unsigned char*, unsigned int, int, unsigned int, unsigned int, int, int)+0x20c	(anonymous namespace)::stbi__create_png_image_raw((anonymous namespace)::stbi__png*, unsigned char*, unsigned int, int, unsigned int, unsigned int, int, int)+0x214
+0x0010ce9c	0x0010d6c8	jump	57	73	57	73	73	73	73	(anonymous namespace)::stbi__create_png_image_raw((anonymous namespace)::stbi__png*, unsigned char*, unsigned int, int, unsigned int, unsigned int, int, int)+0x20c	(anonymous namespace)::stbi__create_png_image_raw((anonymous namespace)::stbi__png*, unsigned char*, unsigned int, int, unsigned int, unsigned int, int, int)+0xa38
+0x0010ce9c	0x0010d80c	jump	271	275	271	275	275	275	275	(anonymous namespace)::stbi__create_png_image_raw((anonymous namespace)::stbi__png*, unsigned char*, unsigned int, int, unsigned int, unsigned int, int, int)+0x20c	(anonymous namespace)::stbi__create_png_image_raw((anonymous namespace)::stbi__png*, unsigned char*, unsigned int, int, unsigned int, unsigned int, int, int)+0xb7c
+0x0010ce9c	0x0010d954	jump	652	791	652	791	791	791	791	(anonymous namespace)::stbi__create_png_image_raw((anonymous namespace)::stbi__png*, unsigned char*, unsigned int, int, unsigned int, unsigned int, int, int)+0x20c	(anonymous namespace)::stbi__create_png_image_raw((anonymous namespace)::stbi__png*, unsigned char*, unsigned int, int, unsigned int, unsigned int, int, int)+0xcc4
+0x0010ce9c	0x0010db08	jump	1414	1511	1414	1511	1511	1511	1511	(anonymous namespace)::stbi__create_png_image_raw((anonymous namespace)::stbi__png*, unsigned char*, unsigned int, int, unsigned int, unsigned int, int, int)+0x20c	(anonymous namespace)::stbi__create_png_image_raw((anonymous namespace)::stbi__png*, unsigned char*, unsigned int, int, unsigned int, unsigned int, int, int)+0xe78
+0x0010dfd4	0x0010dfdc	jump	303	1071	303	1071	1071	1071	1071	(anonymous namespace)::stbi__create_png_image_raw((anonymous namespace)::stbi__png*, unsigned char*, unsigned int, int, unsigned int, unsigned int, int, int)+0x1344	(anonymous namespace)::stbi__create_png_image_raw((anonymous namespace)::stbi__png*, unsigned char*, unsigned int, int, unsigned int, unsigned int, int, int)+0x134c
+0x0010dfd4	0x0010e000	jump	323	323	323	323	323	323	323	(anonymous namespace)::stbi__create_png_image_raw((anonymous namespace)::stbi__png*, unsigned char*, unsigned int, int, unsigned int, unsigned int, int, int)+0x1344	(anonymous namespace)::stbi__create_png_image_raw((anonymous namespace)::stbi__png*, unsigned char*, unsigned int, int, unsigned int, unsigned int, int, int)+0x1370
+0x0010dfd4	0x0010e03c	jump	238	238	238	238	238	238	238	(anonymous namespace)::stbi__create_png_image_raw((anonymous namespace)::stbi__png*, unsigned char*, unsigned int, int, unsigned int, unsigned int, int, int)+0x1344	(anonymous namespace)::stbi__create_png_image_raw((anonymous namespace)::stbi__png*, unsigned char*, unsigned int, int, unsigned int, unsigned int, int, int)+0x13ac
+0x0010dfd4	0x0010e074	jump	286	286	286	286	286	286	286	(anonymous namespace)::stbi__create_png_image_raw((anonymous namespace)::stbi__png*, unsigned char*, unsigned int, int, unsigned int, unsigned int, int, int)+0x1344	(anonymous namespace)::stbi__create_png_image_raw((anonymous namespace)::stbi__png*, unsigned char*, unsigned int, int, unsigned int, unsigned int, int, int)+0x13e4
+0x0010dfd4	0x0010e0c0	jump	802	802	802	802	802	802	802	(anonymous namespace)::stbi__create_png_image_raw((anonymous namespace)::stbi__png*, unsigned char*, unsigned int, int, unsigned int, unsigned int, int, int)+0x1344	(anonymous namespace)::stbi__create_png_image_raw((anonymous namespace)::stbi__png*, unsigned char*, unsigned int, int, unsigned int, unsigned int, int, int)+0x1430
+0x0011fce8	0x00134c18	call	0	0	0	0	30	30	30	PlayerEntity::gamePadInput()+0x250	ThirdPersonCamera::getEyePosition() const+0x0
+0x0011fd28	0x00134be8	call	0	0	0	0	30	30	30	PlayerEntity::gamePadInput()+0x290	ThirdPersonCamera::setEyePosition(Vector const&)+0x0
+0x00120370	0x00134c18	call	0	0	0	0	46	46	46	PlayerEntity::gamePadInput()+0x8d8	ThirdPersonCamera::getEyePosition() const+0x0
+0x001203b0	0x00134be8	call	0	0	0	0	46	46	46	PlayerEntity::gamePadInput()+0x918	ThirdPersonCamera::setEyePosition(Vector const&)+0x0
+0x00122da0	0x00134c20	call	0	1	0	262	262	262	261	GameWorld::updateGameLogic()+0x250	ThirdPersonCamera::isThirdPerson() const+0x0
+0x00122dc4	0x001196a0	call	0	1	0	262	262	262	261	GameWorld::updateGameLogic()+0x274	ThirdPersonCamera::update(GamePad&, Vector const&)+0x0
+0x00122e38	0x00120ca0	call	0	2	0	524	399	397	397	GameWorld::updateGameLogic()+0x2e8	EnemyEntity::update()+0x0
+0x001230b4	0x00134c18	call	0	257	0	518	518	517	517	GameWorld::renderFrame3d()+0xb4	ThirdPersonCamera::getEyePosition() const+0x0
+0x001230dc	0x0011a160	call	0	257	0	518	518	517	517	GameWorld::renderFrame3d()+0xdc	ThirdPersonCamera::getViewMatrix() const+0x0
+0x00125a78	0x00135bd8	call	0	4	0	4	4	4	4	qsort+0xa8	PropDesc::sortByModelType(void const*, void const*)+0x0
+0x00125a88	0x00135bd8	call	0	4	0	4	4	4	4	qsort+0xb8	PropDesc::sortByModelType(void const*, void const*)+0x0
+0x00125afc	0x00135bd8	call	0	41	0	41	41	41	41	qsort+0x12c	PropDesc::sortByModelType(void const*, void const*)+0x0
+0x00126094	0x00135bd8	call	0	30	0	30	30	30	30	qsort+0x6c4	PropDesc::sortByModelType(void const*, void const*)+0x0
+0x001262bc	0x00135bd8	call	0	2	0	2	2	2	2	qsort+0x8ec	PropDesc::sortByModelType(void const*, void const*)+0x0
+0x00127500	0x001283f0	call	491	2104	5165	2104	2104	2104	2110	vxprintf+0xb0	__sout+0x0
+0x00127550	0x00127558	jump	202	222	202	222	222	222	222	vxprintf+0x100	vxprintf+0x108
+0x00127550	0x00127564	jump	202	222	202	222	222	222	222	vxprintf+0x100	vxprintf+0x114
+0x00127654	0x0012765c	jump	182	204	182	204	204	204	204	vxprintf+0x204	vxprintf+0x20c
+0x00127654	0x0012828c	jump	209	1010	2546	1010	1010	1010	1013	vxprintf+0x204	vxprintf+0xe3c
+0x00127890	0x001283f0	call	391	1214	2728	1214	1214	1214	1217	vxprintf+0x440	__sout+0x0
+0x0012790c	0x001283f0	call	201	221	201	221	221	221	221	vxprintf+0x4bc	__sout+0x0
+0x00129d10	0x00129d3c	jump	8	8	8	8	8	8	8	graph_vram_size+0x60	graph_vram_size+0x8c
+0x0012abb4	0x0012adac	jump	2	1809	1560	5207	5118	5118	5116	draw_texture_transfer+0x2c	draw_texture_transfer+0x224
+0x0012ff14	0x001309e0	call	1	1	1	1	1	1	1	_request_end+0x84	_fio_read_intr+0x0
+0x0012ff14	0x00131de0	call	2	2	2	2	2	2	2	_request_end+0x84	_fio_intr+0x0
+0x00130e2c	0x00130558	call	1	1	1	1	1	1	1	GetRomName+0x24	fioOpen+0x0
+0x00130e48	0x001306d8	call	1	1	1	1	1	1	1	GetRomName+0x40	fioRead+0x0
+0x00130e58	0x00130640	call	1	1	1	1	1	1	1	GetRomName+0x50	fioClose+0x0
+0x00132138	0x0012fe90	call	18	18	18	18	18	18	18	_SifCmdIntHandler+0xc8	_request_end+0x0
+0x00133d90	0x00114078	call	1	1	1	1	1	1	1	__fpcmp_parts_d+0x138	global constructors keyed to gVRamUsedBytes+0x0
+0x00133d90	0x00114930	call	1	1	1	1	1	1	1	__fpcmp_parts_d+0x138	global constructors keyed to gConsole+0x0
+0x00133d90	0x001193f0	call	1	1	1	1	1	1	1	__fpcmp_parts_d+0x138	global constructors keyed to gTime+0x0
+0x00133d90	0x0011d3c8	call	1	1	1	1	1	1	1	__fpcmp_parts_d+0x138	global constructors keyed to (anonymous namespace)::size_wall_texture+0x0
+0x00133d90	0x0011f2e0	call	1	1	1	1	1	1	1	__fpcmp_parts_d+0x138	global constructors keyed to (anonymous namespace)::size_player_model+0x0
+0x00133d90	0x00125120	call	1	1	1	1	1	1	1	__fpcmp_parts_d+0x138	global constructors keyed to (anonymous namespace)::size_shadow_texture+0x0

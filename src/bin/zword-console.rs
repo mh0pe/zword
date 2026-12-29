@@ -27,6 +27,9 @@ struct Args {
     /// Include observed guest targets from an image-specific JSON binding manifest.
     #[arg(long, conflicts_with = "rel_base")]
     bindings: Option<PathBuf>,
+    /// Also lift disconnected trace sites without counting them as candidate entries.
+    #[arg(long, requires_all = ["bindings", "entries"])]
+    trace_sites: bool,
     /// Add a possible indirect target (repeatable)
     #[arg(long,value_parser=number)]
     target: Vec<u32>,
@@ -131,19 +134,54 @@ fn run(args: Args) -> Res<()> {
             return Err("require between 1 and 65536 entries".into());
         }
         roots.extend_from_slice(&args.target);
-        let graph = analyze(
-            arch,
-            &img,
-            tables.as_ref().unwrap_or(&img),
-            &roots,
-            2_000_000,
-            &[],
-            &observations,
-        )?;
+        let plan = |seeds: &[u32]| {
+            analyze(
+                arch,
+                &img,
+                tables.as_ref().unwrap_or(&img),
+                seeds,
+                2_000_000,
+                &[],
+                &observations,
+            )
+        };
+        let mut graph = plan(&roots)?;
+        let mut trace_roots = Vec::new();
+        if args.trace_sites {
+            // Adding every observed PC as an entry would break existing register
+            // def-use chains. Only seed sites the original graph could not reach.
+            for &pc in observations.keys() {
+                if !graph.code.contains_key(&pc) {
+                    trace_roots.push(pc);
+                }
+            }
+            if !trace_roots.is_empty() {
+                let mut seeds = roots.clone();
+                seeds.extend_from_slice(&trace_roots);
+                drop(graph);
+                graph = plan(&seeds)?;
+            }
+            for (&site, targets) in &observations {
+                if let Some(&fixed) = graph.fixed.get(&site) {
+                    if targets.iter().any(|&pc| pc != fixed) {
+                        return Err(format!("trace contradicts fixed target at {site:#x}"));
+                    }
+                } else if graph.observations.get(&site) != Some(targets) {
+                    return Err(format!("unapplied trace at {site:#x}"));
+                }
+                if let Some(pc) = targets.iter().find(|pc| !graph.code.contains_key(*pc)) {
+                    return Err(format!("missing trace destination {pc:#x} at {site:#x}"));
+                }
+            }
+        }
         if graph.gaps.values().any(|s| s == "instruction limit") {
             return Err("shared image exceeds node limit".into());
         }
-        println!("{}", graph.census(&roots));
+        let mut census = graph.census(&roots);
+        if args.trace_sites {
+            census["trace_roots"] = serde_json::json!(trace_roots);
+        }
+        println!("{census}");
         if args.strict
             && (!graph.gaps.is_empty() || !graph.indirect.is_empty() || !graph.services.is_empty())
         {

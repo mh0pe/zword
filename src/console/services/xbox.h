@@ -64,6 +64,10 @@ typedef struct {
      * RDTSC and performance counter queries require configured rates. */
     u64 time_100ns, tsc, counter;
     u32 tsc_hz, counter_hz, tsc_fraction, counter_fraction;
+    /* Optional coherent write-combine flush and channel 0 DMA PUT latch.
+     * No rendering, command consumption, GET progress or interrupts. */
+    u32 push_base, push_size, dma_put;
+    u64 flush_count, put_count;
 } ZXbox;
 
 typedef struct { const char *name; u32 code, cleanup; } ZXSignature;
@@ -842,9 +846,39 @@ static inline int zx_service(CPU *s,const char *name,u32 param) {
     s->r[4]=sp+4+sig->cleanup;
     return 0;
 }
+/* NV2A PFB_WBC and USER_DMA_PUT, as in xemu hw/xbox/nv2a.
+ * Disabled unless the caller explicitly reserves a guest RAM interval. */
+static inline bool zx_push_enabled(const CPU *s,const ZXbox *x) {
+    return x && x->push_base && x->push_size && !((x->push_base|x->push_size)&3) &&
+        x->push_base >= s->base && x->push_size <= s->size &&
+        x->push_base-s->base <= s->size-x->push_size &&
+        x->push_base <= UINT32_MAX-x->push_size;
+}
+static inline bool zx_io_read(CPU *s,u32 addr,u32 size,u64 *v) {
+    const ZXbox *x=s->platform;
+    if(size!=4 || addr!=0xfd100410u || !zx_push_enabled(s,x)) return false;
+    *v=0; /* The profile uses synchronous, coherent RAM. */
+    return true;
+}
+static inline bool zx_io_write(CPU *s,u32 addr,u32 size,u64 v) {
+    ZXbox *x=s->platform;
+    if(size!=4 || !zx_push_enabled(s,x)) return false;
+    if(addr==0xfd100410u && v==0x10000u){
+        atomic_thread_fence(memory_order_seq_cst);
+        x->flush_count++;
+        return true;
+    }
+    if(addr==0xfd800040u && !(v&3) && v>=x->push_base && v-x->push_base<=x->push_size){
+        x->dma_put=(u32)v;
+        x->put_count++;
+        return true;
+    }
+    return false;
+}
 static inline void zx_bind(CPU *s,ZXbox *state) {
     s->platform=state;
     s->service=zx_service;
     s->mapped=zx_vm_access;
-    s->io_read=NULL;
+    s->io_read=zx_io_read;
+    s->io_write=zx_io_write;
 }

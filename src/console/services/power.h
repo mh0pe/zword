@@ -209,6 +209,7 @@ static inline int zp_service(CPU *s, const char *name, u32 param) {
 static inline void zp_bind(CPU *s, ZPower *state) {
   s->platform = state;
   s->mapped = NULL;
+  s->io_write = NULL;
   s->io_read = NULL;
   s->service = zp_service;
 }

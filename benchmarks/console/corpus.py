@@ -131,7 +131,9 @@ def additions(kind,image,starts,prior):
     return sorted(extra-starts)
 
 
-def build(binary, fixtures, out, jobs, prior=(), bindings=None, supplemental=None):
+def build(binary, fixtures, out, jobs, prior=(), bindings=None, supplemental=None, trace_sites=False):
+    if trace_sites and not bindings:
+        raise ValueError("trace sites require a binding directory")
     out.mkdir(parents=True)
     def translate(kind):
         img = fixtures/FILES[kind]
@@ -148,6 +150,8 @@ def build(binary, fixtures, out, jobs, prior=(), bindings=None, supplemental=Non
         pcs.write_text("".join(f"{a:#x}\n" for a in sorted(starts)+extra))
         with (out/(kind+".graph")).open("w") as f:
             options = ["--bindings", bindings/(kind+".json")] if bindings else []
+            if trace_sites:
+                options.append("--trace-sites")
             subprocess.run([binary,kind,img,"--entries",pcs,"--module-dir",out/(kind+".mod"),*options],
                            stdout=f,check=True)
     def compile_unit(path):
@@ -186,10 +190,11 @@ if __name__ == "__main__":
     parser.add_argument("--extend-from",action="append",type=Path,default=[],
                         help="prior output on the same inputs, repeat once per earlier round")
     parser.add_argument("--bindings",type=Path,help="directory of PLATFORM.json trace manifests")
+    parser.add_argument("--trace-sites",action="store_true",help="include disconnected observed sites in compiled code")
     parser.add_argument("--supplemental",type=Path,help="fixed extra PCs by platform, excluded from counts")
     args = parser.parse_args()
     start = time.monotonic()
-    build(args.binary.resolve(),args.fixtures,args.output,args.j,args.extend_from,args.bindings,args.supplemental)
+    build(args.binary.resolve(),args.fixtures,args.output,args.j,args.extend_from,args.bindings,args.supplemental,args.trace_sites)
     with ThreadPoolExecutor(args.j) as pool:
         results = list(pool.map(lambda k: check(args.fixtures,args.output,k),FILES))
     print(json.dumps({"results":results,"seconds":time.monotonic()-start},indent=2))
