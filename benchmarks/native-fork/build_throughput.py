@@ -18,7 +18,7 @@ def cli(work, stage):
     return work / stage / TARGET / "release" / "zword"
 
 
-def build(work, jobs, stage, native_sha256=False, thin_lto=False):
+def build(work, jobs, stage, native_sha256=False, thin_lto=False, async_export=False):
     if stage == "instrumented":
         flag = "generate=" + str(work / "raw")
     elif stage == "optimized":
@@ -26,6 +26,8 @@ def build(work, jobs, stage, native_sha256=False, thin_lto=False):
     else:
         raise ValueError(stage)
     features = "mimalloc,native-sha256" if native_sha256 else "mimalloc"
+    if async_export:
+        features += ",async-export"
     env = dict(os.environ, RUSTFLAGS="-Cprofile-" + flag)
     if thin_lto and stage == "optimized":
         env["CARGO_PROFILE_RELEASE_LTO"] = "thin"
@@ -73,15 +75,16 @@ def tools():
     return compiler, merger
 
 
-def finish(work, jobs, workers, native_sha256=False, thin_lto=False):
+def finish(work, jobs, workers, native_sha256=False, thin_lto=False, async_export=False):
     compiler, merger = tools()
     records = train(work, corpus(), workers)
     model = work / "models/sweep.profdata"
     subprocess.run([merger, "merge", "-o", model, work / "raw"], check=True)
     report = dict(compiler=compiler, workers=workers, inputs=records, profile=digest(model))
-    build(work, jobs, "optimized", native_sha256, thin_lto)
+    build(work, jobs, "optimized", native_sha256, thin_lto, async_export)
     result = cli(work, "optimized")
     report["build"] = version_info(result)
+    report["async_export"] = async_export
     report["release_lto"] = "thin" if thin_lto else os.environ.get("CARGO_PROFILE_RELEASE_LTO", "profile default")
     report["native_sha256"] = native_sha256
     report["hash_info"] = json.loads(subprocess.check_output([result, "hash-info"]))
@@ -98,6 +101,8 @@ def main():
                         help="enable CPU-dispatched ring SHA-256 for native sweep data")
     parser.add_argument("--thin-lto", action="store_true",
                         help="use cross-crate ThinLTO for the profile-use binary")
+    parser.add_argument("--async-export", action="store_true",
+                        help="include runtime-probed io_uring TSV writes in both builds")
     args = parser.parse_args()
     work = args.work.resolve()
     if args.jobs < 1 or args.workers < 1 or work.is_relative_to(ROOT):
@@ -112,8 +117,8 @@ def main():
     work.mkdir(parents=True)
     (work / "raw").mkdir()
     (work / "models").mkdir()
-    build(work, args.jobs, "instrumented", args.native_sha256)
-    finish(work, args.jobs, args.workers, args.native_sha256, args.thin_lto)
+    build(work, args.jobs, "instrumented", args.native_sha256, async_export=args.async_export)
+    finish(work, args.jobs, args.workers, args.native_sha256, args.thin_lto, args.async_export)
 
 
 if __name__ == "__main__":

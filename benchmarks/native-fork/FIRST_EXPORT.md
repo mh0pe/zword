@@ -53,3 +53,78 @@ On a checkout that predates the aliases, build the CLI with
 for the fast setting or omit `,mimalloc` for the control. Run one CLI process
 at a time. Repeat each build with both image orders, inspect CPU activity
 flags and keep instrumented traces separate from speed measurements.
+
+## Native export pipeline
+
+The core path reuses bounded per-thread scratch memory and revisits affected
+alias readers after propagation. Wide updates fall back to the full walk.
+A straight-line function can bypass general dominator and frontier work
+without changing its work limit. Repeated text printing can reuse fragments
+of up to 64 bytes with immutable operands. Each printing still reports its
+own byte positions, citations and output limits. The native build uses
+runtime-dispatched byte scanning and hashing without a host-specific CPU flag.
+
+### Overlap separate images
+
+Run the following from the checkout with the manifest and reference from
+the comparison harness. Choose a new output directory for each run.
+
+```sh
+cargo native-cli
+BIN="$PWD/target/native-cli/release/zword"
+python3 -B benchmarks/native-fork/waterfall.py "$BIN" "$MANIFEST" "$OUT/batch" --reference "$REFERENCE" --workers 4
+python3 -B benchmarks/native-fork/waterfall.py "$BIN" "$MANIFEST" "$OUT/serial" --reference "$REFERENCE" --workers 4 --serial
+```
+
+The batch runner imports one image ahead and verifies one behind, with
+one full sweep at a time. A slow verifier holds up the following sweep.
+A failed command or comparison cancels publication. The output directory
+contains verified TSV files and a summary with elapsed seconds for each
+stage. Total time includes input hashing, setup and output verification.
+It excludes the final receipt write and directory rename. Keep storage
+available for all outputs and up to three private workspaces. For a
+single-image latency comparison, continue to use scale.py.
+
+### Linux async file writes
+
+```sh
+cargo native-async
+BIN="$PWD/target/native-async/release/zword"
+ZWORD_EXPORT_IO=auto "$BIN" sweep-export "$BINARY_ID" --store "$STORE" --workers 4 --output "$OUT/fresh.tsv"
+```
+
+The optional async-export feature attempts to open an io_uring queue for
+each private TSV on Linux. Up to four owned 128 KiB buffers can be in
+flight. Writes use nonoverlapping offsets so completions may arrive in
+any order. The writer drains requests before syncing and publishing the
+file. Short writes finish positionally. Storage errors and lost completion
+state abort publication. On an unrecoverable transport failure the process
+retains any outstanding kernel buffers and disables future rings.
+
+Auto is the default for this build. An unavailable ring or an unsupported
+write falls back to positional file writes. Set ZWORD_EXPORT_IO=sync to
+force positional writes or ZWORD_EXPORT_IO=required to require the kernel
+path for a diagnostic run. The standard native-cli build keeps ordinary
+buffered writes. All Unix builds use positional I/O for out-of-order
+spilled rows and recheck each row digest on replay. The fleet and batch
+runners isolate child environments. Use the CLI directly to force a mode.
+
+### Profile-guided build
+
+```sh
+rustup component add llvm-tools-preview
+cargo fetch --locked --target x86_64-unknown-linux-gnu
+python3 -B benchmarks/native-fork/build_throughput.py "$WORK" --native-sha256 --async-export --thin-lto --workers 4 -j 4
+```
+
+Use a new absolute work directory outside the checkout. The Linux x86-64
+builder trains on four system executables and two checked-in ELF fixtures.
+The profile-use build can enable ThinLTO across crates. The receipt records
+the inputs, model and executable hashes. Compare against a regular build
+on held-out inputs. For a portable build without the ring omit --async-export.
+
+The wall trace now separates CFG, collection, liveness, renaming, call
+shapes, simplification, propagation, dead-code elimination, call recovery,
+names, summaries, type inference, layout, printing, export waits and TSV
+sync. Each inner stage suspends its parent. Compare totals for the whole
+group when comparing with older traces.

@@ -36,6 +36,14 @@ class ThroughputTests(unittest.TestCase):
                                  "thin" if stage == "optimized" else None)
                 self.assertNotIn("target-cpu", env["RUSTFLAGS"])
 
+    def test_async_export_is_available_in_both_pgo_stages(self):
+        with patch.object(throughput.subprocess, "run") as spawn:
+            for stage in ("instrumented", "optimized"):
+                throughput.build(Path("/tmp/build"), 4, stage, True, True, True)
+                args = spawn.call_args.args[0]
+                self.assertEqual(args[args.index("--features") + 1],
+                                 "mimalloc,native-sha256,async-export")
+
     def test_reject_empty_training_and_restore_environment(self):
         with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ, LLVM_PROFILE_FILE="caller"):
             before = dict(os.environ)
