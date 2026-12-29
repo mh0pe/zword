@@ -5,6 +5,7 @@ import subprocess
 import tempfile
 import threading
 import unittest
+from unittest.mock import patch
 
 import waterfall
 
@@ -109,6 +110,178 @@ class Waterfall(unittest.TestCase):
             self.assertLessEqual(end, result["wall_s"])
         with self.assertRaises(FileExistsError):
             waterfall.run(self.binary, self.manifest, self.dest)
+
+    def reference(self):
+        out = waterfall.run(self.binary, self.manifest, self.root / "control", serial=True)
+        ref = self.root / "ref.jsonl"
+        ref.write_text("".join(json.dumps(item) + "\n" for item in out["items"]))
+        return ref, out["items"]
+
+    def test_exact_bytes_reuse_only_validated_reference(self):
+        ref, expected = self.reference()
+        # An exact hit performs no Python Base64/JSON pass on the rows.
+        with patch.object(waterfall, "export_digest", side_effect=AssertionError):
+            result = waterfall.run(self.binary, self.manifest, self.dest,
+                                   reference=ref, verify="trusted")
+        self.assertEqual(result["verification"], "trusted")
+        self.assertEqual([x["output"] for x in result["items"]],
+                         [x["output"] for x in expected])
+
+    def test_mismatch_requires_detailed_check_and_prevents_publication(self):
+        ref, _ = self.reference()
+        self.binary.write_text(STUB.replace("YQ==", "Yg=="))
+        before = set(self.root.iterdir())
+        with patch.object(waterfall, "export_digest", wraps=waterfall.export_digest) as decode:
+            with self.assertRaisesRegex(ValueError, "export mismatch"):
+                waterfall.run(self.binary, self.manifest, self.dest,
+                              reference=ref, verify="trusted")
+            self.assertTrue(decode.called)
+        self.assertEqual(before, set(self.root.iterdir()))
+
+    def test_binding_and_count_checks(self):
+        with self.assertRaisesRegex(ValueError, "requires a reference"):
+            waterfall.run(self.binary, self.manifest, self.dest, verify="trusted")
+        ref, items = self.reference()
+        original = items[0]["sha256"]
+        items[0]["sha256"] = "0" * 64
+        ref.write_text("".join(json.dumps(i) + "\n" for i in items))
+        with self.assertRaisesRegex(ValueError, "reference input mismatch"):
+            waterfall.run(self.binary, self.manifest, self.dest, reference=ref, verify="trusted")
+        items[0]["sha256"] = original
+        items[0]["output"]["counts"] = {"complete": 2}
+        ref.write_text("".join(json.dumps(i) + "\n" for i in items))
+        with self.assertRaisesRegex(ValueError, "invalid trusted"):
+            waterfall.run(self.binary, self.manifest, self.dest, reference=ref, verify="trusted")
+        items[0]["output"]["rows"] = 2
+        ref.write_text("".join(json.dumps(i) + "\n" for i in items))
+        with self.assertRaisesRegex(ValueError, "export mismatch"):
+            waterfall.run(self.binary, self.manifest, self.dest, reference=ref, verify="trusted")
+        self.assertFalse(self.dest.exists())
+
+    def test_lane_placement_and_validation(self):
+        with patch.object(waterfall, "physical_cpus", return_value=[0, 4, 5, 10, 20]):
+            self.assertEqual(waterfall.allocations(5, 2, None), [[0, 4, 5], [10, 20]])
+            self.assertEqual(waterfall.allocations(4, 2, [1, 3]), [[0], [4, 5, 10]])
+            for args in [dict(parallel_images=2, serial=True), dict(parallel_images=5),
+                         dict(worker_split=[4]), dict(parallel_images=4, workers=5),
+                         dict(parallel_images=2, workers=6),
+                         dict(parallel_images=2, worker_split=[4, 0]),
+                         dict(parallel_images=2, worker_split=[2, 1]),
+                         dict(parallel_images=2, worker_split=[2, 1, 1])]:
+                with self.subTest(args=args), self.assertRaises(ValueError):
+                    waterfall.run(self.binary, self.manifest, self.dest, **args)
+        self.assertFalse(self.dest.exists())
+
+    @unittest.skipUnless(hasattr(os, "sched_setaffinity"), "requires Linux affinity")
+    def test_real_lane_affinity_overlap_and_order(self):
+        cpus = waterfall.physical_cpus()
+        if len(cpus) < 3:
+            self.skipTest("needs three allowed physical cores")
+        ref, items = self.reference()
+        before = os.sched_getaffinity(0)
+        # Stub runs once for each import and each sweep. Assert affinity in
+        # the child itself instead of just trusting the placement receipt.
+        code = STUB.replace('assert args[1:4] == [bid, "--workers", "4"]',
+                            'assert args[1:4] == [bid, "--workers", str(len(allowed))]')
+        code = code.replace("workers=4", "workers=len(allowed)")
+        code = code.replace("state = Path", f"""allowed = os.sched_getaffinity(0)
+assert allowed in ({set(cpus[:2])}, {set(cpus[2:3])})
+state = Path""")
+        self.binary.write_text(code)
+        barrier = threading.Barrier(2, timeout=5)
+        native = subprocess.run
+
+        def command(argv, **kwargs):
+            if argv[1] == "sweep-export" and not barrier.broken:
+                if not seen.is_set():
+                    barrier.wait()
+                    seen.set()
+            return native(argv, **kwargs)
+
+        seen = threading.Event()
+        with patch.object(waterfall.subprocess, "run", side_effect=command):
+            result = waterfall.run(self.binary, self.manifest, self.dest,
+                                   workers=3, parallel_images=2, worker_split=[2, 1],
+                                   reference=ref, reverse=True, verify="trusted")
+        self.assertTrue(seen.is_set())
+        self.assertEqual(os.sched_getaffinity(0), before)
+        self.assertEqual(result["lanes"], [
+            dict(cpus=cpus[:2], workers=2, labels=["three", "one"]),
+            dict(cpus=cpus[2:3], workers=1, labels=["two"])])
+        self.assertEqual([i["label"] for i in result["items"]], ["three", "two", "one"])
+        for old, new in zip(reversed(items), result["items"]):
+            self.assertEqual(old["output"], new["output"])
+        a, b = [i["stages"]["sweep"] for i in result["items"][:2]]
+        self.assertLess(max(a["start_s"], b["start_s"]), min(a["end_s"], b["end_s"]))
+        bad = self.root / "bad"
+        self.binary.write_text(code.replace("YQ==", "Yg=="))
+        files = set(self.root.iterdir())
+        with self.assertRaisesRegex(ValueError, "export mismatch"):
+            waterfall.run(self.binary, self.manifest, bad, workers=3, parallel_images=2,
+                          reference=ref, verify="trusted")
+        self.assertEqual(files, set(self.root.iterdir()))
+
+    def test_native_mode_and_explicit_python_fallback(self):
+        ref, items = self.reference()
+        verifier = self.root / "verifier"
+        verifier.write_text("#!/usr/bin/env python3\nprint(" +
+                            repr(json.dumps(items[0]["output"])) + ")\n")
+        verifier.chmod(0o700)
+        with patch.object(waterfall, "export_digest", side_effect=AssertionError):
+            result = waterfall.run(self.binary, self.manifest, self.dest,
+                                   verify="native", verifier=verifier)
+        self.assertEqual(result["verifier_sha256"], waterfall.digest(verifier))
+        self.assertEqual([r["verification"] for r in result["items"]], ["native"] * 3)
+        verifier.write_text("#!/bin/sh\nexit 2\n")
+        result = waterfall.run(self.binary, self.manifest, self.root / "delegated",
+                               reference=ref, verify="native", verifier=verifier)
+        self.assertEqual([r["verification"] for r in result["items"]], ["full"] * 3)
+        self.assertEqual([r["output"] for r in result["items"]],
+                         [r["output"] for r in items])
+
+    def test_native_failure_or_verifier_change_never_publishes(self):
+        verifier = self.root / "verifier"
+        for code, error in [("exit 1", subprocess.CalledProcessError),
+                            ("echo '{}'", ValueError),
+                            ("echo '# changed' >> \"$0\"; exit 2", ValueError)]:
+            with self.subTest(script=code):
+                verifier.write_text("#!/bin/sh\n" + code + "\n")
+                verifier.chmod(0o700)
+                before = set(self.root.iterdir())
+                with self.assertRaises(error):
+                    waterfall.run(self.binary, self.manifest, self.dest,
+                                  verify="native", verifier=verifier)
+                self.assertEqual(before, set(self.root.iterdir()))
+
+    def test_native_canonical_parity(self):
+        verifier = Path(os.environ.get("ZWORD_TSV_VERIFIER",
+                                      Path(__file__).parent / "verify-tsv/target/release/zword-verify-tsv"))
+        if not verifier.is_file() and "ZWORD_TSV_VERIFIER" not in os.environ:
+            self.skipTest("build the native verifier or set ZWORD_TSV_VERIFIER")
+        verifier = verifier.resolve(strict=True)
+        path = self.root / "rows.tsv"
+        meta = {"x": [None, True, False, 0, -1, 2**64 - 1], "a": {"z": 5, "a": "ok"},
+                "text": {"decompilation_artifact_id": "pin", "x": "€😀\b\f\t\n\r\x7f\x01\\\""},
+                "graph_artifact_id": "graph", "decompilation_artifact_id": "other",
+                "β": {"ß": "", "🚀": [-5], "graph_artifact_id": "keep"}}
+        prefix = b"0xAB\tcomplete\tYQ==\t"
+        for ascii_json in (True, False):
+            for suffix in (b"\n", b""):
+                path.write_bytes(prefix + json.dumps(meta, ensure_ascii=ascii_json).encode()
+                                 + b"\n123\tpartial\tw6k=\t{}" + suffix)
+                result, mode = waterfall.native_fingerprint(path, verifier, 5, {})
+                self.assertEqual(mode, "native")
+                self.assertEqual(result, waterfall.fingerprint(path, None, False))
+        # Unusual numbers must use the reference formatter.
+        path.write_bytes(prefix + b'{"a":1.2,"b":-9.87e-6}')
+        result, mode = waterfall.native_fingerprint(path, verifier, 5, {})
+        self.assertEqual(mode, "full")
+        self.assertEqual(result, waterfall.fingerprint(path, None, False))
+        for bad in [b"", b"GG\tcomplete\tYQ==\t{}", b"1\tcomplete\t!!!\t{}",
+                    b"1\tcomplete\t/w==\t{}", prefix + b'{"bad":']:
+            path.write_bytes(bad)
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                waterfall.native_fingerprint(path, verifier, 5, {})
 
     def test_rejected_batch_leaves_no_outputs_or_state(self):
         ref = self.root / "ref.jsonl"

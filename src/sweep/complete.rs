@@ -812,19 +812,26 @@ fn worker(pool: Arc<Pool>, events: mpsc::Sender<Event>, exit: &mut WorkerExit, h
         let mut packs = StagedPacks::new();
         let mut fresh = None;
         let token = CancelToken::with_flag(Arc::clone(&state.cancel));
-        let outcome = cancel::with_ambient(Some(token.id()), || {
-            pool.context.analyze(
-                opened,
-                job.index,
-                job.candidate,
-                &|| state.phase.load(Ordering::SeqCst) == ABANDONED,
-                pool.containers.then_some(&mut packs),
-                pool.fresh_export
-                    .load(Ordering::Relaxed)
-                    .then_some(&mut fresh),
-                Some(&pool.callee_names),
-            )
-        });
+        let mut analyze = || {
+            cancel::with_ambient(Some(token.id()), || {
+                pool.context.analyze(
+                    opened,
+                    job.index,
+                    job.candidate,
+                    &|| state.phase.load(Ordering::SeqCst) == ABANDONED,
+                    pool.containers.then_some(&mut packs),
+                    pool.fresh_export
+                        .load(Ordering::Relaxed)
+                        .then_some(&mut fresh),
+                    Some(&pool.callee_names),
+                )
+            })
+        };
+        #[cfg(feature = "function-profile")]
+        let outcome =
+            crate::function_profile::measure(job.index, job.candidate.0, home, &mut analyze);
+        #[cfg(not(feature = "function-profile"))]
+        let outcome = analyze();
         drop(token);
         // Known once a candidate has read the image's callee names, for a
         // sweep whose own runs can answer signature reads

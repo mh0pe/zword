@@ -46,6 +46,58 @@ The JSON report lists the requested and actual input SHA-256, output path relati
 
 Rerun with the same cache for a new app or firmware release. The exact key binds native content, dependency closure, analysis settings, CLI executable and scheduler. A repack with an identical native library can hit even when the archive name or compression changes. Changing a unit invalidates its declared dependents transitively. Each sweep analyzes its binary independently. Declared dependencies govern invalidation and never inject data from one program into another.
 
+## Reuse unchanged native components across releases
+
+Use `revisions.py` for a sequence of firmware releases when each component
+is a complete, independently analyzed native image. It accepts the same
+JSON array as `benchmarks/native-fork/waterfall.py`. Each row has `label`,
+`path` and the lowercase `sha256` of the native bytes. Raw Cortex-M views
+also take `base`. An ELF in an APK or XAPK can specify `members` as above.
+Paths are relative to the manifest unless absolute. Only use trusted local
+manifests. Supply a new destination for every run.
+
+```sh
+umask 077
+R=tools/zword_fleet/revisions.py
+BIN=target/native-async/release/zword
+python3 -B "$R" "$BIN" v1/inputs.json out-v1 --cache cache --workers 4
+python3 -B "$R" "$BIN" v2/inputs.json out-v2 --cache cache --workers 4
+```
+
+Each release snapshots and hashes all images before looking for complete,
+verified TSVs. Reordering or renaming identical components preserves hits.
+Identical components in one release run only once. The cache binds the
+whole input digest, Cortex-M base, CLI, runner and verifier bytes, worker
+configuration and verification policy. Changing any image byte invalidates
+that entire image. No old pins are substituted into a modified image. If
+components need declared dependencies, use `fleet.py` and its `units`
+manifest instead. Neither tool treats an unchanged byte range in a changed
+image as proof that a function has the same context.
+
+The private `summary.json` records `computed`, `exact` and `duplicate`
+counts and the original row statuses, including partial rows. Report these
+counts with timings. A cache hit copies and rehashes the complete TSV.
+The measured interval includes snapshots, cache reads, sweeps, verification
+and cache writes. It excludes the final summary write and directory rename.
+Cold speed comparisons should use the uncached waterfall runner.
+
+- `--reference reference.jsonl` compares every output, including hits,
+  with that release's expected fingerprints. Verification defaults to
+  `--verify full` for misses. The waterfall options `--verify native`,
+  `--verifier PATH` and `--verify trusted` are also available. Trusted mode
+  requires a validated reference and also binds its fingerprints into the key.
+- `--parallel-images 2 --worker-split 3,1` divides a four-worker budget
+  between the first two missing images. Fewer misses reduce the number of
+  lanes and divide the same total budget among them.
+- The default committed payload and receipt budget is 2 GiB. Set
+  `--max-cache-bytes N` to change it. Oversized results are published
+  without retention. Entries are evicted in least recently used order.
+  Allow extra space for snapshots, temporary output and publication.
+- Use a dedicated 0700 local POSIX cache with trusted writers. Cache I/O
+  uses advisory locks. Concurrent runs may independently compute the same
+  miss. Corrupt receipts or data fail closed. Interrupted writes or evictions
+  can leave hidden temporary directories outside the committed byte budget.
+
 ## Function-level updates
 
 Replace a unit's full sweep with a `functions` map to analyze a fixed selection by virtual address. Supply file offsets, byte lengths and dependencies from a build or an independently checked map. For example, here the first function depends on the second.

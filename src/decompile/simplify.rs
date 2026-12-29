@@ -240,6 +240,7 @@ struct RewriteArena {
     queue: VecDeque<ValueId>,
     queued: Vec<bool>,
     rewrites: Vec<u8>,
+    stale: Vec<bool>,
 }
 
 thread_local! {
@@ -263,6 +264,7 @@ impl RewriteArena {
             + 8 * self.label.capacity()
             + self.queued.capacity()
             + self.rewrites.capacity()
+            + self.stale.capacity()
     }
 
     fn recycle(self) {
@@ -313,6 +315,7 @@ pub struct Cx<'a> {
     queue: VecDeque<ValueId>,
     queued: Vec<bool>,
     rewrites: Vec<u8>,
+    stale: Vec<bool>,
     // Keys derive from untrusted input and use a randomly seeded keyed hasher; dense pipeline ids use `IdMap`.
     table: InputMap<Key, Slot>,
     /// Candidate lists of more than one value (`Slot::spill`).
@@ -601,6 +604,7 @@ impl<'a> Cx<'a> {
             queue,
             queued: initialized(arena.queued, count, false),
             rewrites: initialized(arena.rewrites, count, 0),
+            stale: initialized(arena.stale, count, false),
             // Numbering lists a key for about three values in ten, and
             // seldom for fewer than one in five: room for that many is
             // made at once, where growing to it would hash every key
@@ -807,6 +811,7 @@ impl<'a> Cx<'a> {
         room(&mut self.next);
         room(&mut self.queued);
         room(&mut self.rewrites);
+        room(&mut self.stale);
         self.forward.push(id);
         self.ring.push(id);
         self.block_of.push(block);
@@ -815,6 +820,7 @@ impl<'a> Cx<'a> {
         self.next.push(NONE);
         self.queued.push(false);
         self.rewrites.push(0);
+        self.stale.push(false);
         Some(id)
     }
 
@@ -1116,6 +1122,16 @@ impl<'a> Cx<'a> {
         }
     }
 
+    // Invalidate even an already queued reader. A prequeued operation may
+    // acquire an alias between its initial scheduling and its first visit.
+    fn invalidate(&mut self, user: ValueId) {
+        let index = user as usize;
+        if self.forward[index] == user && self.block_of[index] != NONE {
+            self.stale[index] = true;
+            self.enqueue(user);
+        }
+    }
+
     /// Queue everything that reads `v` or a value `v` stands for.
     fn requeue_users(&mut self, v: ValueId) {
         // The common case has only the original row. Charge every
@@ -1132,9 +1148,7 @@ impl<'a> Cx<'a> {
             if self.spend(1 + range.len() as u64) {
                 for offset in range {
                     let user = self.users[offset];
-                    if self.forward[user as usize] == user && self.block_of[user as usize] != NONE {
-                        self.enqueue(user);
-                    }
+                    self.invalidate(user);
                 }
             }
             return;
@@ -1160,9 +1174,7 @@ impl<'a> Cx<'a> {
         }
         if self.spend(found.len() as u64 + members) {
             for &user in &found {
-                if self.forward[user as usize] == user && self.block_of[user as usize] != NONE {
-                    self.enqueue(user);
-                }
+                self.invalidate(user);
             }
         }
         self.found_users = found;
@@ -1268,9 +1280,11 @@ impl<'a> Cx<'a> {
         if self.forward[v as usize] != v || self.limit.is_some() {
             return;
         }
-        // rewrite() installs resolved operands. A successful forward
-        // exits this loop, so only a fresh pop needs resolution.
-        if self.has_forward {
+        // Only invalidated readers can have stale operands. Initial
+        // operands start exact, make and rewrite install resolved inputs,
+        // and forwarding visits the original and extra readers of every
+        // ring member. finish still handles unplaced values and limits.
+        if std::mem::take(&mut self.stale[v as usize]) && self.has_forward {
             self.resolve_operands(v);
         }
         loop {
@@ -1458,10 +1472,23 @@ impl<'a> Cx<'a> {
         self.collapse_phi_cycles();
         // Keep users queued by phi collapsing at the front, then append
         // the remaining values directly in their original block order.
-        for block in &self.function.blocks {
-            for &id in block.phis.iter().chain(&block.body) {
-                if !std::mem::replace(&mut self.queued[id as usize], true) {
-                    self.queue.push_back(id);
+        if self.queue.is_empty() {
+            // In the common case all initial IDs are distinct. Copy them
+            // as contiguous slices, reserving random membership probes
+            // for the sparse invalidations that follow.
+            for (pending, &owner) in self.queued.iter_mut().zip(&self.block_of) {
+                *pending = owner != NONE;
+            }
+            for block in &self.function.blocks {
+                self.queue.extend(block.phis.iter().copied());
+                self.queue.extend(block.body.iter().copied());
+            }
+        } else {
+            for block in &self.function.blocks {
+                for &id in block.phis.iter().chain(&block.body) {
+                    if !std::mem::replace(&mut self.queued[id as usize], true) {
+                        self.queue.push_back(id);
+                    }
                 }
             }
         }
@@ -1571,6 +1598,7 @@ impl<'a> Cx<'a> {
             queue: self.queue,
             queued: self.queued,
             rewrites: self.rewrites,
+            stale: self.stale,
         }
         .recycle();
         (self.budget, self.limit)
@@ -1785,6 +1813,52 @@ fn operand_users_preserve_duplicates_and_empty_rows() {
     assert!(cx.limit.is_none());
     assert_eq!(cx.queue.iter().copied().collect::<Vec<_>>(), [sum, next]);
     assert!(!cx.spend(1));
+}
+
+#[cfg(test)]
+#[test]
+fn invalidation_reaches_prequeued_and_transitive_readers_only() {
+    use crate::decompile::rules::tests::Sketch;
+
+    let mut sketch = Sketch::new();
+    let a = sketch.int(64);
+    let b = sketch.int(64);
+    let c = sketch.int(64);
+    let affected = sketch.op(Op::Neg(a), 64);
+    let independent = sketch.op(Op::Not(c), 64);
+    sketch.returns(0, &[affected, independent]);
+    let mut function = sketch.finish();
+    let mut records = records_of(&function);
+    let mut stats = Stats::default();
+    let opts = Options::default();
+    let mut cx = Cx::new(
+        &mut function,
+        &opts,
+        Budget::new(WORK_BUDGET),
+        &mut records,
+        &mut stats,
+    )
+    .unwrap();
+    cx.enqueue(affected);
+    cx.enqueue(independent);
+    assert!(cx.forward_to(a, b, rules::SCCP_CONSTANT, false));
+    assert!(cx.stale[affected as usize]);
+    assert!(!cx.stale[independent as usize]);
+    assert_eq!(cx.queue.len(), 2);
+    assert_eq!(cx.queue.pop_front(), Some(affected));
+    cx.queued[affected as usize] = false;
+    cx.process(affected);
+    assert_eq!(cx.function.values[affected as usize].op, Op::Neg(b));
+    assert!(!cx.stale[affected as usize]);
+
+    // The reader now uses b, but only a's original user list names it.
+    assert!(cx.forward_to(b, c, rules::SCCP_CONSTANT, false));
+    assert!(cx.stale[affected as usize]);
+    assert!(!cx.stale[independent as usize]);
+    assert_eq!(
+        cx.queue.iter().copied().collect::<Vec<_>>(),
+        [independent, affected]
+    );
 }
 
 #[cfg(test)]

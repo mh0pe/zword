@@ -118,6 +118,8 @@ impl Lane {
 pub(crate) struct Guard(Option<Stage>, PhantomData<Rc<()>>);
 #[inline]
 pub(crate) fn enter(stage: Stage) -> Guard {
+    #[cfg(feature = "function-profile")]
+    crate::function_profile::stage(stage);
     if !ENABLED.load(Ordering::Relaxed) {
         return Guard(None, PhantomData);
     }
@@ -179,6 +181,8 @@ pub fn preparing<T>(run: impl FnOnce() -> T) -> T {
 /// never overwritten. A missing terminator marks an interrupted trace.
 #[doc(hidden)]
 pub fn capture<T>(run: impl FnOnce() -> anyhow::Result<T>) -> anyhow::Result<T> {
+    #[cfg(feature = "function-profile")]
+    let run = || crate::function_profile::capture(run);
     let Some(path) = std::env::var_os("ZWORD_WALL_TRACE") else {
         return run();
     };

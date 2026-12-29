@@ -2360,9 +2360,13 @@ fn native_forked(
                         side: Option<&mut GraphSideInfo>,
                         sites: &mut super::xmm_results::Sites,
                         options: &BuildOptions| {
+        // A second request changes only the observations passed to
+        // lowering. Tail trimming can change the IR, so each such retry
+        // must create its own outline. Preserve the error path below.
+        let outline = ssa_build::Outline::of(ir, options);
         let build = |side: Option<&GraphSideInfo>, sites: &super::xmm_results::Sites| {
-            ssa_build::build_with_float_sites(
-                ir,
+            ssa_build::build_outlined(
+                outline.as_ref().map_err(|error| *error)?,
                 options,
                 &objc_arc_calls,
                 &stack_checks,

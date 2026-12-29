@@ -5689,60 +5689,75 @@ fn annotate_xbe_kernel_imports(image: &Image, graph: &mut FunctionGraph) {
 fn incremental_aarch64_cut(
     graph: &mut FunctionGraph,
     cuts: &BTreeMap<u64, String>,
+    tables: &[crate::jump_table::Dispatch],
 ) -> Option<FunctionGraph> {
     let _timing = crate::wall::enter(crate::wall::Stage::Refine);
+    // A later cut can build on an earlier one. Every prior reason must
+    // still be present. Withdrawal and clipped traversals use a fresh walk.
     if cuts.is_empty()
-        || graph
-            .warnings
-            .iter()
-            .any(|w| !w.starts_with("unresolved indirect "))
+        || graph.warnings.iter().any(|w| {
+            !w.starts_with("unresolved indirect ") && !cuts.values().any(|reason| reason == w)
+        })
         || graph.status == AnalysisStatus::Partial && graph.warnings.is_empty()
     {
         return None;
     }
-    let mut keep = vec![0usize; graph.blocks.len()];
-    let mut pending = vec![graph.entry];
-    let mut leaders = BTreeSet::from([graph.entry]);
-    let mut calls = BTreeMap::new();
+    // Keep one dense entry per old block. The leader bit is independent of
+    // reachability: a fallthrough may reach a block before a retained jump
+    // proves it is still a leader. Queue every block at most once.
+    #[derive(Clone, Copy, Default)]
+    struct Live {
+        count: u16,
+        leader: bool,
+        queued: bool,
+    }
+    const _: () = assert!(MAX_INSTRUCTIONS_PER_BLOCK <= u16::MAX as usize);
+    let locate = |pc| graph.blocks.binary_search_by_key(&pc, |b| b.start).ok();
+    let entry_index = locate(graph.entry)?;
+    let mut live = vec![Live::default(); graph.blocks.len()];
+    live[entry_index].queued = true;
+    live[entry_index].leader = true;
+    let mut pending = smallvec::SmallVec::<[usize; 16]>::new();
+    pending.push(entry_index);
+    let mut targets = Vec::new();
     let mut warnings = Vec::new();
     let mut partial = false;
     let mut changed = false;
-    while let Some(start) = pending.pop() {
-        let index = graph
-            .blocks
-            .binary_search_by_key(&start, |b| b.start)
-            .ok()?;
-        if keep[index] > 0 {
-            continue;
-        }
+    let mut retained = 0;
+    while let Some(index) = pending.pop() {
         let block = &graph.blocks[index];
         let mut cut = false;
         for row in &block.instructions {
-            keep[index] += 1;
+            live[index].count += 1;
+            retained += 1;
             match row.flow.as_str() {
                 "next" => {
-                    // The address at which a path starts can change how a
-                    // system call is classified by the Linux exit rule.
+                    // The beginning of this path may change the exit rule.
                     if row.bytes.as_slice() == linux_syscalls::SVC_0 {
                         return None;
                     }
                     continue;
                 }
-                "call" => {
-                    calls.insert(
-                        row.address,
-                        direct_record_target(InstructionSet::Aarch64, row)?,
-                    );
-                }
+                "call" => targets.push(direct_record_target(InstructionSet::Aarch64, row)?),
                 "indirect_call" => {
                     partial = true;
                     warnings.push(format!("unresolved indirect call at 0x{:x}", row.address));
                 }
                 "branch" => {}
                 "return" | "conditional_branch" => continue,
-                "indirect_branch" if row.successors.is_empty() => {
-                    partial = true;
-                    warnings.push(format!("unresolved indirect branch at 0x{:x}", row.address));
+                "indirect_branch" => {
+                    // Never admit a newly resolved edge by accident. This
+                    // path only prunes a graph under the same dispatches.
+                    let table = tables.iter().find(|t| t.jump_address == row.address);
+                    match (table, row.jump_table.as_deref()) {
+                        (Some(t), Some(evidence)) if &t.evidence == evidence => {}
+                        (None, None) if row.successors.is_empty() => {
+                            partial = true;
+                            warnings
+                                .push(format!("unresolved indirect branch at 0x{:x}", row.address));
+                        }
+                        _ => return None,
+                    }
                     continue;
                 }
                 _ => return None,
@@ -5753,77 +5768,84 @@ fn incremental_aarch64_cut(
                 cut = true;
                 break;
             }
+            if row.successors.is_empty() {
+                // A removed call fallthrough cannot be restored here.
+                return None;
+            }
         }
         if !cut {
             let last = block.instructions.last()?;
-            pending.extend(block.successors.iter().copied());
-            if matches!(last.flow.as_str(), "branch" | "conditional_branch") {
-                leaders.extend(block.successors.iter().copied());
+            let leader = matches!(
+                last.flow.as_str(),
+                "branch" | "conditional_branch" | "indirect_branch"
+            );
+            for &pc in &block.successors {
+                let target = if graph.blocks.get(index + 1).is_some_and(|b| b.start == pc) {
+                    index + 1
+                } else {
+                    locate(pc)?
+                };
+                live[target].leader |= leader;
+                if !live[target].queued {
+                    live[target].queued = true;
+                    pending.push(target);
+                }
             }
         }
     }
-    // Never change warning truncation order or exceed the old traversal's
-    // budget. A clipped graph would need to recover previously hidden rows.
-    if !changed || warnings.len() > MAX_WARNINGS || leaders.len() > graph.limits.max_blocks {
+    let leaders = live.iter().filter(|s| s.leader).count();
+    if !changed || warnings.len() > MAX_WARNINGS || leaders > graph.limits.max_blocks {
         return None;
     }
-    let retained = keep.iter().sum();
-    limit_use::traversed(graph.limits, retained, leaders.len());
-    // Every edge we followed was checked against an existing block start.
-    // If each surviving block is still a leader, no two blocks can merge
-    // and no new leader can split one. Keep the original instruction
-    // buffers and shorten only the last path reaching a cut.
-    if graph
-        .blocks
-        .iter()
-        .zip(&keep)
-        .all(|(block, &n)| n == 0 || leaders.contains(&block.start))
-    {
-        let mut blocks = std::mem::take(&mut graph.blocks);
-        let mut counts = keep.into_iter();
-        blocks.retain_mut(|block| {
-            let count = counts.next().expect("one count per block");
-            if count == 0 {
-                return false;
-            }
-            block.instructions.truncate(count);
-            let last = block.instructions.last_mut().expect("retained instruction");
-            if matches!(last.flow.as_str(), "call" | "indirect_call")
-                && cuts.contains_key(&last.address)
-            {
-                last.successors.clear();
-                block.successors.clear();
-            }
-            true
-        });
-        return Some(finish_graph(
-            graph.entry,
-            &[],
-            blocks,
-            calls,
-            warnings,
-            partial,
-            graph.limits,
-        ));
+    limit_use::traversed(graph.limits, retained, leaders);
+    let resplit = live.iter().any(|s| s.count != 0 && !s.leader);
+    // Only build an address set when pruning has removed a block boundary.
+    let boundaries = resplit.then(|| {
+        graph
+            .blocks
+            .iter()
+            .zip(&live)
+            .filter_map(|(b, s)| s.leader.then_some(b.start))
+            .collect::<BTreeSet<_>>()
+    });
+    let mut blocks = std::mem::take(&mut graph.blocks);
+    let mut states = live.into_iter();
+    blocks.retain_mut(|block| {
+        let state = states.next().expect("one state per block");
+        if state.count == 0 {
+            return false;
+        }
+        block.instructions.truncate(usize::from(state.count));
+        let last = block.instructions.last_mut().expect("retained instruction");
+        if matches!(last.flow.as_str(), "call" | "indirect_call")
+            && cuts.contains_key(&last.address)
+        {
+            last.successors.clear();
+            block.successors.clear();
+        }
+        true
+    });
+    if let Some(boundaries) = boundaries {
+        // Compute lengths from borrowed rows, then move each row directly
+        // to its final block without allocating another instruction arena.
+        let lengths = block_lengths(
+            blocks
+                .iter()
+                .flat_map(|b| &b.instructions)
+                .map(|row| (row.address, row)),
+            &boundaries,
+        );
+        blocks = assemble_blocks(&lengths, blocks.into_iter().flat_map(|b| b.instructions));
     }
-    let rows = std::mem::take(&mut graph.blocks)
-        .into_iter()
-        .zip(keep)
-        .flat_map(|(block, count)| block.instructions.into_iter().take(count))
-        .map(|mut row| {
-            if matches!(row.flow.as_str(), "call" | "indirect_call")
-                && cuts.contains_key(&row.address)
-            {
-                row.successors.clear();
-            }
-            (row.address, row)
-        });
-    Some(finalize(
+    // Removing leaders, instructions and edges cannot increase the number
+    // of blocks, even when the maximum block length forces a split.
+    debug_assert!(blocks.len() <= graph.limits.max_blocks);
+    limit_use::split(graph.limits, blocks.len());
+    Some(completed_graph(
         graph.entry,
-        &[],
-        rows,
-        leaders,
-        calls,
+        blocks,
+        retained,
+        targets,
         warnings,
         partial,
         graph.limits,
@@ -5871,10 +5893,9 @@ fn refine(
         // original read behavior for external sources and overlapping maps.
         if isa == InstructionSet::Aarch64
             && image.info.format == "elf"
-            && tables.is_empty()
             && image.has_owned_snapshot()
             && image.can_reuse_code_windows()
-            && let Some(pruned) = incremental_aarch64_cut(old, noreturn)
+            && let Some(pruned) = incremental_aarch64_cut(old, noreturn, tables)
         {
             return Ok(pruned);
         }
@@ -9092,6 +9113,10 @@ fn seeded_graph<const RENDER_TEXT: bool, const DEFER_TEXT: bool, const GBA: bool
     let mut decoded = DecodedInstructions::default();
     // Instructions starting above this byte cannot intersect an existing record.
     let mut highest_decoded_byte = 0;
+    // Non-Thumb traversals never retract a decoded record before the
+    // final block limit. Append their call sites in discovery order. The
+    // rare clipped graph rebuilds the address map only when needed.
+    let mut direct = Vec::<(u64, u64)>::new();
     let mut calls = BTreeMap::<u64, u64>::new();
     let mut warnings = Vec::new();
     let mut partial = false;
@@ -9521,6 +9546,7 @@ fn seeded_graph<const RENDER_TEXT: bool, const DEFER_TEXT: bool, const GBA: bool
                 let mut jump_table = None;
                 let mut stop = false;
                 let mut leaves = false;
+                let mut call_target = None;
                 let label = match flow {
                     Some(flow) => match flow {
                         FlowControl::Next => {
@@ -9547,7 +9573,12 @@ fn seeded_graph<const RENDER_TEXT: bool, const DEFER_TEXT: bool, const GBA: bool
                         FlowControl::Call => {
                             let target = instruction.direct_target(current);
                             if let Some(target) = target {
-                                calls.insert(current, target);
+                                call_target = Some(target);
+                                if enable_thumb_it {
+                                    calls.insert(current, target);
+                                } else {
+                                    direct.push((current, target));
+                                }
                                 if let Some(mode) = instruction.arm_target_mode()
                                     && let Some(location) = source.arm32_location(target)
                                     && location != ArmLocation::Code(mode)
@@ -9926,14 +9957,7 @@ fn seeded_graph<const RENDER_TEXT: bool, const DEFER_TEXT: bool, const GBA: bool
                     jump_table,
                     go_call: if matches!(label, "call" | "indirect_call") {
                         go.and_then(|index| {
-                            go_call_evidence(
-                                index,
-                                current,
-                                next,
-                                calls.get(&current).copied(),
-                                isa,
-                                &instruction,
-                            )
+                            go_call_evidence(index, current, next, call_target, isa, &instruction)
                         })
                         .map(Box::new)
                     } else {
@@ -10061,6 +10085,22 @@ fn seeded_graph<const RENDER_TEXT: bool, const DEFER_TEXT: bool, const GBA: bool
     limit_use::traversed(limits, counted, leaders.len());
     recycle_code_windows(windows);
     let blocks = decoded.into_blocks(&leaders);
+    if !enable_thumb_it {
+        if blocks.len() <= limits.max_blocks {
+            limit_use::split(limits, blocks.len());
+            // All counted instructions survived, with no clipped calls.
+            return Ok(completed_graph(
+                entry,
+                blocks,
+                counted,
+                direct.into_iter().map(|(_, target)| target).collect(),
+                warnings,
+                partial,
+                limits,
+            ));
+        }
+        calls.extend(direct);
+    }
     Ok(finish_graph(
         entry,
         extra_entries,
@@ -10324,8 +10364,6 @@ fn finish_graph(
             ),
         );
     }
-    warnings.sort();
-    warnings.dedup();
     let instruction_count = blocks.iter().map(|block| block.instructions.len()).sum();
     // Both streams are ordered by instruction address. Intersect them
     // once to exclude calls removed by Thumb repair or block clipping.
@@ -10342,6 +10380,30 @@ fn finish_graph(
             call_targets.push(target);
         }
     }
+    completed_graph(
+        entry,
+        blocks,
+        instruction_count,
+        call_targets,
+        warnings,
+        partial,
+        limits,
+    )
+}
+
+/// The caller has already removed any clipped block and excluded its
+/// call sites. An incremental walk collects live targets directly.
+fn completed_graph(
+    entry: u64,
+    blocks: Vec<Block>,
+    instruction_count: usize,
+    mut call_targets: Vec<u64>,
+    mut warnings: Vec<String>,
+    partial: bool,
+    limits: Limits,
+) -> FunctionGraph {
+    warnings.sort();
+    warnings.dedup();
     call_targets.sort_unstable();
     call_targets.dedup();
     FunctionGraph {
@@ -12252,6 +12314,12 @@ mod tests {
                 &[0xb4000060, 0x94000004, 0xd503201f, 0x94000004, 0xd65f03c0],
                 0x1004,
             ),
+            // A cut removes the only branch to 0x1010. Fallthrough
+            // from 0x100c survives and the two old blocks must merge.
+            (
+                &[0xb4000060, 0x94000004, 0x14000002, 0xd503201f, 0xd65f03c0],
+                0x1004,
+            ),
             (&[0x94000004, 0xd63f0000, 0xd65f03c0], 0x1000),
             (&[0xd63f0000, 0xd65f03c0], 0x1000),
             (&[0x14000002, 0xd503201f, 0xd65f03c0], 0x1000),
@@ -12275,12 +12343,163 @@ mod tests {
             };
             let mut initial = analyze(&BTreeMap::new());
             let cuts = BTreeMap::from([(address, "noreturn: test".to_string())]);
-            let pruned = incremental_aarch64_cut(&mut initial, &cuts).unwrap();
+            let pruned = incremental_aarch64_cut(&mut initial, &cuts, &[]).unwrap();
             assert_eq!(
                 serde_json::to_value(pruned).unwrap(),
                 serde_json::to_value(analyze(&cuts)).unwrap()
             );
         }
+    }
+
+    #[test]
+    fn incremental_aarch64_reuses_monotone_cuts_and_rejects_withdrawal() {
+        // Each path has its own call and return. Cutting the second
+        // path cannot restore the first call's missing fallthrough.
+        let words = [
+            0xb4000060u32,
+            0x94000004,
+            0xd65f03c0,
+            0x94000002,
+            0xd65f03c0,
+        ];
+        let code = TestCode(words.into_iter().flat_map(u32::to_le_bytes).collect());
+        let analyze = |cuts: &BTreeMap<u64, String>| {
+            traverse_for_refinement(
+                &code,
+                0x1000,
+                NORETURN_PROOF_LIMITS,
+                InstructionSet::Aarch64,
+                &[],
+                cuts,
+                None,
+                AnalysisProfile::Current,
+                false,
+                None,
+            )
+            .unwrap()
+        };
+        let mut cuts = BTreeMap::from([(0x1004, "first cut".to_owned())]);
+        let mut graph = analyze(&cuts);
+        let original = serde_json::to_value(&graph).unwrap();
+        let second = BTreeMap::from([(0x100c, "second cut".to_owned())]);
+        assert!(incremental_aarch64_cut(&mut graph, &second, &[]).is_none());
+        assert_eq!(serde_json::to_value(&graph).unwrap(), original);
+        cuts.extend(second);
+        let result = incremental_aarch64_cut(&mut graph, &cuts, &[]).unwrap();
+        assert_eq!(result.call_targets, [0x1014]);
+        assert_eq!(
+            serde_json::to_value(result).unwrap(),
+            serde_json::to_value(analyze(&cuts)).unwrap()
+        );
+    }
+
+    #[test]
+    fn incremental_aarch64_cut_requires_the_same_dispatch() {
+        use crate::jump_table::{Dispatch, JumpTableEntry, JumpTableEvidence};
+
+        // The table is supplied to the traversal directly, just like a
+        // verified one. No inference or discovery heuristics are involved.
+        let words = [
+            0xd61f0000u32,
+            0x94000004,
+            0xd65f03c0,
+            0x94000002,
+            0xd65f03c0,
+        ];
+        let code = TestCode(words.into_iter().flat_map(u32::to_le_bytes).collect());
+        let mut tables = [Dispatch {
+            jump_address: 0x1000,
+            protected_start: 0x1000,
+            compare_address: 0xffc,
+            evidence: JumpTableEvidence {
+                encoding: "synthetic".to_owned(),
+                selector: "x0".to_owned(),
+                guard_address: 0xffc,
+                alternate_guard_address: None,
+                index_remap: None,
+                selector_proof: None,
+                reentry_guards: Vec::new(),
+                default_address: None,
+                table_address: 0x2000,
+                table_file_offset: 0x2000,
+                target_base: None,
+                entries: [0x1004, 0x100c]
+                    .into_iter()
+                    .enumerate()
+                    .map(|(index, target_address)| JumpTableEntry {
+                        index: index as u32,
+                        entry_address: 0x2000 + index as u64 * 4,
+                        file_offset: 0x2000 + index as u64 * 4,
+                        bytes: String::new(),
+                        target_address,
+                    })
+                    .collect(),
+                assumptions: Vec::new(),
+            },
+        }];
+        let run = |tables: &[Dispatch], cuts: &BTreeMap<u64, String>| {
+            traverse_for_refinement(
+                &code,
+                0x1000,
+                NORETURN_PROOF_LIMITS,
+                InstructionSet::Aarch64,
+                tables,
+                cuts,
+                None,
+                AnalysisProfile::Current,
+                false,
+                None,
+            )
+            .unwrap()
+        };
+        let mut graph = run(&tables, &BTreeMap::new());
+        let before = serde_json::to_value(&graph).unwrap();
+        let cuts = BTreeMap::from([(0x1004, "cut first case".to_owned())]);
+        assert!(incremental_aarch64_cut(&mut graph, &cuts, &[]).is_none());
+        tables[0].evidence.guard_address = 0xff8;
+        assert!(incremental_aarch64_cut(&mut graph, &cuts, &tables).is_none());
+        assert_eq!(serde_json::to_value(&graph).unwrap(), before);
+        tables[0].evidence.guard_address = 0xffc;
+        let result = incremental_aarch64_cut(&mut graph, &cuts, &tables).unwrap();
+        assert_eq!(
+            serde_json::to_value(result).unwrap(),
+            serde_json::to_value(run(&tables, &cuts)).unwrap()
+        );
+    }
+
+    #[test]
+    fn dense_call_list_excludes_sites_in_clipped_blocks() {
+        let mut words = vec![0xd503201fu32; MAX_INSTRUCTIONS_PER_BLOCK];
+        words[0] = 0x94000008;
+        words[1] = 0x94000007;
+        words.extend([0x94000002, 0xd65f03c0]);
+        let code = TestCode(words.into_iter().flat_map(u32::to_le_bytes).collect());
+        let run = |max_blocks| {
+            traverse_for_refinement(
+                &code,
+                0x1000,
+                Limits {
+                    max_instructions: MAX_INSTRUCTIONS_PER_BLOCK + 10,
+                    max_blocks,
+                },
+                InstructionSet::Aarch64,
+                &[],
+                &BTreeMap::new(),
+                None,
+                AnalysisProfile::Current,
+                false,
+                None,
+            )
+            .unwrap()
+        };
+        let clipped = run(1);
+        assert_eq!(clipped.instruction_count, MAX_INSTRUCTIONS_PER_BLOCK);
+        assert_eq!(clipped.call_targets, [0x1020]);
+        assert_eq!(clipped.status, AnalysisStatus::Partial);
+        let full = run(2);
+        assert_eq!(full.instruction_count, MAX_INSTRUCTIONS_PER_BLOCK + 2);
+        assert_eq!(full.call_targets, [0x1020, 0x1408]);
+        assert_eq!(full.status, AnalysisStatus::Complete);
     }
 
     #[test]
@@ -12301,7 +12520,7 @@ mod tests {
         .unwrap();
         let original = serde_json::to_value(&graph).unwrap();
         let cuts = BTreeMap::from([(0x1000, "noreturn: test".to_string())]);
-        assert!(incremental_aarch64_cut(&mut graph, &cuts).is_none());
+        assert!(incremental_aarch64_cut(&mut graph, &cuts, &[]).is_none());
         assert_eq!(serde_json::to_value(graph).unwrap(), original);
     }
 

@@ -1337,6 +1337,9 @@ fn call_sites(calls: impl Iterator<Item = (u64, u64)>) -> impl Iterator<Item = (
     calls.filter_map(|(target, next)| Some((target, next.checked_sub(5)?)))
 }
 
+#[path = "cost_order.rs"]
+mod cost_order;
+
 impl CallOrder {
     /// `calls` are `(target, return address)` of `call rel32` instructions,
     /// `jumps` `(target, jump address)` of direct jumps taken as tail calls.
@@ -1570,7 +1573,8 @@ impl CallOrder {
         edges.truncate(u32::MAX as usize);
         let mut offsets = vec![0u32; count + 1];
         Self::edge_offsets(&mut offsets, edges.iter().map(|&(caller, _)| caller));
-        let ranks = Self::rank_edges(&offsets, &edges);
+        let mut ranks = Self::rank_edges(&offsets, &edges);
+        cost_order::apply(entries, &edges, &mut ranks);
 
         // Reuse the forward offsets to build the reverse caller list.
         offsets.fill(0);

@@ -39,6 +39,7 @@ blake3-sections = ["dep:blake3"]
 # mimalloc as the global allocator: 10 to 17% less sweep CPU, 24 to 46% more
 # peak RSS (benchmarks/results/speed-batch7). Off by default.
 mimalloc = ["dep:mimalloc"]
+function-profile = ["mimalloc"]
 # The ZWORD_BENCH_* environment switches: experimental store writers and
 # measurement paths that the benchmark harnesses compare (`bench_switch!` in
 # src/capsule.rs). Off by default and in every release build. Without it the

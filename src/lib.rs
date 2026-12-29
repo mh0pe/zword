@@ -15,7 +15,7 @@
 /// at build time. Analysis output does not depend on the allocator. The
 /// fuzz crate does not enable the feature, so the sanitizers see every
 /// allocation there.
-#[cfg(feature = "mimalloc")]
+#[cfg(all(feature = "mimalloc", not(feature = "function-profile")))]
 #[global_allocator]
 static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
@@ -140,6 +140,8 @@ pub mod build_manifest;
 pub mod build_manifest_plist;
 pub mod devicetree;
 pub mod firmware_base;
+#[cfg(feature = "function-profile")]
+mod function_profile;
 mod i386_jump_table;
 mod i386_plt;
 pub mod i64;
@@ -189,6 +191,9 @@ pub mod ps_vag;
 mod psx;
 #[doc(hidden)]
 pub mod wall;
+#[cfg(feature = "function-profile")]
+#[global_allocator]
+static MEASURED: function_profile::Counting = function_profile::Counting;
 pub mod xa_audio;
 // Objective-C and Swift metadata (objc-swift track).
 /// Saved annotations (batch 10, track annot).

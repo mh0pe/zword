@@ -392,7 +392,7 @@ pub(super) fn build_with_float_sites(
     float_sites: &FloatSites,
 ) -> Result<Build, BuildError> {
     build_outlined(
-        Outline::of(ir, options)?,
+        &Outline::of(ir, options)?,
         options,
         objc_arc_calls,
         darwin_stack_checks,
@@ -424,7 +424,7 @@ impl<'a> Outline<'a> {
     pub(crate) fn build(self, options: &BuildOptions) -> Result<Build, BuildError> {
         let none = &BTreeMap::new();
         build_outlined(
-            self,
+            &self,
             options,
             none,
             &BTreeMap::new(),
@@ -473,8 +473,11 @@ impl<'a> Outline<'a> {
     }
 }
 
-fn build_outlined(
-    Outline { ir, cfg, budget }: Outline<'_>,
+/// Callers may change register observations while holding the input IR
+/// fixed. Borrow the immutable graph and dominators, but restart each
+/// lowering at exactly the work budget remaining after CFG construction.
+pub(super) fn build_outlined(
+    outline: &Outline<'_>,
     options: &BuildOptions,
     objc_arc_calls: &BTreeMap<u64, ObjcArcRegister>,
     darwin_stack_checks: &BTreeMap<u64, u64>,
@@ -484,10 +487,10 @@ fn build_outlined(
 ) -> Result<Build, BuildError> {
     let _timing = crate::wall::enter(crate::wall::Stage::Ssa);
     let mut builder = Builder::new(
-        ir,
+        outline.ir,
         options,
-        cfg,
-        budget,
+        &outline.cfg,
+        outline.budget.clone(),
         objc_arc_calls,
         darwin_stack_checks,
         keeps_darwin_stack_check_x12,
@@ -4706,7 +4709,7 @@ struct Builder<'a> {
     callee_overwrites_preserved: &'a [(u64, Vec<String>)],
     /// Where floating-point values are observed (`build_with_float_sites`).
     float_sites: &'a FloatSites,
-    cfg: Cfg,
+    cfg: &'a Cfg,
     budget: Budget,
     vars: Vars,
     /// Per HIR instruction index.
@@ -4768,7 +4771,7 @@ impl<'a> Builder<'a> {
     fn new(
         ir: &'a FunctionIr,
         options: &'a BuildOptions,
-        cfg: Cfg,
+        cfg: &'a Cfg,
         budget: Budget,
         objc_arc_calls: &'a BTreeMap<u64, ObjcArcRegister>,
         darwin_stack_checks: &'a BTreeMap<u64, u64>,

@@ -6910,11 +6910,15 @@ impl Printer<'_> {
         b: &[Node],
         mut same: impl FnMut(&Node, &Node) -> bool,
     ) -> bool {
-        self.shown_iter(a).count() == self.shown_iter(b).count()
-            && self
-                .shown_iter(a)
-                .zip(self.shown_iter(b))
-                .all(|(x, y)| same(x, y))
+        let mut left = self.shown_iter(a);
+        let mut right = self.shown_iter(b);
+        loop {
+            match (left.next(), right.next()) {
+                (Some(x), Some(y)) if same(x, y) => {}
+                (None, None) => return true,
+                _ => return false,
+            }
+        }
     }
 
     /// Whether control never runs past the end of a node list.
@@ -10599,24 +10603,34 @@ const WRAP_COLUMNS: usize = 100;
 /// `structure_check` reads it. A recorded line's run stays with its first
 /// line; a continuation runs nothing.
 fn wrap_headers(lines: &mut Vec<SourceLine>, mut runs: Option<&mut Vec<Vec<Piece>>>) {
-    // A closing bracket at WRAP_COLUMNS requires at least one more byte.
-    // Leave both buffers intact when all lines fit.
-    if lines.iter().all(|line| line.text.len() <= WRAP_COLUMNS) {
+    // Long statements and comments need no wrapping. Scan only long
+    // candidates and leave both buffers intact until a header will split.
+    let mut splits = Vec::new();
+    let mut added = 0;
+    for (index, line) in lines.iter().enumerate() {
+        if line.text.len() > WRAP_COLUMNS {
+            let breaks = header_breaks(&line.text);
+            if !breaks.is_empty() {
+                added += breaks.len();
+                splits.push((index, breaks));
+            }
+        }
+    }
+    if splits.is_empty() {
         return;
     }
-    let mut out = Vec::with_capacity(lines.len());
-    let mut out_runs = Vec::with_capacity(runs.as_ref().map_or(0, |runs| runs.len()));
+    let mut splits = splits.into_iter().peekable();
+    let mut out = Vec::with_capacity(lines.len() + added);
+    let mut out_runs = Vec::with_capacity(runs.as_ref().map_or(0, |runs| runs.len() + added));
     for (index, mut line) in std::mem::take(lines).into_iter().enumerate() {
         let mut run = runs.as_mut().map(|runs| std::mem::take(&mut runs[index]));
-        let breaks = header_breaks(&line.text);
-        if breaks.is_empty() {
+        let Some((_, mut starts)) = splits.next_if(|(at, _)| *at == index) else {
             out.push(line);
             out_runs.extend(run);
             continue;
-        }
-        // The pieces of the line: from the start, then from each break.
-        let mut starts = vec![(0, 0)];
-        starts.extend(breaks);
+        };
+        starts.insert(0, (0, 0));
+        let first = out.len();
         for (number, &(start, column)) in starts.iter().enumerate() {
             let end = starts
                 .get(number + 1)
@@ -10624,16 +10638,6 @@ fn wrap_headers(lines: &mut Vec<SourceLine>, mut runs: Option<&mut Vec<Vec<Piece
             let mut text = String::with_capacity(column + (end - start));
             text.extend(std::iter::repeat_n(' ', column));
             text.push_str(&line.text[start..end]);
-            let tokens = line
-                .tokens
-                .iter()
-                .filter(|token| (start..end).contains(&(token.start as usize)))
-                .map(|token| {
-                    let mut token = token.clone();
-                    token.start = (column + token.start as usize - start) as u32;
-                    token
-                })
-                .collect();
             // Move the evidence and recorded run to the first line.
             // Subsequent continuations receive the emptied containers.
             out.push(SourceLine {
@@ -10641,10 +10645,23 @@ fn wrap_headers(lines: &mut Vec<SourceLine>, mut runs: Option<&mut Vec<Vec<Piece
                 source: line.source.take(),
                 call_sites: std::mem::take(&mut line.call_sites),
                 stack_accesses: std::mem::take(&mut line.stack_accesses),
-                tokens,
+                tokens: Vec::new(),
             });
             if let Some(run) = &mut run {
                 out_runs.push(std::mem::take(run));
+            }
+        }
+        // Move each token once, preserving the original order even
+        // when a token cites an earlier position.
+        for mut token in line.tokens {
+            let at = token.start as usize;
+            let piece = starts.partition_point(|&(start, _)| start <= at) - 1;
+            let (start, column) = starts[piece];
+            let target = &mut out[first + piece];
+            let position = column + (at - start);
+            if position < target.text.len() {
+                token.start = position as u32;
+                target.tokens.push(token);
             }
         }
     }
@@ -11795,8 +11812,13 @@ fn emit_with(
             && dropped_return.is_none()
     });
     let infixes = std::cell::RefCell::new(InfixCache::default());
-    let print = |hoisted: Vec<bool>, condensed: condense::Plan, taken: Vec<u32>| {
+    let print = |hoisted: Vec<bool>,
+                 condensed: condense::Plan,
+                 taken: Vec<u32>,
+                 assignments: Option<(Vec<u32>, u32)>| {
         let _pass = crate::wall::enter(crate::wall::Stage::Print);
+        let reuse = assignments.is_some();
+        let (names, last) = assignments.unwrap_or_else(|| (vec![0; tree.vars.len()], 0));
         #[cfg(test)]
         PRINTINGS.set((PRINTINGS.get().0, PRINTINGS.get().1 + 1));
         let mut printer = Printer {
@@ -11819,10 +11841,11 @@ fn emit_with(
             explicit_call_arguments: profile.has_explicit_call_arguments(),
             precise_noreturn: profile.has_precise_noreturn(),
             qualified_abi_header: profile.has_qualified_abi_header(),
-            names: vec![0; tree.vars.len()],
+            names,
             numbers: Numbers {
                 taken,
-                ..Numbers::default()
+                last,
+                passed: 0,
             },
             labels: Vec::new(),
             other_numbered: false,
@@ -11967,7 +11990,10 @@ fn emit_with(
         if printer.source_shape {
             printer.count_gotos();
         }
-        printer.number_all(&tree.nodes);
+        if !reuse && !printer.names.is_empty() {
+            printer.number_all(&tree.nodes);
+        }
+        let assigned = printer.numbers.last;
         printer.header();
         match printer.trailing_return(&tree.nodes) {
             // A `void` function's last statement `return;` is its closing
@@ -11985,7 +12011,7 @@ fn emit_with(
             profile.has_individual_frame_declarations()
                 && !printer.calls.compact_frame_declarations,
         );
-        printer
+        (printer, assigned)
     };
     // A variable is declared where it is first assigned. When a statement
     // outside that block names it too, the text is printed again with the
@@ -12004,7 +12030,8 @@ fn emit_with(
             *quiet = true;
         }
     }
-    let mut printer = print(vec![false; tree.vars.len()], condensed, Vec::new());
+    let (mut printer, mut assigned) =
+        print(vec![false; tree.vars.len()], condensed, Vec::new(), None);
     #[cfg(test)]
     if PRINTINGS.get().0 {
         printer.fold_failed = true;
@@ -12014,7 +12041,7 @@ fn emit_with(
         let mut plain = std::mem::take(&mut printer.condensed);
         drop(printer);
         plain.fold.fill(false);
-        printer = print(vec![false; tree.vars.len()], plain, Vec::new());
+        (printer, assigned) = print(vec![false; tree.vars.len()], plain, Vec::new(), None);
     }
     // Bit 60: a variable whose name the text prints for something else gets
     // another number. The first printing says which names those are, and
@@ -12031,12 +12058,26 @@ fn emit_with(
     };
     if printer.escaped.contains(&true) || !taken.is_empty() {
         // The rest of the first printing ends with this block.
-        let (hoisted, plan) = {
-            let first = printer;
-            (first.escaped, first.condensed)
-        };
         let clashed = !taken.is_empty();
-        printer = print(hoisted, plan, taken);
+        let (hoisted, plan, assignments) = {
+            let first = printer;
+            // Moving declarations preserves the tree and fold plan. Keep
+            // only number_all's assignments. A name collision changes the
+            // sequence, so that retry still uses the original traversal.
+            let assignments = (!clashed).then(|| {
+                let mut names = first.names;
+                if first.numbers.last != assigned {
+                    for name in &mut names {
+                        if *name > assigned {
+                            *name = 0;
+                        }
+                    }
+                }
+                (names, assigned)
+            });
+            (first.escaped, first.condensed, assignments)
+        };
+        printer = print(hoisted, plan, taken, assignments).0;
         debug_assert!(!clashed || printer.clashing_numbers().is_empty());
     }
     let Printer {
@@ -12735,6 +12776,42 @@ mod tests {
         assert_eq!(lines.len(), runs.len());
         assert_eq!(runs[0].len(), 1);
         assert!(runs[1].is_empty());
+    }
+
+    #[test]
+    fn long_statement_keeps_its_original_buffer() {
+        let mut lines = vec![plain_line(&"x".repeat(WRAP_COLUMNS + 1))];
+        let before = lines.as_ptr();
+        wrap_headers(&mut lines, None);
+        assert_eq!(lines.as_ptr(), before);
+    }
+
+    #[test]
+    fn wrapped_header_preserves_token_order_and_rebases_origins() {
+        let header = format!("    if ({} || later || last) {{", "x".repeat(WRAP_COLUMNS));
+        let mut line = plain_line(&header);
+        for (origin, word) in [(1, "later"), (2, "if"), (3, "last"), (4, "later")] {
+            line.tokens.push(Token {
+                start: header.find(word).unwrap() as u32,
+                len: word.len() as u16,
+                kind: TokenKind::Param,
+                origin,
+                basis: Basis::Derived,
+                origin_truncated: false,
+                entity: None,
+                assumption: None,
+            });
+        }
+        let mut lines = vec![line];
+        wrap_headers(&mut lines, None);
+        let mut found = Vec::new();
+        for line in &lines {
+            for token in &line.tokens {
+                let start = token.start as usize;
+                found.push((token.origin, &line.text[start..start + token.len as usize]));
+            }
+        }
+        assert_eq!(found, [(2, "if"), (1, "later"), (4, "later"), (3, "last")]);
     }
 
     #[test]
