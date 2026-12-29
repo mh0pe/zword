@@ -1,6 +1,11 @@
 //! VU0 synchronous macro mode and selected packed EE operations.
 //! The EE and VU share raw values only through explicit transfer operations.
-//! No microprograms, asynchronous stepping or side effects in VU control flags.
+//! No microprograms, asynchronous stepping or MAC/status flag timing.
+//! Reference semantics: Emotion Engine instruction manual, VU0 macro
+//! encodings in src/r5900/vector.rs and independent interpreter checks:
+//! https://github.com/PCSX2/pcsx2/blob/master/pcsx2/MMI.cpp
+//! https://github.com/PCSX2/pcsx2/blob/master/pcsx2/VUops.cpp
+//! https://emuforge.org/emulators/ps2emu/docs/hw/vu/
 use super::*;
 
 pub(super) fn mmi(w: u32) -> Res<Step> {
@@ -43,6 +48,37 @@ pub(super) fn mmi(w: u32) -> Res<Step> {
                 a,
             ));
         }
+        0x089 | 0x0c9 | 0x0e9 => {
+            let op = if k == 0x089 { "<<" } else { ">>" };
+            let ty = if k == 0x0e9 { "i32" } else { "u32" };
+            let shifted =
+                |name: &str| format!("ee_sx(({ty})ee_{name}(s,{y}){op}(ee_{name}(s,{x})&31u))");
+            return pair(shifted("lo"), shifted("hi"));
+        }
+        0x349 | 0x369 if d == 0 => {
+            let unsigned = u32::from(k == 0x369);
+            return Ok(emit(
+                format!(
+                    "ee_div(&s->lo0,&s->hi0,ee_lo(s,{x}),ee_lo(s,{y}),{unsigned});
+                 ee_div(&s->lo1,&s->hi1,ee_hi(s,{x}),ee_hi(s,{y}),{unsigned});"
+                ),
+                a | b,
+                0,
+            ));
+        }
+        0x309 | 0x329 | 0x029 => {
+            let unsigned = u32::from(k != 0x309);
+            let add = u32::from(k == 0x029);
+            return Ok(emit(
+                format!(
+                    "ee_mul(&s->lo0,&s->hi0,ee_lo(s,{x}),ee_lo(s,{y}),{unsigned},{add});
+                 ee_mul(&s->lo1,&s->hi1,ee_hi(s,{x}),ee_hi(s,{y}),{unsigned},{add});
+                 ee_pair(s,{d},(s->hi0<<32)|(u32)s->lo0,(s->hi1<<32)|(u32)s->lo1);"
+                ),
+                a | b,
+                c,
+            ));
+        }
         0x389 => return pair(reg(y), reg(x)),
         0x3a9 => return pair(format!("ee_hi(s,{x})"), format!("ee_hi(s,{y})")),
         0x209 | 0x249 if x == 0 && y == 0 => {
@@ -75,6 +111,8 @@ pub(super) fn mmi(w: u32) -> Res<Step> {
     // performed wide to avoid C signed overflow, then narrowed to lane size.
     let n = match k {
         0x6e8 => 8,
+        0x289 | 0x2a9 => 16,
+        0x788 | 0x7c8 if x == 0 => 32,
         0x6e9 | 0x689 | 0x6a9 | 0x6c9 => 16,
         0x789 | 0x7a9 | 0x7c9 => 32,
         _ if f == 8 || f == 0x28 => match h >> 2 & 3 {
@@ -95,6 +133,10 @@ pub(super) fn mmi(w: u32) -> Res<Step> {
         0x0e8 | 0x1e8 => "sa<sb?a:b",
         0x0a8 | 0x1a8 | 0x2a8 => "a==b?m:0",
         0x128 => "i<4?a-b:a+b",
+        0x289 => "ee_lane(s,(i&1)?x:y,n,(i>>1)+4*(i&1))",
+        0x2a9 => "ee_lane(s,(i&1)?x:y,n,i&~1u)",
+        0x788 if x == 0 => "((b&31)<<3)|((b&992)<<6)|((b&31744)<<9)|((b&32768)<<16)",
+        0x7c8 if x == 0 => "((b>>3)&31)|((b>>6)&992)|((b>>9)&31744)|((b>>16)&32768)",
         0x408 | 0x508 | 0x608 => "ee_sat(sa+sb,n)",
         0x448 | 0x548 | 0x648 => "ee_sat(sa-sb,n)",
         0x428 | 0x528 | 0x628 => "a+b>m?m:a+b",
@@ -149,7 +191,7 @@ pub(super) fn vu(w: u32) -> Res<Step> {
                 if x == 0 {
                     "0".into()
                 } else {
-                    format!("(i16)s->ee_vi[{x}]")
+                    format!("(u16)s->ee_vi[{x}]")
                 },
                 0,
             ),
@@ -162,6 +204,25 @@ pub(super) fn vu(w: u32) -> Res<Step> {
                 bits(t),
                 0,
             ),
+            // CTC2 vi16 modifies only the sticky status bits. Leave the
+            // current flags supplied by the caller intact. CFC2 vi16 needs a
+            // fresh runtime sample because MAC flag timing is not modeled.
+            2 if x == 16 && ext == 0 => Step {
+                flow: Flow::Service("ee.vu_status".into()),
+                ..emit(format!("ee_read_vu_status(s,{t});"), 0, bits(t))
+            },
+            6 if x == 16 => emit(
+                format!(
+                    "s->ee_vu_status=(s->ee_vu_status&63u)|((u32){}&0xfc0u);",
+                    reg(t)
+                ),
+                bits(t),
+                0,
+            ),
+            2 if x == 18 => write(t, "s->ee_clip&0xffffffu".into(), 0),
+            6 if x == 18 => emit(format!("s->ee_clip={}&0xffffffu;", reg(t)), bits(t), 0),
+            2 if x == 20 => write(t, "s->ee_rand&0x7fffffu".into(), 0),
+            6 if x == 20 => emit(format!("s->ee_rand={}&0x7fffffu;", reg(t)), bits(t), 0),
             2 if matches!(x, 21 | 22) => write(
                 t,
                 format!("ee_sx(ee_asu(s->ee_{}))", if x == 21 { "i" } else { "q" }),
@@ -213,6 +274,45 @@ pub(super) fn vu(w: u32) -> Res<Step> {
             } else {
                 format!("s->ee_vi[{dst}]=(u16)({v});")
             },
+            0,
+            0,
+        ));
+    }
+    if ext == 0x1ff && lanes == 14 {
+        return Ok(emit(format!("ee_vclip(s,{x},{t});"), 0, 0));
+    }
+    if ext == 0x3fc && t < 16 && lanes < 4 {
+        let c = if t == 0 {
+            String::new()
+        } else {
+            format!("s->ee_vi[{t}]=(u16)ee_asu(ee_v(s,{x},{lanes}));")
+        };
+        return Ok(emit(c, 0, 0));
+    }
+    if ext == 0x3fd && x < 16 {
+        let v = if x == 0 {
+            "0".into()
+        } else {
+            format!("(i32)(i16)s->ee_vi[{x}]")
+        };
+        let c = if t == 0 {
+            String::new()
+        } else {
+            format!("for(u32 i=0;i<4;++i)if(({lanes}u<<i)&8u)s->v[{t}][i]=ee_asf((u32){v});")
+        };
+        return Ok(emit(c, 0, 0));
+    }
+    if matches!(ext, 0x43c | 0x43d) && x == 0 {
+        return Ok(emit(
+            format!("ee_vrandom(s,{t},{lanes},{});", u32::from(ext == 0x43c)),
+            0,
+            0,
+        ));
+    }
+    if matches!(ext, 0x43e | 0x43f) && t == 0 && lanes < 4 {
+        let op = if ext == 0x43e { "=" } else { "^=" };
+        return Ok(emit(
+            format!("s->ee_rand{op}ee_asu(ee_v(s,{x},{lanes}))&0x7fffffu;"),
             0,
             0,
         ));
@@ -304,4 +404,30 @@ pub(super) fn vu(w: u32) -> Res<Step> {
         for(u32 i=0;i<4;i++)if(({lanes}u<<i)&8u){{ float a=ee_v(s,{x},i);(void)a;result[i]={expr}; }}
         for(u32 i=0;i<4;i++)if(({lanes}u<<i)&8u){{ {out}=result[i]; }} }}");
     Ok(emit(code, 0, 0))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn ee_packed_and_control_fields() {
+        let packed = (28u32 << 26) | (4 << 21) | (5 << 16) | (2 << 11);
+        for k in [0x089, 0x0c9, 0x0e9, 0x289, 0x2a9, 0x309, 0x329, 0x029] {
+            let s = mmi(packed | k).unwrap();
+            assert_eq!((s.reads, s.writes), (bits(4) | bits(5), bits(2)));
+        }
+        assert!(mmi(packed | 0x349).is_err());
+        assert!(mmi(packed | 0x788).is_err());
+        let vu0 = 0x4a000000;
+        assert!(vu(vu0 | (14 << 21) | 0x1ff).unwrap().c.contains("ee_vclip"));
+        assert!(vu(vu0 | (15 << 21) | 0x1ff).is_err());
+        assert!(
+            vu(vu0 | (3 << 16) | 0x43c)
+                .unwrap()
+                .c
+                .contains("ee_vrandom")
+        );
+        assert!(vu(vu0 | (16 << 16) | 0x3fc).is_err());
+        assert!(vu(vu0 | (5 << 16) | 0x3fc).unwrap().c.contains("ee_vi[5]"));
+    }
 }

@@ -88,6 +88,45 @@ int main(void) {
         """)
         assert info["abi"]["x86_stack"]["entry_esp_reads"]=={"4":[4099]}
         assert info["abi"]["x86_stack"]["ret_cleanup_bytes"]=={"4103":4}
+        check("ppc-msr-sprg","gamecube",[0x7ce000a6,0x68e78000,0x7ce00124,0x7c7042a6,ret],"""
+        s->ppc_sprg[0]=9;
+        assert(!zrun(s,5)&&s->ppc_msr==0x8000&&s->r[3]==9);
+        """)
+        check("ppc-reversed-word","wii",[0x7d204c2c,ret],"""
+        wr32(s,32,0x12345678);s->r[9]=32;
+        assert(!zrun(s,2)&&s->r[9]==0x78563412);
+        """)
+        proof=check("ppc-ctr","wii",[0x39801010,0x7d8903a6,0x4e800421,ret,0x3860002a,ret],
+                    "assert(!zrun(s,7)&&s->r[3]==42);")
+        assert proof["fixed_targets"]=={"4104":4112}
+        proof=check("jalr-latch","ps2",[0x24191014,0x0320f809,0x24190000,jr,0,0x2402002a,jr,0],
+                    "assert(!zrun(s,7)&&s->r[2]==42&&s->r[25]==0);")
+        assert proof["fixed_targets"]=={"4100":4116}
+        check("ee-likely-break","ps2",[0x50800001,0x1cd,jr,0],"""
+        s->r[4]=1;assert(!zrun(s,2)&&s->ee_status==0);s->r[4]=0;
+        assert(zrun(s,2)==9&&s->ee_epc==4096&&(s->ee_cause>>31)&&s->ee_bd);
+        """)
+        check("unbound-syscall","ps2",[12,jr,0],"assert(zrun(s,3)==10);",strict=False)
+        check("rep-movs","xbox","fc f3a4 c3","""
+        s->r[1]=4; s->r[6]=0; s->r[7]=1; mem[0]=0x42;
+        assert(!zrun(s,6)&&s->r[1]==0&&mem[4]==0x42);
+        """)
+        check("mul-bswap","xbox","f7e1 0fc8 c3","""
+        s->r[0]=0x80000000; s->r[1]=3;
+        assert(!zrun(s,3)&&s->r[0]==128&&s->r[2]==1&&(s->flags&0x801)==0x801);
+        """)
+        check("lock-cmpxchg","xbox","f00fb132 c3","""
+        s->r[0]=9; s->r[2]=32; s->r[6]=55; wr32(s,32,9);
+        assert(!zrun(s,2)&&rd32(s,32)==55&&(s->flags&64));
+        """)
+        proof=check("fixed-reg-call","xbox","b808100000 ffd0 c3 b82a000000 c3",
+                    "s->r[4]=200;assert(!zrun(s,7)&&s->r[0]==42&&s->r[4]==204);")
+        assert proof["fixed_targets"]=={"4101":4104}
+        # A second root can enter after the MOV. Retain dynamic dispatch.
+        multi=check("other-entry","xbox","b808100000 ffd0 c3 b82a000000 c3",
+                    "s->r[4]=200;assert(!zrun(s,7)&&s->r[0]==42);",
+                    ["--target","0x1005","--target","0x1008"],strict=False)
+        assert multi["indirect_sites"]==[4101] and not multi["fixed_targets"]
         for platform,code in [('xbox','0f0b'),('ps2','0c000000'),('gamecube','00000000'),('wii','0000')]:
             (wd/'bad').write_bytes(bytes.fromhex(code))
             p=subprocess.run([binary,platform,'bad','--raw-base','0x1000','--strict'],

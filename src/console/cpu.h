@@ -9,7 +9,8 @@
 #include <float.h>
 typedef uint8_t u8; typedef uint16_t u16; typedef uint32_t u32; typedef uint64_t u64;
 typedef int8_t i8; typedef int16_t i16; typedef int32_t i32; typedef int64_t i64;
-typedef struct {
+typedef struct CPU CPU;
+struct CPU {
 #if Z_BIG
   u32 r[32]; double f[32][2];
 #else
@@ -21,7 +22,14 @@ typedef struct {
   u64 lo0, hi0, lo1, hi1;
   u32 ee_f[32], ee_cc, ee_sa; float ee_acc, ee_q, ee_i, acc[4]; u16 ee_vi[16];
   u32 flags, top, depth, x87_status, x87_control; long double st[8];
-} CPU;
+  u32 fs_base, gs_base, have_segments;
+  u32 ee_clip,ee_rand,ee_status,ee_d_stat,ee_d_pcr,ee_cause,ee_epc,ee_bd;
+  u32 ee_vu_status,ee_wired,ee_random,ee_taglo;
+  u32 ppc_dsisr,ppc_srr_valid,ppc_hid4;
+  u32 ppc_hid0,ppc_hid2,ppc_l2cr,ppc_srr0,ppc_srr1,ppc_dar,ppc_fpscr,ppc_fp_dirty;
+  u32 ppc_msr,ppc_sprg[4]; u64 ppc_tb,ppc_tb_step;
+  int (*service)(CPU *,const char *name,u32 param);
+};
 
 static inline int z_in(CPU *s, u32 a, u32 n) {
   if (s->fault) return 0;

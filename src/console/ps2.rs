@@ -5,8 +5,11 @@
 //! the caller can detect live-in argument registers across branches and slots.
 //! This does not infer argument types or prove that a register is a parameter.
 use super::*;
+#[path = "ps2/resolve.rs"]
+mod resolve;
 #[path = "ps2/vector.rs"]
 mod vector;
+pub use resolve::{branch_taken, callback_slot, candidates, resolve_path};
 pub const HELPERS: &str = include_str!("ps2/ee.h");
 
 /// Accept file-backed R5900 PT_LOAD segments, not generic MIPS or PS1 ELFs.
@@ -175,6 +178,29 @@ fn branch(cond: String, target: u32, likely: bool, reads: u32) -> Step {
     )
 }
 
+// CPU semantics reference: Emotion Engine Core Instruction Set Manual,
+// instructions BREAK, Txx, SYSCALL, ADD[I], SUB, DADD[I], DSUB, BC0 and MFC0.
+// https://docs.alexrp.com/mips/ee_insns.pdf
+// COP0 status mask, DI/EI and the 10-bit D_STAT/D_PCR branch condition:
+// https://github.com/PCSX2/pcsx2/blob/master/pcsx2/COP0.cpp
+// https://github.com/PCSX2/pcsx2/blob/master/pcsx2/Dmac.h
+fn conditional_trap(cond: u32, x: &str, y: &str, reads: u32) -> Step {
+    let test = match cond {
+        0 => format!("(i64){x} >= (i64){y}"),
+        1 => format!("{x} >= {y}"),
+        2 => format!("(i64){x} < (i64){y}"),
+        3 => format!("{x} < {y}"),
+        4 => format!("{x} == {y}"),
+        6 => format!("{x} != {y}"),
+        _ => unreachable!(),
+    };
+    emit(format!("if({test}) ee_exception(s,13);"), reads, 0)
+}
+
+fn service(kind: &str, reads: u32) -> Step {
+    transfer(Flow::Service(kind.to_string()), reads, 0)
+}
+
 pub fn lift(bytes: &[u8], pc: u32) -> Res<Step> {
     if pc & 3 != 0 {
         return Err("unaligned EE instruction".into());
@@ -205,6 +231,78 @@ pub fn lift(bytes: &[u8], pc: u32) -> Res<Step> {
     let bad = || format!("unsupported EE instruction {w:#010x} at {pc:#x}");
     let ret = match op {
         0 if w == 0 => emit(String::new(), 0, 0),
+        0 if f == 0x0c => service("ee.syscall", bits(3)),
+        0 if f == 0x0d => Step {
+            flow: Flow::Trap,
+            ..emit("ee_exception(s,9);".into(), 0, 0)
+        },
+        0 if matches!(f, 0x30..=0x34 | 0x36) => conditional_trap(f & 7, &x, &y, both),
+        0 if sh == 0 && matches!(f, 0x20 | 0x22 | 0x2c | 0x2e) => emit(
+            format!(
+                "ee_checked(s,{rd},{x},{y},{},{});",
+                (f >= 0x2c) as u8,
+                (f & 2 != 0) as u8
+            ),
+            both,
+            bits(rd),
+        ),
+        1 if matches!(rt, 8..=12 | 14) => conditional_trap(rt & 7, &x, &format!("(u64)({imm})"), a),
+        8 | 24 => emit(
+            format!(
+                "ee_checked(s,{rt},{x},(u64)({imm}),{},0);",
+                (op == 24) as u8
+            ),
+            a,
+            b,
+        ),
+        16 if rs == 0 && w & 2047 == 0 => match rd {
+            6 => write(rt, "s->ee_wired&63u".into(), 0),
+            12 => write(rt, "ee_sx(s->ee_status&0xf0c79c1fu)".into(), 0),
+            // Cache-service state, including DXLTG (0x10) in PS2SDK opDCache.
+            28 => write(rt, "ee_sx(s->ee_taglo)".into(), 0),
+            13 => write(rt, "ee_sx(s->ee_cause)".into(), 0),
+            14 => write(rt, "ee_sx(s->ee_epc)".into(), 0),
+            _ => return Err(bad()),
+        },
+        // EE Core User's Manual pp. 64 and 68 (https://docs.alexrp.com/mips/ee.pdf).
+        // Writing Wired resets Random to 47. Random reads remain unsupported:
+        // this driver has no guest cycle counter. Invalid bounds are undefined.
+        16 if rs == 4 && rd == 6 && w & 2047 == 0 => emit(
+            format!(
+                "{{u32 bound=(u32){y}&63u; if(bound>47) s->fault=3; else {{s->ee_wired=bound;s->ee_random=47;}}}}"
+            ),
+            b,
+            0,
+        ),
+        16 if rs == 4 && rd == 28 && w & 2047 == 0 => emit(format!("s->ee_taglo=(u32){y};"), b, 0),
+        // D_STAT and D_PCR are caller-provided device snapshots. There is no
+        // synthetic DMA progress. A polling loop can exhaust its budget.
+        16 if rs == 8 && rt < 4 => branch(
+            format!(
+                "((s->ee_d_stat | ~s->ee_d_pcr) & 1023u) {} 1023u",
+                if rt & 1 != 0 { "==" } else { "!=" }
+            ),
+            dest,
+            rt >= 2,
+            0,
+        ),
+        16 if matches!(w, 0x42000038 | 0x42000039) => emit(
+            format!(
+                "if((s->ee_status & 0x20006u) || !(s->ee_status & 0x18u)) s->ee_status {};",
+                if w & 1 == 0 {
+                    "|= 0x10000u"
+                } else {
+                    "&= ~0x10000u"
+                }
+            ),
+            0,
+            0,
+        ),
+        // The data cache and the PS2 kernel are external to the replay CPU.
+        // Dispatch services explicitly, not as always-successful operations.
+        // DXLTG, DXWBIN, DXIN and DHWBIN require a caller-supplied cache
+        // model. See https://github.com/ps2dev/ps2sdk/blob/master/ee/kernel/src/kernel.S
+        47 if matches!(rt, 0x10 | 0x14 | 0x16 | 0x18) => service("ee.cache", a),
         0 if matches!(f, 0x18..=0x1b) && sh == 0 => product(w, false, false)?,
         0 if matches!(
             f,
@@ -488,10 +586,48 @@ mod tests {
     fn ee_vector_and_unsupported() {
         assert_eq!(one(0x704344c9).writes, bits(8));
         assert!(one(0x4bc521ac).c.contains("ee_v"));
-        assert!(lift(&0x0000000cu32.to_le_bytes(), 0).is_err());
+        assert!(matches!(one(0x0000000c).flow,Flow::Service(k) if k=="ee.syscall"));
         assert!(lift(&[0; 3], 0).is_err());
         assert!(lift(&[0; 4], 1).is_err());
         assert!(load(&[0u8; 128]).is_err());
+    }
+    #[test]
+    fn ee_exceptions_and_cop0() {
+        let bp = one(0x000001cd);
+        assert!(matches!(bp.flow, Flow::Trap));
+        assert!(bp.c.contains("ee_exception(s,9)"));
+        assert!(matches!(one(0x4101000b).flow, Flow::Branch(_, 0x1030)));
+        assert!(matches!(one(0x4103000b).flow, Flow::Likely(_, 0x1030)));
+        assert_eq!(one(0x40036000).writes, bits(3));
+        assert!(matches!(one(0xbd180000).flow,Flow::Service(k) if k=="ee.cache"));
+        assert!(one(0x00851020).c.contains("ee_checked"));
+        assert!(one(0x00850034).c.contains("ee_exception(s,13)"));
+        assert!(lift(&0x40034800u32.to_le_bytes(), 0).is_err()); // Count needs timing.
+    }
+    #[test]
+    fn ee_wired_cache_and_vu_status() {
+        let reset = one(0x40803000);
+        assert_eq!((reset.reads, reset.writes), (0, 0));
+        assert!(reset.c.contains("ee_random=47"));
+        let tag = one(0x4002e000);
+        assert!(tag.c.contains("ee_sx(s->ee_taglo)"));
+        assert_eq!(tag.writes, bits(2));
+        for op in [0x10, 0x14, 0x16, 0x18] {
+            assert!(matches!(one(0xbcc00000|(op<<16)).flow,Flow::Service(k) if k=="ee.cache"));
+        }
+        let clear = one(0x48c08000);
+        assert_eq!((clear.reads, clear.writes), (0, 0));
+        assert!(clear.c.contains("ee_vu_status&63u"));
+        assert_eq!(one(0x48c58000).reads, bits(5));
+        // No implicit flag tracking or guessed Random state.
+        for (w, r) in [(0x48488000, 8), (0x48448000, 4), (0x48408000, 0)] {
+            let read = one(w);
+            assert_eq!(read.writes, bits(r));
+            assert!(matches!(read.flow,Flow::Service(k) if k=="ee.vu_status"));
+            assert!(read.c.contains("ee_read_vu_status"));
+        }
+        assert!(lift(&0x48458001u32.to_le_bytes(), 0).is_err()); // Interlocked transfer.
+        assert!(lift(&0x40020800u32.to_le_bytes(), 0).is_err());
     }
     #[test]
     fn ee_rejects_foreign_and_out_of_bounds_images() {

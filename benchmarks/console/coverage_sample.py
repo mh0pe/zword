@@ -69,6 +69,7 @@ def sample(binary,kind,path,count):
             row['state']='unsupported_entry' if not row['nodes'] else 'partial'
             row['limit']='instruction limit' in info['gaps'].values()
             row['indirect']=bool(info['indirect_sites'])
+            row["service"]=bool(info.get("services"))
             row['unmodeled']=any(v!='instruction limit' for v in info['gaps'].values())
             return row
         with tempfile.TemporaryDirectory() as td:
@@ -88,7 +89,7 @@ def sample(binary,kind,path,count):
     return dict(platform=kind,sha256=hashlib.sha256(path.read_bytes()).hexdigest(),
                 method=method,population=len(found),sample=len(starts),counts=counts,
                 with_return=sum(x.get('return_seen',False) and x['state']=='compiled' for x in rows),
-                rejection_reasons={k:sum(r.get(k,False) for r in rows) for k in ('limit','indirect','unmodeled')},
+                rejection_reasons={k:sum(r.get(k,False) for r in rows) for k in ('limit','indirect','service','unmodeled')},
                 entries=rows)
 
 

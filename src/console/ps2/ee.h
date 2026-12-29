@@ -117,3 +117,58 @@ static inline i64 ee_sat(i64 x,u32 n){
     return x< -limit? -limit:x>=limit?limit-1:x;
 }
 
+/* R5900 level-1 exception boundary. Keep the original EPC and BD when
+ * EXL is already set. The driver returns the nonzero cause to the host;
+ * there is no fabricated handler or continuation after an exception. */
+static inline void ee_exception(CPU *s,u32 code){
+    if(!(s->ee_status&2u)){
+        s->ee_epc=s->pc-(s->ee_bd?4u:0u);
+        s->ee_cause=(s->ee_cause&0x7fffffffu)|(s->ee_bd?0x80000000u:0u);
+    }
+    s->ee_cause=(s->ee_cause&~0x7cu)|((code&31u)<<2);
+    s->ee_status|=2u;
+    s->fault=code;
+}
+static inline void ee_checked(CPU *s,u32 d,u64 x,u64 y,u32 wide,u32 sub){
+    u64 result=sub?x-y:x+y,sign=UINT64_C(1)<<(wide?63:31);
+    if((x^result)&(sub?(x^y):~(x^y))&sign){ee_exception(s,12);return;}
+    if(d)s->r[d]=wide?result:ee_sx((u32)result);
+}
+
+/* CLIP shifts in six flags, newest pair x in the low two bits. Compare
+ * magnitudes as raw EE fields so exponent 255 stays above exponent 254. */
+static inline void ee_vclip(CPU *s,u32 fs,u32 ft){
+    u32 limit=ee_asu(ee_v(s,ft,3))&0x7fffffffu;
+    if(limit<0x800000u)limit=0x7fffffu;
+    u32 flags=0;
+    for(u32 i=0;i<3;i++){
+        u32 v=ee_asu(ee_v(s,fs,i));
+        if((v&0x7fffffffu)>limit)flags|=1u<<(2*i+(v>>31));
+    }
+    s->ee_clip=((s->ee_clip<<6)|flags)&0xffffffu;
+}
+static inline void ee_vrandom(CPU *s,u32 ft,u32 lanes,u32 step){
+    u32 r=s->ee_rand&0x7fffffu;
+    if(step){
+        r=((r<<1)&0x7fffffu)|(((r>>22)^(r>>4))&1u);
+        s->ee_rand=r;
+    }
+    if(ft)for(u32 i=0;i<4;i++)
+        if((lanes<<i)&8u)s->v[ft][i]=ee_asf(0x3f800000u|r);
+}
+
+/* CFC2 vi16 cannot reuse a stale MAC/status sample. The external service
+ * receives the prior 12 bits and must provide a fresh 12-bit response in
+ * ee_vu_status. Even a callback that returns success without doing so fails.
+ * Preserve any fault the service raised and never write the GPR on failure. */
+static inline void ee_read_vu_status(CPU *s,u32 dst){
+    u32 previous=s->ee_vu_status;
+    s->ee_vu_status=UINT32_MAX;
+    if(!s->service || s->service(s,"ee.vu_status",previous&4095u) ||
+       s->fault || s->ee_vu_status>4095u){
+        s->ee_vu_status=previous;
+        if(!s->fault)s->fault=10;
+        return;
+    }
+    if(dst)s->r[dst]=s->ee_vu_status;
+}

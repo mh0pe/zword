@@ -23,6 +23,9 @@ pub struct Step {
 #[derive(Debug, Clone)]
 pub enum Flow {
     Next,
+    Trap,
+    Service(String),
+    TailService(String),
     Return,
     CondReturn(String),
     Jump(u32),
@@ -40,9 +43,10 @@ mod analysis;
 mod emit;
 pub mod power;
 pub mod ps2;
+mod resolve;
 pub mod xbox;
 pub use analysis::{Layout, analyze};
-pub use emit::generate;
+pub use emit::{generate, module};
 #[derive(PartialEq, Eq, Debug, Clone, Copy)]
 pub enum Target {
     Power,

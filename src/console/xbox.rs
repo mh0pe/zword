@@ -6,6 +6,8 @@ use super::*;
 use iced_x86::{ConditionCode, Decoder, DecoderOptions, Instruction, Mnemonic, OpKind, Register};
 use std::io::Cursor;
 use zword::xbe;
+#[path = "xbox/implicit.rs"]
+mod implicit;
 #[path = "xbox/kernel.rs"]
 mod kernel;
 
@@ -17,7 +19,10 @@ pub fn load(data: &[u8]) -> Res<Image> {
         .map_err(|e| e.to_string())?
         .entries
     {
-        if let Some(name) = item.names.first() {
+        if let Some(name) = item.names.first()
+            && !name.name.starts_with("xboxkrnl!")
+        {
+            // The service namespace belongs solely to the validated thunk table.
             symbols.insert(item.address as u32, name.name.clone());
         }
     }
@@ -50,19 +55,72 @@ pub fn load(data: &[u8]) -> Res<Image> {
     })
 }
 
+/// Direct absolute CALL and tail JMP through an independently validated
+/// XBE kernel import. A callback sees the guest ESP at the return address.
+/// It must model all effects, including popping that address and applying
+/// the declared cleanup. It never chooses a host execution address.
 pub fn annotate(image: &Image, bytes: &[u8], step: &mut Step) {
-    if let [0xff, 0x15 | 0x25, a, b, c, d, ..] = bytes
-        && let Some(symbol) = image.symbols.get(&u32::from_le_bytes([*a, *b, *c, *d]))
-        && symbol.starts_with("xboxkrnl!")
-        && symbol
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b"_!:-".contains(&b))
-    {
-        step.c.insert_str(0, &format!("/* {symbol} */ "));
+    let [0xff, op @ (0x15 | 0x25), a, b, c, d, ..] = bytes else {
+        return;
+    };
+    let slot = u32::from_le_bytes([*a, *b, *c, *d]);
+    let Some(name) = image.symbols.get(&slot) else {
+        return;
+    };
+    let Some((number, sig)) = name
+        .strip_prefix("xboxkrnl!")
+        .and_then(|x| x.split_once(':'))
+    else {
+        return;
+    };
+    // Use only our built-in names and byte counts in emitted C.
+    let Ok(ordinal) = number.parse::<u32>() else {
+        return;
+    };
+    if kernel::signature(ordinal) != Some(sig) || number != ordinal.to_string() {
+        return;
     }
+    let Some((_, abi)) = sig.split_once(':') else {
+        return;
+    };
+    let Some((convention, count)) = abi.split_once(':') else {
+        return;
+    };
+    let cleanup = match (convention, count.parse::<u32>()) {
+        ("stdcall", Ok(n)) => n,
+        ("fastcall", Ok(n)) => n.saturating_sub(8),
+        ("cdecl", _) => 0,
+        _ => return, // data slots aren't callable
+    };
+    let tail = *op == 0x25;
+    let frame = if tail {
+        "u32 sp=(u32)s->r[4],resume=rd32(s,sp);".to_string()
+    } else {
+        format!(
+            "u32 sp=(u32)s->r[4]-4u,resume=s->pc+{}u;wr32(s,sp,resume);if(!s->fault)s->r[4]=sp;",
+            step.len
+        )
+    };
+    step.flow = if tail {
+        Flow::TailService(name.clone())
+    } else {
+        Flow::Service(name.clone())
+    };
+    step.c = format!(
+        r#"if(s->fault)return s->fault;
+        if(!s->service)return s->fault=10;
+        {{ {frame}
+           if(s->fault)return s->fault;
+           int error=s->service(s,"{name}",{slot}u);
+           if(s->fault)return s->fault;
+           if(error||(u32)s->r[4]!=sp+4u+{cleanup}u||rd32(s,sp)!=resume)
+               return s->fault=s->fault?s->fault:10;
+        }}"#
+    );
 }
 
-pub const HELPERS: &str = r#"
+pub const HELPERS: &str = concat!(
+    r#"
 // x86 flags. Only architecturally defined flags are meaningful.
 static inline u32 ix_szp(u32 v,u32 w){
   u32 x=v&255u; x^=x>>4;
@@ -93,6 +151,11 @@ static inline u32 ix_shift(CPU*s,u32 v,u32 n,u32 w,u32 k){
   s->flags=(s->flags&~0x8c5u)|ix_szp(v,w)|carry|(ov<<11);
   return v;
 }
+static inline u32 ix_imul16(CPU*s,u32 a,u32 b) {
+  i32 p=(i32)(i16)a*(i16)b;
+  s->flags=(s->flags&~0x801u)|((p>INT16_MAX||p<INT16_MIN)?0x801u:0);
+  return (u16)p;
+}
 static inline u32 ix_imul(CPU*s,u32 a,u32 b) {
   long long p=(long long)(int32_t)a*(int32_t)b;
   s->flags=(s->flags&~0x801u)|((p>INT32_MAX||p<INT32_MIN)?0x801u:0);
@@ -119,7 +182,9 @@ static inline u32 ix_ftoi(long double x,u32 mode) {
   long double y=ix_round(x,mode);
   return (y>=-2147483648.0L&&y<2147483648.0L)?(u32)(int32_t)y:0x80000000u;
 }
-"#;
+"#,
+    include_str!("xbox/implicit.h")
+);
 
 fn gpr(reg: Register) -> Option<(u32, u32, u32)> {
     use Register::*;
@@ -139,6 +204,12 @@ fn gpr(reg: Register) -> Option<(u32, u32, u32)> {
 
 fn operand_address(i: &Instruction) -> Res<String> {
     let mut parts = vec![format!("0x{:x}u", i.memory_displacement32())];
+    if i.segment_prefix() == Register::FS {
+        parts.push("s->fs_base".into())
+    }
+    if i.segment_prefix() == Register::GS {
+        parts.push("s->gs_base".into())
+    }
     for (reg, scale) in [
         (i.memory_base(), 1),
         (i.memory_index(), i.memory_index_scale()),
@@ -223,10 +294,38 @@ fn condition(cc: ConditionCode) -> Res<String> {
 
 pub fn lift(bytes: &[u8], pc: u32) -> Res<Step> {
     use Mnemonic::*;
-    let i = &Decoder::with_ip(32, bytes, pc as u64, DecoderOptions::NONE).decode();
+    let i = &Decoder::with_ip(
+        32,
+        bytes,
+        pc as u64,
+        DecoderOptions::NO_MPFX_0FBC | DecoderOptions::NO_MPFX_0FBD,
+    )
+    .decode();
+    let segment = matches!(i.segment_prefix(), Register::GS | Register::FS);
     if i.is_invalid()
-        || i.has_lock_prefix()
-        || matches!(i.segment_prefix(), Register::GS | Register::FS)
+        || (segment
+            && (i.mnemonic() != Mov || ![i.op0_kind(), i.op1_kind()].contains(&OpKind::Memory)))
+        || (i.has_lock_prefix()
+            && (i.op0_kind() != OpKind::Memory
+                || !matches!(
+                    i.mnemonic(),
+                    Add | Adc
+                        | Sub
+                        | Sbb
+                        | And
+                        | Xor
+                        | Or
+                        | Neg
+                        | Not
+                        | Inc
+                        | Dec
+                        | Btr
+                        | Bts
+                        | Btc
+                        | Cmpxchg
+                        | Xadd
+                        | Xchg
+                )))
     {
         return Err(format!("unsupported encoding at {pc:#x}"));
     }
@@ -252,15 +351,76 @@ pub fn lift(bytes: &[u8], pc: u32) -> Res<Step> {
     }
     let mut flow = Flow::Next;
     let m = i.mnemonic();
-    if matches!(m, Shl | Sal | Shr | Sar | Rol | Ror)
+    if matches!(m, Shl | Sal | Shr | Sar | Rol | Ror | Rcl | Rcr)
         && (i.op1_kind() == OpKind::Register || i.immediate8() & 31 == 0)
         && let Some((n, _, _)) = gpr(i.op0_register())
     {
         writes &= !mask(n);
     }
-    let c = match m {
+    if matches!(m, Shld | Shrd)
+        && (i.op2_kind() == OpKind::Register || i.immediate8() & 31 == 0)
+        && let Some((n, _, _)) = gpr(i.op0_register())
+    {
+        writes &= !mask(n);
+    }
+    let mut c = match m {
         Nop | Pause => String::new(),
         Mov => write(i, 0, &read(i, 1)?)?,
+        // The host must model cache writeback/invalidation or wait for a
+        // guest wake event before allowing the next instruction to execute.
+        Wbinvd => {flow=Flow::Service("xbox.wbinvd".into()); String::new()}
+        Hlt => {flow=Flow::Service("xbox.hlt".into()); String::new()}
+        // Intel SDM Vol. 2, XGETBV, protected-mode exceptions: #UD when
+        // CPUID.01H:ECX.XSAVE = 0. The original Xbox Pentium III has no
+        // XSAVE. Later feature-probe code can contain this instruction on
+        // an untaken path. If reached, report a precise guest #UD at this
+        // PC (replay fault 14), without reading ECX or writing EDX:EAX.
+        Xgetbv => {
+            reads = 0;
+            writes = 0;
+            flow = Flow::Trap;
+            "s->fault=14; /* XGETBV: #UD on original Xbox */".into()
+        }
+        Int3 => {flow=Flow::Trap; "s->fault=13;".into()}
+        Cpuid => { reads=mask(0)|mask(1); writes=15; flow=Flow::Service("xbox.cpuid".into()); String::new() }
+        Rdtsc => { reads=0; writes=mask(0)|mask(2); flow=Flow::Service("xbox.rdtsc".into()); String::new() }
+        // Single-CPU flat-memory profile. Interrupt delivery and caches aren't
+        // modeled. CLI still clears IF, PUSHFD exposes it, and SFENCE orders stores.
+        Cli => "s->flags&=~0x200u;".into(),
+        Sti => "s->flags|=0x200u;".into(),
+        Pushfd => "{u32 a=(u32)s->r[4]-4u;wr32(s,a,(s->flags&0x3c7fd5u)|2u);if(!s->fault)s->r[4]=a;}".into(),
+        // Protected mode CPL 0. RF clears, VM/VIP/VIF cannot change, and
+        // reserved bit one is set in the visible EFLAGS image.
+        Popfd => "{u32 a=(u32)s->r[4],v=rd32(s,a);if(s->fault)return s->fault;s->flags=(s->flags&0x1a0000u)|(v&0x247fd5u)|2u;s->r[4]=a+4u;}".into(),
+        Sfence => "atomic_thread_fence(memory_order_release);".into(),
+        Prefetchnta|Prefetcht0|Prefetcht1|Prefetcht2 => {
+            // Intel PREFETCH hints do not fault on unmapped addresses. Only
+            // issue a host hint when the guest address is in the supplied RAM.
+            let a=operand_address(i)?;
+            let locality=match m{Prefetcht0=>3,Prefetcht1=>2,Prefetcht2=>1,_=>0};
+            format!("ix_prefetch(s,{a},{locality});")
+        }
+        Bswap if bits(i,0)?==32=>format!("{{u32 a={};{}}}",read(i,0)?,write(i,0,"(a<<24)|((a&0xff00u)<<8)|((a>>8)&0xff00u)|(a>>24)")?),
+        Bsr|Bsf=>{writes=0;implicit::scan(i)?}
+        Bt|Bts|Btr|Btc=>implicit::bit(i)?,
+        Xchg|Xadd|Cmpxchg=>{if m==Cmpxchg{writes=0;}implicit::exchange(i)?}
+        Shld|Shrd=>implicit::double_shift(i)?,
+        Cld => "s->flags&=~0x400u;".into(),
+        Std => "s->flags|=0x400u;".into(),
+        Clc => "s->flags&=~1u;".into(),
+        Stc => "s->flags|=1u;".into(),
+        Cmc => "s->flags^=1u;".into(),
+        Sahf => "s->flags=(s->flags&~0xd5u)|(((u32)s->r[0]>>8)&0xd5u);".into(),
+        Lahf => "s->r[0]=((u32)s->r[0]&~0xff00u)|(((s->flags&0xd5u)|2u)<<8);".into(),
+        Movsb|Movsw|Movsd|Stosb|Stosw|Stosd|Lodsb|Lodsw|Lodsd|Scasb|Scasw|Scasd|Cmpsb|Cmpsw|Cmpsd => {
+            if i.has_rep_prefix()||i.has_repne_prefix() { writes=0; }
+            implicit::string(i)?
+        }
+        Mul|Imul if i.op_count()==1 => implicit::product(i)?,
+        Jecxz if i.op0_kind()==OpKind::NearBranch32 => {
+            flow=Flow::Branch("!(u32)s->r[1]".to_string(),i.near_branch32());
+            String::new()
+        }
         Movzx | Movsx => {
             let v = read(i, 1)?;
             if m == Movzx {
@@ -367,12 +527,13 @@ pub fn lift(bytes: &[u8], pc: u32) -> Res<Step> {
                 write(i, 0, &expr)?
             )
         }
-        Imul if i.op_count() > 1 && bits(i, 0)? == 32 => {
+        Imul if i.op_count() > 1 && matches!(bits(i, 0)?,16|32) => {
+            let helper=if bits(i,0)?==16 {"ix_imul16"}else{"ix_imul"};
             let n = i.op_count() - 1;
             write(
                 i,
                 0,
-                &format!("ix_imul(s,{},{})", read(i, n - 1)?, read(i, n)?),
+                &format!("{helper}(s,{},{})", read(i, n - 1)?, read(i, n)?),
             )?
         }
         Div | Idiv if bits(i, 0)? == 32 => {
@@ -403,21 +564,25 @@ pub fn lift(bytes: &[u8], pc: u32) -> Res<Step> {
                 ),
             )?
         }
-        Rol | Ror if bits(i, 0)? == 32 => {
-            let (v, cf, of) = if m == Rol {
-                ("(x<<n)|(x>>(32-n))", "v&1", "(v>>31)^c")
-            } else {
-                ("(x>>n)|(x<<(32-n))", "v>>31", "(v>>31)^((v>>30)&1)")
-            };
-            format!(
-                "{{u32 x={}, n=({})&31u; if(n){{u32 v={v},c={cf}; s->flags=(s->flags&~1u)|c; if(n==1)s->flags=(s->flags&~2048u)|(({of})<<11); {} }} }}",
-                read(i, 0)?,
-                read(i, 1)?,
-                write(i, 0, "v")?
-            )
-        }
+        Div|Idiv=>implicit::divide(i)?,
+        Rol|Ror|Rcl|Rcr=>implicit::rotate(i)?,
         _ => floating(i)?,
     };
+    if segment {
+        let bit = if i.segment_prefix() == Register::FS {
+            1
+        } else {
+            2
+        };
+        c = format!("if(!(s->have_segments&{bit}u))return s->fault=12; {c}");
+    }
+    // The replay window belongs to a single guest CPU, never to racing
+    // threads. Memory XCHG is implicitly locked even without the prefix.
+    if i.has_lock_prefix() || (m == Xchg && i.op0_kind() == OpKind::Memory) {
+        c = format!(
+            "atomic_thread_fence(memory_order_seq_cst); {c} atomic_thread_fence(memory_order_seq_cst);"
+        );
+    }
     Ok(Step {
         len: i.len() as u32,
         c,
@@ -496,8 +661,11 @@ fn floating(i: &Instruction) -> Res<String> {
                         iced_x86::MemorySize::Float64 => {
                             format!("wr64(s,{a},ix_bits64((double){top}));")
                         }
-                        iced_x86::MemorySize::Int32 => {
-                            format!("wr32(s,{a},ix_ftoi({top},{rounding}));")
+                        iced_x86::MemorySize::Int16
+                        | iced_x86::MemorySize::Int32
+                        | iced_x86::MemorySize::Int64 => {
+                            let w = i.memory_size().size() * 8;
+                            format!("wr{w}(s,{a},ix_fist({top},{rounding},{w}));")
                         }
                         _ => return Err("x87 store format".into()),
                     },
@@ -542,6 +710,50 @@ fn floating(i: &Instruction) -> Res<String> {
             format!(
                 "{}{{if(s->x87_control&0xc00u)return s->fault=9; long double a={x},b={y}; if(s->fault)return s->fault; {dest}=a{op}b;}} {tail}",
                 check(dn.max(sn))
+            )
+        }
+        // expm1 retains small signed results when 2^x would round to one.
+        // Outside the architectural input range the x87 result is undefined.
+        F2xm1 => format!(
+            "{}{{long double x={top}; if(!(fabsl(x)<=1.0L)||(s->x87_control&0xc00u))return s->fault=9; {top}=x==1.0L?1.0L:x==-1.0L?-0.5L:expm1l(x*logl(2.0L));}}",
+            check(1)
+        ),
+        Fscale => format!(
+            "{}{{long double n=s->st[(s->top+1)&7];if(!isfinite(n)||(s->x87_control&0xc00u))return s->fault=9; int exp=n>65536?65536:n< -65536?-65536:(int)n; {top}=scalbnl({top},exp);}}",
+            check(2)
+        ),
+        Fpatan | Fyl2x | Fyl2xp1 => {
+            let expr = match m {
+                Fpatan => "atan2l(y,x)",
+                Fyl2x => "y*log2l(x)",
+                _ => "y*log1pl(x)/logl(2.0L)",
+            };
+            format!(
+                "{}{{ if(s->x87_control&0xc00u)return s->fault=9; long double x={top},y=s->st[(s->top+1)&7]; s->st[(s->top+1)&7]={expr}; }}{pop}",
+                check(2)
+            )
+        }
+        Fprem | Fprem1 => format!(
+            "{}if(ix_remainder(s,{}))return s->fault;",
+            check(2),
+            u32::from(m == Fprem1)
+        ),
+        Fcmovb | Fcmovbe | Fcmove | Fcmovnb | Fcmovnbe | Fcmovne | Fcmovnu | Fcmovu => {
+            let (src, n) = st(i, i.op_count().checked_sub(1).ok_or("x87 operand missing")?)?;
+            let mask = match m {
+                Fcmovb | Fcmovnb => 1,
+                Fcmove | Fcmovne => 64,
+                Fcmovu | Fcmovnu => 4,
+                _ => 65,
+            };
+            let neg = if matches!(m, Fcmovnb | Fcmovnbe | Fcmovne | Fcmovnu) {
+                "!"
+            } else {
+                ""
+            };
+            format!(
+                "{}if({neg}(s->flags&{mask}u)){{{top}={src};}}s->x87_status&=~512u;",
+                check(n)
             )
         }
         Fxch => {
@@ -608,9 +820,31 @@ fn xmm(r: Register) -> Res<u32> {
 fn sse(i: &Instruction) -> Res<String> {
     use Mnemonic::*;
     let m = i.mnemonic();
+    if matches!(m, Movhlps | Movlhps) {
+        let d = xmm(i.op0_register())?;
+        let r = xmm(i.op1_register())?;
+        let k = if m == Movlhps { 2 } else { 0 };
+        return Ok(format!("memmove(&s->v[{d}][{k}],&s->v[{r}][{}],8);", 2 - k));
+    }
+    if matches!(m, Movlps | Movhps) {
+        let a = operand_address(i)?;
+        let offset = if m == Movhps { 2 } else { 0 };
+        let action = if i.op0_kind() == OpKind::Memory {
+            let n = xmm(i.op1_register())?;
+            format!("wr32(s,{a}+j*4,ix_bits(s->v[{n}][{offset}+j]));")
+        } else {
+            let n = xmm(i.op0_register())?;
+            format!("s->v[{n}][{offset}+j]=ix_f32(rd32(s,{a}+j*4));")
+        };
+        return Ok(format!(
+            "if(!z_in(s,{a},8))return s->fault; for(u32 j=0;j<2;j++){{{action}}}"
+        ));
+    }
     let packed = matches!(
         m,
         Movaps
+            | Movntps
+            | Cmpps
             | Movups
             | Addps
             | Subps
@@ -628,10 +862,10 @@ fn sse(i: &Instruction) -> Res<String> {
             | Unpckhps
     );
     let count = if packed { 4 } else { 1 };
-    if i.op0_kind() == OpKind::Memory && matches!(m, Movss | Movaps | Movups) {
+    if i.op0_kind() == OpKind::Memory && matches!(m, Movss | Movaps | Movups | Movntps) {
         let a = operand_address(i)?;
         let src = xmm(i.op1_register())?;
-        let guard = if m == Movaps {
+        let guard = if matches!(m, Movaps | Movntps) {
             format!("if({a}&15u)return s->fault=10;")
         } else {
             String::new()
@@ -691,6 +925,7 @@ fn sse(i: &Instruction) -> Res<String> {
         Unpcklps => "(j&1?b[j>>1]:a[j>>1])",
         Unpckhps => "(j&1?b[2+(j>>1)]:a[2+(j>>1)])",
         Shufps => "(j<2?a:b)[(imm>>(2*j))&3]",
+        Cmpss | Cmpps => "ix_f32(ix_cmpmask(a[j],b[j],imm))",
         Comiss | Ucomiss => {
             return Ok(format!(
                 "{{float b[4];{src}s->flags=(s->flags&~0x8d5u)|ix_fcmp(s->v[{n}][0],b[0]);}}"
@@ -698,7 +933,7 @@ fn sse(i: &Instruction) -> Res<String> {
         }
         _ => return Err(format!("unsupported Xbox {m:?}")),
     };
-    let decl = if m == Shufps {
+    let decl = if matches!(m, Shufps | Cmpss | Cmpps) {
         format!("u32 imm={};", i.immediate8())
     } else {
         String::new()
@@ -736,7 +971,21 @@ mod tests {
         );
         annotate(&image, &[0xff, 0x15, 0, 0, 2, 0], &mut step);
         assert!(step.c.contains("ExQueryNonVolatileSetting:stdcall:20"));
-        assert!(matches!(step.flow, Flow::IndirectCall(_)));
+        assert!(matches!(step.flow, Flow::Service(_)));
+        assert!(step.c.contains("sp+4u+20u"));
+        assert!(step.c.contains("wr32(s,sp,resume)"));
+        let jump = &[0xff, 0x25, 0, 0, 2, 0];
+        let mut step = lift(jump, 0).unwrap();
+        annotate(&image, jump, &mut step);
+        assert!(matches!(step.flow, Flow::TailService(_)));
+        assert!(!step.c.contains("wr32(s,sp,resume)"));
+        image.symbols.insert(
+            0x20000,
+            format!("xboxkrnl!16:{}", kernel::signature(16).unwrap()),
+        );
+        let mut step = lift(jump, 0).unwrap();
+        annotate(&image, jump, &mut step);
+        assert!(matches!(step.flow, Flow::Indirect(_)));
     }
     #[test]
     fn writes_are_unconditional_and_full_width() {
@@ -745,6 +994,14 @@ mod tests {
         assert_eq!(lift(&[0x0f, 0x94, 0xc0], 0).unwrap().writes & mask(0), 0); // sete al
         assert_eq!(lift(&[0xd3, 0xe0], 0).unwrap().writes & mask(0), 0); // shl eax,cl
         assert_eq!(lift(&[0x89, 0xc8], 0).unwrap().writes & mask(0), mask(0));
+    }
+    #[test]
+    fn xgetbv_is_a_pentium_iii_invalid_opcode_trap() {
+        let step = lift(&[0x0f, 0x01, 0xd0], 0x10000).unwrap();
+        assert_eq!((step.len, step.reads, step.writes), (3, 0, 0));
+        assert!(matches!(step.flow, Flow::Trap));
+        assert!(step.c.contains("s->fault=14;"));
+        assert!(lift(&[0x0f, 0x01], 0x10000).is_err());
     }
     #[test]
     fn floating_paths() {
@@ -757,7 +1014,9 @@ mod tests {
         ] {
             assert!(!lift(code, 0).unwrap().c.is_empty());
         }
-        assert!(lift(&[0x64, 0x8b, 0x00], 0).is_err());
+        let fs = lift(&[0x64, 0x8b, 0x00], 0).unwrap();
+        assert!(fs.c.contains("have_segments") && fs.c.contains("fs_base"));
+        assert!(lift(&[0x64, 0xa4], 0).is_err());
     }
 }
 
@@ -789,3 +1048,7 @@ pub fn data_sections(data: &[u8]) -> Res<Image> {
         symbols: BTreeMap::new(),
     })
 }
+
+#[cfg(test)]
+#[path = "xbox/instruction_tests.rs"]
+mod instruction_tests;

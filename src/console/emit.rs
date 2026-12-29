@@ -1,8 +1,7 @@
 use super::*;
 use std::fmt::Write;
-pub fn generate(layout: &Layout) -> String {
-    let arch = layout.arch;
-    let mut c = format!(
+fn header(arch: Target) -> String {
+    format!(
         "#define Z_BIG {}\n{}\n{}\n",
         u8::from(arch == Target::Power),
         include_str!("cpu.h"),
@@ -11,67 +10,184 @@ pub fn generate(layout: &Layout) -> String {
             Target::Ps2 => ps2::HELPERS,
             Target::Xbox => xbox::HELPERS,
         }
-    );
+    )
+}
+fn step_code(s: &Step) -> String {
+    if let Flow::Service(name) = &s.flow
+        && s.c.is_empty()
+    {
+        let param = if name == "ee.syscall" {
+            "(u32)s->r[3]"
+        } else {
+            "s->pc"
+        };
+        return format!(
+            r#"if(!s->service||s->service(s,"{name}",{param})){{if(!s->fault)s->fault=10;}}"#
+        );
+    }
+    s.c.clone()
+}
+pub fn generate(layout: &Layout) -> String {
+    let mut c = header(layout.arch);
     // A top level return terminates. Guest calls use real link registers / stack
     // slots, so a corrupted return address cannot cause arbitrary host control flow.
     writeln!(c,"int zrun(CPU *s, u32 budget) {{\n unsigned nesting=0; s->pc={}u;\n while(!s->fault){{\n {exits}\n if (!budget) return s->fault=2; --budget;\n switch(s->pc){{",layout.entry,exits=layout.stops.iter().map(|x|format!("if(s->pc=={x}u) return 0;\n")).collect::<String>()).unwrap();
     for (pc, n) in &layout.code {
-        let next = n.next;
-        writeln!(c, "case {pc}u: {{ /* {pc:#010x} */").unwrap();
-        if arch == Target::Ps2 {
-            c.push_str("s->r[0]=s->hi[0]=0;\n");
-        }
-        let call = matches!(n.step.flow, Flow::Call(_) | Flow::IndirectCall(_));
-        let ret = matches!(n.step.flow, Flow::Return | Flow::CondReturn(_));
-        if ret {
-            let source = match arch {
-                Target::Ps2 => "(u32)s->r[31]",
-                Target::Power => "s->lr",
-                Target::Xbox => "rd32(s,(u32)s->r[4])",
-            };
-            writeln!(c, "u32 zret=nesting?{source}:0;").unwrap();
-        }
-        // Compute the destination before a link register or a delay slot can affect it.
-        if let Flow::IndirectCall(expr) | Flow::Indirect(expr) = &n.step.flow {
-            writeln!(c, "u32 zdst=(u32)({expr});").unwrap();
-        }
-        writeln!(c, "{{ {} }}\nif(s->fault) return s->fault;", n.step.c).unwrap();
-        if let Flow::Branch(test, _) | Flow::Likely(test, _) = &n.step.flow {
-            writeln!(c, "int ztake=!!({test});").unwrap();
-        }
-        if call {
-            c.push_str("++nesting;\n");
-            match arch {
-                Target::Power => writeln!(c, "s->lr={next}u;"),
-                Target::Ps2 => writeln!(c, "s->r[31]={next}u;"),
-                Target::Xbox => writeln!(c, "s->r[4]=(u32)(s->r[4]-4);wr32(s,s->r[4],{next}u);"),
-            }
-            .unwrap();
-        }
-        if let Some(slot) = &n.slot {
-            if matches!(n.step.flow, Flow::Likely(..)) {
-                c.push_str("if(ztake)")
-            }
-            writeln!(c, "{{s->pc={}u; s->r[0]=s->hi[0]=0; {} }}", pc + 4, slot.c).unwrap();
-        }
-        if arch == Target::Ps2 {
-            c.push_str("s->r[0]=s->hi[0]=0;\n");
-        }
-        c.push_str("if(s->fault) return s->fault;\n");
-        match &n.step.flow {
-            Flow::Next => writeln!(c, "s->pc={next}u;"),
-            Flow::Jump(a) | Flow::Call(a) => writeln!(c, "s->pc={a}u;"),
-            Flow::CondReturn(expr) => writeln!(
-                c,
-                "if({expr}){{if(!nesting) return 0; --nesting; s->pc=zret;}}else s->pc={next}u;"
-            ),
-            Flow::Return => writeln!(c, "if(!nesting) return 0; --nesting; s->pc=zret;"),
-            Flow::Branch(_, a) | Flow::Likely(_, a) => writeln!(c, "s->pc=ztake?{a}u:{next}u;"),
-            Flow::IndirectCall(_) | Flow::Indirect(_) => writeln!(c, "s->pc=zdst;"),
-        }
-        .unwrap();
-        c.push_str("break;}\n");
+        emit_case(&mut c, layout, *pc, n)
     }
     c.push_str("default: return s->fault=3;\n}\n}\nreturn s->fault;\n}\n");
     c
+}
+fn emit_case(c: &mut String, layout: &Layout, pc: u32, n: &analysis::Node) {
+    let arch = layout.arch;
+    let next = n.next;
+    writeln!(c, "case {pc}u: {{ /* {pc:#010x} */").unwrap();
+    if arch == Target::Power {
+        c.push_str("s->ppc_tb+=s->ppc_tb_step;\n");
+    }
+    if arch == Target::Ps2 {
+        c.push_str("s->r[0]=s->hi[0]=0;\n");
+    }
+    let call = matches!(n.step.flow, Flow::Call(_) | Flow::IndirectCall(_));
+    let ret = matches!(
+        n.step.flow,
+        Flow::TailService(_) | Flow::Return | Flow::CondReturn(_)
+    );
+    if ret {
+        let source = match arch {
+            Target::Ps2 => "(u32)s->r[31]",
+            Target::Power => "(s->lr&~3u)",
+            Target::Xbox => "rd32(s,(u32)s->r[4])",
+        };
+        writeln!(c, "u32 zret=nesting?{source}:0;").unwrap();
+    }
+    // Compute the destination before a link register or a delay slot can affect it.
+    if let Flow::IndirectCall(expr) | Flow::Indirect(expr) = &n.step.flow {
+        writeln!(c, "u32 zdst=(u32)({expr});").unwrap();
+    }
+    if let Some(addr) = layout.fixed.get(&pc) {
+        writeln!(
+            c,
+            "if(s->fault)return s->fault; if(zdst!={addr}u)return s->fault=3;"
+        )
+        .unwrap();
+    }
+    writeln!(
+        c,
+        "if(s->fault)return s->fault; {{ {} }}\nif(s->fault) return s->fault;",
+        step_code(&n.step)
+    )
+    .unwrap();
+    if let Flow::Branch(test, _) | Flow::Likely(test, _) = &n.step.flow {
+        writeln!(c, "int ztake=!!({test});").unwrap();
+    }
+    if let Some(taken) = n.taken {
+        let expr = if let Flow::CondReturn(cond) = &n.step.flow {
+            cond.as_str()
+        } else {
+            "ztake"
+        };
+        writeln!(c, "if(!!({expr})!={})return s->fault=3;", u8::from(taken)).unwrap();
+    }
+    if call {
+        c.push_str("++nesting;\n");
+        match arch {
+            Target::Power => writeln!(c, "s->lr={next}u;"),
+            Target::Ps2 => writeln!(c, "s->r[31]={next}u;"),
+            Target::Xbox => writeln!(c, "s->r[4]=(u32)(s->r[4]-4);wr32(s,s->r[4],{next}u);"),
+        }
+        .unwrap();
+    }
+    if let Some(slot) = &n.slot {
+        if matches!(n.step.flow, Flow::Likely(..)) {
+            c.push_str("if(ztake)")
+        }
+        writeln!(
+            c,
+            "{{s->pc={}u; s->ee_bd=1; s->r[0]=s->hi[0]=0; {} if(!s->fault)s->ee_bd=0; }}",
+            pc + 4,
+            step_code(slot)
+        )
+        .unwrap();
+    }
+    if arch == Target::Ps2 {
+        c.push_str("s->r[0]=s->hi[0]=0;\n");
+    }
+    c.push_str("if(s->fault) return s->fault;\n");
+    match &n.step.flow {
+        Flow::Trap => writeln!(c, "return s->fault=9;"),
+        Flow::Service(_) | Flow::Next => writeln!(c, "s->pc={next}u;"),
+        Flow::Jump(a) | Flow::Call(a) => writeln!(c, "s->pc={a}u;"),
+        Flow::CondReturn(expr) => writeln!(
+            c,
+            "if({expr}){{if(!nesting) return 0; --nesting; s->pc=zret;}}else s->pc={next}u;"
+        ),
+        Flow::TailService(_) | Flow::Return => {
+            writeln!(c, "if(!nesting) return 0; --nesting; s->pc=zret;")
+        }
+        Flow::Branch(_, a) | Flow::Likely(_, a) => writeln!(c, "s->pc=ztake?{a}u:{next}u;"),
+        Flow::IndirectCall(_) | Flow::Indirect(_) => writeln!(c, "s->pc=zdst;"),
+    }
+    .unwrap();
+    c.push_str("break;}\n");
+}
+
+/// Each unit sees the same guest state. An indirect transfer selects a
+/// compiled PC, never a host function supplied by the guest. Unmapped PCs
+/// fault even if they fall between two cases in the same shard.
+pub fn module(layout: &Layout, path: &std::path::Path) -> Res<()> {
+    use std::fs;
+    let write =
+        |file: &str, text: String| fs::write(path.join(file), text).map_err(|e| e.to_string());
+    fs::create_dir(path).map_err(|e| format!("create new output directory: {e}"))?;
+    write(
+        "replay.h",
+        header(layout.arch) + "\nint zrun_at(CPU *,u32 entry,u32 budget);\n",
+    )?;
+    let include = "#include \"replay.h\"\n";
+    let mut driver = String::from(include);
+    let mut cases = String::new();
+    let rows: Vec<_> = layout.code.iter().collect();
+    for (id, chunk) in rows.chunks(768).enumerate() {
+        let name = format!("zpart{id}");
+        writeln!(driver, "int {name}(CPU *,unsigned *,u32 *);").unwrap();
+        let mut body = format!(
+            "{include}int {name}(CPU *s,unsigned *depth,u32 *remaining){{\nu32 budget=*remaining;unsigned nesting=*depth; switch(s->pc){{\n"
+        );
+        for &(pc, node) in chunk {
+            emit_case(&mut body, layout, *pc, node)
+        }
+        body.push_str(
+            "default:return s->fault=3;\n}\n*remaining=budget;*depth=nesting;return 1;}\n",
+        );
+        write(&format!("{name}.c"), body)?;
+        writeln!(cases, "  {{{}u,{name}}},", chunk.last().unwrap().0).unwrap();
+    }
+    if rows.is_empty() {
+        return Err("no executable nodes".into());
+    }
+    driver
+        .push_str("static const struct {u32 end;int (*run)(CPU *,unsigned *,u32 *);} parts[]={\n");
+    driver.push_str(&cases);
+    driver.push_str(
+        r#"};
+int zrun_at(CPU *s,u32 entry,u32 budget){
+    unsigned depth=0;
+    s->pc=entry;
+    while(!s->fault){
+        if(!budget)return s->fault=2;
+        --budget;
+        unsigned lo=0, hi=sizeof(parts)/sizeof(*parts);
+        while(lo<hi){
+            unsigned m=lo+(hi-lo)/2;
+            if(s->pc>parts[m].end)lo=m+1;else hi=m;
+        }
+        if(lo==sizeof(parts)/sizeof(*parts))return s->fault=3;
+        if(!parts[lo].run(s,&depth,&budget))break;
+    }
+    return s->fault;
+}
+"#,
+    );
+    write("dispatch.c", driver)
 }

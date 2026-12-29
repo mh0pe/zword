@@ -39,6 +39,12 @@ struct Args {
     /// Load a Nintendo REL at this base
     #[arg(long,value_parser=number,conflicts_with="raw_base")]
     rel_base: Option<u32>,
+    /// File of guest entry PCs, one per line. Analyze the union and emit a JSON census.
+    #[arg(long,conflicts_with_all=["stop_at","vtable","inspect"])]
+    entries: Option<PathBuf>,
+    /// Emit a shared, sharded C11 dispatcher to a new directory for --entries.
+    #[arg(long, requires = "entries")]
+    module_dir: Option<PathBuf>,
     /// Only emit a JSON report, to stdout
     #[arg(long)]
     inspect: bool,
@@ -60,7 +66,7 @@ fn run(args: Args) -> Res<()> {
         return Err("image size must be 1..256 MiB".into());
     }
     let bytes = std::fs::read(&args.input).map_err(|e| e.to_string())?;
-    let tables = if arch == Target::Xbox && args.raw_base.is_none() && !args.vtable.is_empty() {
+    let tables = if arch == Target::Xbox && args.raw_base.is_none() {
         Some(xbox::data_sections(&bytes)?)
     } else {
         None
@@ -97,14 +103,61 @@ fn run(args: Args) -> Res<()> {
     if args.target.len() + args.stop_at.len() + args.vtable.len() > 4096 {
         return Err("too many additional targets".into());
     }
-    let mut layout = analyze(arch, &img, entry, args.limit, &args.target, &args.stop_at)?;
+    if let Some(path) = args.entries {
+        let mut roots = std::fs::read_to_string(path)
+            .map_err(|e| e.to_string())?
+            .lines()
+            .map(|s| number(s.trim()))
+            .collect::<Res<Vec<_>>>()?;
+        if roots.is_empty() || roots.len() > 65536 {
+            return Err("require between 1 and 65536 entries".into());
+        }
+        roots.extend_from_slice(&args.target);
+        let graph = analyze(
+            arch,
+            &img,
+            tables.as_ref().unwrap_or(&img),
+            &roots,
+            2_000_000,
+            &[],
+        )?;
+        if graph.gaps.values().any(|s| s == "instruction limit") {
+            return Err("shared image exceeds node limit".into());
+        }
+        println!("{}", graph.census(&roots));
+        if args.strict
+            && (!graph.gaps.is_empty() || !graph.indirect.is_empty() || !graph.services.is_empty())
+        {
+            return Err("incomplete graph".into());
+        }
+        if let Some(dir) = args.module_dir {
+            module(&graph, &dir)?;
+        }
+        return Ok(());
+    }
+    if args.limit == 0 || args.limit > 65536 {
+        return Err("limit must be 1..65536".into());
+    }
+    let plan = |targets: &[u32]| {
+        let mut roots = vec![entry];
+        roots.extend_from_slice(targets);
+        analyze(
+            arch,
+            &img,
+            tables.as_ref().unwrap_or(&img),
+            &roots,
+            args.limit,
+            &args.stop_at,
+        )
+    };
+    let mut layout = plan(&args.target)?;
     let mut bindings = serde_json::Value::Null;
     if !args.vtable.is_empty() {
         let (mut extra, resolved) =
             virtual_targets(&layout, &img, tables.as_ref().unwrap_or(&img), &args.vtable)?;
         bindings = resolved;
         extra.extend(&args.target);
-        layout = analyze(arch, &img, entry, args.limit, &extra, &args.stop_at)?;
+        layout = plan(&extra)?;
     }
     let mut report = layout.report(&img);
     if !bindings.is_null() {
@@ -118,7 +171,9 @@ fn run(args: Args) -> Res<()> {
     if !layout.code.contains_key(&entry) {
         return Err("cannot lift entry".into());
     }
-    if args.strict && (!layout.gaps.is_empty() || !layout.indirect.is_empty()) {
+    if args.strict
+        && (!layout.gaps.is_empty() || !layout.indirect.is_empty() || !layout.services.is_empty())
+    {
         return Err("incomplete graph".into());
     }
     if !args.inspect {
