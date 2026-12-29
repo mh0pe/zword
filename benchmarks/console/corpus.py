@@ -103,13 +103,43 @@ def probe(kind, image, graph, mod):
     return rows
 
 
-def build(binary, fixtures, out, jobs):
+def executable(kind, image):
+    """Return file-backed executable ranges. DOL has seven text slots."""
+    if kind == "xbox":
+        return [(a,a+len(data)) for a,data,flags in Xbe(image).sections if flags & 4]
+    data = image.read_bytes()
+    if kind == "ps2":
+        table, = struct.unpack_from("<I", data, 28)
+        width, count = struct.unpack_from("<HH", data, 42)
+        rows = [struct.unpack_from("<7I",data,table+i*width) for i in range(count)]
+        return [(va,va+n) for typ,_,va,_,n,_,flags in rows if typ == 1 and flags & 1]
+    hdr = struct.unpack_from(">54I",data)
+    return [(a,a+n) for a,n in zip(hdr[18:25],hdr[36:43]) if n]
+
+
+def additions(kind,image,starts,prior):
+    """A miss can suggest an additional root, never an unconditional binding."""
+    sections = executable(kind,image)
+    extra = set()
+    for folder in prior:
+        rows = json.loads((folder/(kind+".probe")).read_text())
+        for root, rc, pc in rows:
+            if root not in starts or rc != 3 or not pc or (kind != "xbox" and pc % 4):
+                continue
+            if any(a <= pc < b for a,b in sections):
+                extra.add(pc)
+    return sorted(extra-starts)
+
+
+def build(binary, fixtures, out, jobs, prior=()):
     out.mkdir(parents=True)
     def translate(kind):
         img = fixtures/FILES[kind]
         _, starts = candidates(kind,img)
         pcs = out/(kind+".pcs")
-        pcs.write_text("".join(f"{a:#x}\n" for a in sorted(starts)))
+        extra = additions(kind,img,starts,prior)
+        (out/(kind+".extra")).write_text("".join(f"{a:#x}\n" for a in extra))
+        pcs.write_text("".join(f"{a:#x}\n" for a in sorted(starts)+extra))
         with (out/(kind+".graph")).open("w") as f:
             subprocess.run([binary,kind,img,"--entries",pcs,"--module-dir",out/(kind+".mod")],
                            stdout=f,check=True)
@@ -128,6 +158,9 @@ def check(fixtures, out, kind):
     image = fixtures/FILES[kind]
     mod = (out/(kind+".mod")).resolve()
     graph = json.loads((out/(kind+".graph")).read_text())
+    extra = out/(kind+".extra")
+    for pc in extra.read_text().splitlines() if extra.exists() else []:
+        del graph["entries"][str(int(pc,16))]
     rows = probe(kind,image,graph,mod)
     (out/(kind+".probe")).write_text(json.dumps(rows))
     checks = replay(kind,image,graph,mod)
@@ -143,9 +176,11 @@ if __name__ == "__main__":
     parser.add_argument("fixtures",type=Path)
     parser.add_argument("output",type=Path)
     parser.add_argument("-j",type=int,default=6)
+    parser.add_argument("--extend-from",action="append",type=Path,default=[],
+                        help="prior output on the same inputs, repeat once per earlier round")
     args = parser.parse_args()
     start = time.monotonic()
-    build(args.binary.resolve(),args.fixtures,args.output,args.j)
+    build(args.binary.resolve(),args.fixtures,args.output,args.j,args.extend_from)
     with ThreadPoolExecutor(args.j) as pool:
         results = list(pool.map(lambda k: check(args.fixtures,args.output,k),FILES))
     print(json.dumps({"results":results,"seconds":time.monotonic()-start},indent=2))

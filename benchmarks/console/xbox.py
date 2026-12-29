@@ -55,10 +55,10 @@ def asset(root, suffix, digest):
     return f
 
 
-def compile_shared(src):
+def compile_shared(src, libraries=()):
     so = src.with_suffix(".so")
     subprocess.run(["cc", "-std=c11", "-O2", "-ffp-contract=off", "-fPIC",
-                    "-shared", str(src), "-o", str(so), "-lm"], check=True)
+                    "-shared", str(src), "-o", str(so), *libraries, "-lm"], check=True)
     return ct.CDLL(str(so))
 
 
@@ -85,6 +85,9 @@ def benchmark(args):
         host = (ct.c_ubyte * MEM).from_buffer(mem)
         rng = random.Random(0x584245)
         rows = []
+        if args.linked:
+            from linked import Linked
+            group = Linked(td,args.translator.resolve(),"xbox",exe,[a for _,a,_ in CASES])
         for name, pc, nin in CASES:
             start = time.perf_counter()
             job = subprocess.run([str(args.translator.resolve()), "xbox", str(exe),
@@ -93,7 +96,8 @@ def benchmark(args):
                 raise ValueError(name + " failed to translate: " + job.stderr)
             seconds = time.perf_counter() - start
             out = td / (name + ".c")
-            out.write_text(job.stdout + f"""
+            code = group.harness(pc) if args.linked else job.stdout
+            out.write_text(code + f"""
 int invoke(unsigned char *mem) {{
     CPU cpu={{0}};
     cpu.pc={pc}; cpu.mem=mem; cpu.base=0; cpu.size={MEM};
@@ -103,7 +107,7 @@ int invoke(unsigned char *mem) {{
     return 0;
 }}
 """)
-            run = compile_shared(out).invoke
+            run = compile_shared(out, [group.lib] if args.linked else []).invoke
             run.argtypes = [ct.c_void_p]
             oracle = getattr(ref, name)
             oracle.restype = None
@@ -138,7 +142,7 @@ int invoke(unsigned char *mem) {{
                     raise AssertionError((name, trial, "generated C differs"))
                 fingerprint.update(guest)
             rows.append(dict(function=name, pc=hex(pc), cases=args.trials,
-                             seconds=seconds, c_bytes=len(job.stdout),
+                             linked=args.linked, seconds=seconds, c_bytes=len(job.stdout),
                              outputs_sha256=fingerprint.hexdigest()))
         print(json.dumps(dict(title=PREFIX, xbe_sha256=XBE, source_sha256=SRC,
                               reference="source + Unicorn " + unicorn.__version__,
@@ -150,8 +154,8 @@ if __name__ == "__main__":
     parser.add_argument("translator", type=pathlib.Path)
     parser.add_argument("cache", type=pathlib.Path)
     parser.add_argument("--trials", type=int, default=64)
+    parser.add_argument("--linked", action="store_true",help="also build the complete routines together and test via zrun_at")
     args = parser.parse_args()
     if args.trials < 1:
         parser.error("at least one case required")
     benchmark(args)
-

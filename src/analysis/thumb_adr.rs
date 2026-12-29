@@ -215,7 +215,7 @@ mod tests {
             )
             .unwrap();
             let find = |reason: &str| {
-                noreturn_calls_by(&image, &graph, isa, true, &mut |target, _| {
+                noreturn_calls_by(&image, &graph, isa, None, true, &mut |target, _| {
                     (target == BASE + 76).then(|| (reason.to_owned(), true))
                 })
             };

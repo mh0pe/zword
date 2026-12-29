@@ -225,6 +225,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("translator", type=Path)
     parser.add_argument("homebrew", type=Path)
+    parser.add_argument("--linked", action="store_true",help="also build the complete routines together and test via zrun_at")
     args = parser.parse_args()
     root = args.homebrew.resolve()
     if (root / "source").is_dir():
@@ -244,14 +245,19 @@ def main():
         tmp = Path(work)
         (tmp/"ref.cpp").write_text(reference(text))
         run([cxx,"-std=c++17","-O2","-ffp-contract=off","-c","ref.cpp"], tmp)
+        if args.linked:
+            from linked import Linked
+            group = Linked(tmp,args.translator.resolve(),"ps2",root/ELF,[a for _,a,_ in CASES])
         for name, address, case in CASES:
             r, elapsed = run([args.translator.resolve(),"ps2",root/ELF,hex(address),"--strict"],tmp)
             item = {"name":name, "entry":hex(address), "generation_ms":elapsed,
                     "oracle":"C fmodf" if name == "ps2math::mod" else "original C++ body with host adapters",
                     "report":json.loads(r.stderr), "c_bytes":len(r.stdout.encode())}
-            (tmp/"test.c").write_text(r.stdout + HARNESS.replace("REPLACE_CASE",case))
+            item["linked"] = args.linked
+            code = group.harness(address) if args.linked else r.stdout
+            (tmp/"test.c").write_text(code + HARNESS.replace("REPLACE_CASE",case))
             _, item["compile_ms"] = run([cc,"-std=c11","-O2","-ffp-contract=off","-c","test.c"],tmp)
-            run([cxx,"test.o","ref.o","-lm","-o","test"],tmp)
+            run([cxx,"test.o","ref.o",*([group.lib] if args.linked else []),"-lm","-o","test"],tmp)
             checked, item["comparison_ms"] = run([tmp/"test"],tmp)
             item.update(json.loads(checked.stdout))
             report["functions"].append(item)
@@ -262,4 +268,3 @@ def main():
 
 if __name__ == "__main__":
     main()
-

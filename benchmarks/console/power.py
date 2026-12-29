@@ -158,6 +158,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--bin", type=Path, default=Path("target/debug/zword-console"))
     ap.add_argument("--cache", type=Path, required=True)
+    ap.add_argument("--linked", action="store_true",help="also build the complete routines together and test via zrun_at")
     args = ap.parse_args()
     cache = args.cache.resolve()
     cache.mkdir(parents=True, exist_ok=True)
@@ -172,6 +173,9 @@ def main():
             check = PUZZLE.replace("START_OFFSET", "0" if name == "gamecube" else "1800")
             check = check.replace("YES_PC", hex(yes) + "u").replace("NO_PC", hex(no) + "u")
             image = pinned(cache, name + ".dol")
+            if args.linked:
+                from linked import Linked
+                group = Linked(tmp,args.bin,name,image,[color,read,write])
             for routine, pc, reference, body, n, source in [
                 ("CvtRGB", color, rgb, RGB, 131072, "game"),
                 ("u8array_to_u32", read, fat, MEMORY.replace("STORE", "0"), 8192, "library"),
@@ -196,15 +200,17 @@ def main():
                 test = test.replace("NEXT_PC", hex(pc + 32) + "u")
                 c_file = Path(tmp) / "check.c"
                 exe = Path(tmp) / "check"
-                c_file.write_text(run.stdout + "\n" + reference + "\n" + test)
-                subprocess.run([cc, "-std=c11", "-O2", "-fwrapv", c_file, "-lm", "-o", exe], check=True)
+                shared = args.linked and source != "inline"
+                code = group.harness(pc) if shared else run.stdout
+                c_file.write_text(code + "\n" + reference + "\n" + test)
+                subprocess.run([cc, "-std=c11", "-O2", "-fwrapv", c_file, *([group.lib] if shared else []), "-lm", "-o", exe], check=True)
                 compiled = time.perf_counter()
                 subprocess.run([exe], check=True)
                 end = time.perf_counter()
                 print(json.dumps(dict(platform=name, game="Piero's Wiicross 1.01",
                     routine=routine, kind=source, entry=hex(pc), passed=n, compiler=compiler,
                     binary_sha256=INPUTS[name + ".dol"][1],
-                    generated_sha256=hashlib.sha256(run.stdout.encode()).hexdigest(),
+                    linked=shared,generated_sha256=hashlib.sha256(code.encode()).hexdigest(),
                     lift_ms=round((translated-start)*1000, 3),
                     compile_ms=round((compiled-translated)*1000, 3),
                     test_ms=round((end-compiled)*1000, 3),
@@ -213,4 +219,3 @@ def main():
 
 if __name__ == "__main__":
     main()
-
