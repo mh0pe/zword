@@ -289,6 +289,29 @@ impl Returned {
     }
 }
 
+// Recycled buffers are already empty. Copy a run of spaces at a time,
+// including for generated bodies wider than this small fixed prefix.
+fn indent_line(text: &mut String, indent: usize) {
+    const SPACES: &str = "                                                                ";
+    let mut remaining = indent * 4;
+    text.reserve(remaining);
+    while remaining >= SPACES.len() {
+        text.push_str(SPACES);
+        remaining -= SPACES.len();
+    }
+    text.push_str(&SPACES[..remaining]);
+}
+
+#[test]
+fn reused_indentation_matches_fresh_lines() {
+    let mut text = String::new();
+    for indent in [0, 1, 3, 15, 16, 17, 100, 0, 2] {
+        text.clear();
+        indent_line(&mut text, indent);
+        assert_eq!(text, Line::new(indent).text);
+    }
+}
+
 impl Line {
     fn new(indent: usize) -> Self {
         Self {
@@ -1084,6 +1107,7 @@ fn named_once(text: &str, name: &str) -> bool {
                 && !word(bytes.get(at + name.len()))
                 && bytes.get(at + name.len()) != Some(&b'.')
         })
+        .take(2)
         .count()
         == 1
 }
@@ -1210,6 +1234,7 @@ impl Printer<'_> {
             entity: None,
             assumption: None,
         });
+        line.text.reserve(len);
         for part in parts {
             line.text.push_str(part);
         }
@@ -1305,7 +1330,7 @@ impl Printer<'_> {
     fn line(&mut self, indent: usize) -> Line {
         match self.spare_lines.pop() {
             Some(mut line) => {
-                line.text.extend(std::iter::repeat_n(' ', indent * 4));
+                indent_line(&mut line.text, indent);
                 line
             }
             None => Line::new(indent),
@@ -2882,7 +2907,7 @@ impl Printer<'_> {
             line.text.push('(');
         }
         if signed {
-            let name = format!("int{bits}_t");
+            let name = ShortText::formatted(format_args!("int{bits}_t"));
             if self.inferred()
                 && (self.signed_already(a, bits) || self.promoted_nonnegative(a, bits))
             {
@@ -3031,7 +3056,10 @@ impl Printer<'_> {
                     self.token(line, symbol, TokenKind::Operator, value.origin, value.basis);
                     self.operand(line, *v, UNARY);
                 } else {
-                    let name = format!("__{}{bits}", if not { "not" } else { "neg" });
+                    let name = ShortText::formatted(format_args!(
+                        "__{}{bits}",
+                        if not { "not" } else { "neg" }
+                    ));
                     self.call_like(line, id, &name, &[*v]);
                 }
             }
@@ -3071,7 +3099,10 @@ impl Printer<'_> {
                         self.operand(line, *v, UNARY);
                     }
                 } else {
-                    let name = format!("__{}{from}_{bits}", if *signed { "sext" } else { "zext" });
+                    let name = ShortText::formatted(format_args!(
+                        "__{}{from}_{bits}",
+                        if *signed { "sext" } else { "zext" }
+                    ));
                     self.call_like(line, id, &name, &[*v]);
                 }
             }
@@ -3113,7 +3144,7 @@ impl Printer<'_> {
                         line.text.push(')');
                     }
                 } else {
-                    let name = format!("__extract{from}_{bits}_at{lo}");
+                    let name = ShortText::formatted(format_args!("__extract{from}_{bits}_at{lo}"));
                     self.call_like(line, id, &name, &[*v]);
                 }
             }
@@ -3164,7 +3195,8 @@ impl Printer<'_> {
                         line.text.push(')');
                     }
                 } else {
-                    let name = format!("__insert{width}_into{bits}_at{lo}");
+                    let name =
+                        ShortText::formatted(format_args!("__insert{width}_into{bits}_at{lo}"));
                     self.call_like(line, id, &name, &[*into, *v]);
                 }
             }
@@ -3262,12 +3294,12 @@ impl Printer<'_> {
                     && is_standard(bits)
                     && emit::big_endian_memory(self.summary.convention)
                 {
-                    let name = format!("__load_le{bits}");
+                    let name = ShortText::formatted(format_args!("__load_le{bits}"));
                     self.call_like(line, id, &name, &[*addr]);
                 } else if is_standard(bits) || bits == 128 {
                     self.dereference(line, id, bits, *addr);
                 } else {
-                    let name = format!("__load{bits}");
+                    let name = ShortText::formatted(format_args!("__load{bits}"));
                     self.call_like(line, id, &name, &[*addr]);
                 }
             }

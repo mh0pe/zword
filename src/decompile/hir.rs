@@ -1699,8 +1699,11 @@ impl Function {
         charge(edges + count as u64)?;
         // Terminators are counted as uses but do not propagate taint. Keep
         // the value-only counts available long enough to build their offsets.
+        // An unknown used only at a terminator taints no other value.
+        // Such functions need neither a reverse graph nor a worklist walk.
+        let propagates = pending.iter().any(|&id| uses[id as usize] != 0);
         let mut offsets = Vec::new();
-        if !pending.is_empty() {
+        if propagates {
             offsets.reserve_exact(count + 1);
             offsets.push(0u32);
             let mut offset = 0;
@@ -1714,10 +1717,14 @@ impl Function {
                 .term
                 .for_each_operand(|operand| uses[operand as usize] += 1);
         }
-        if pending.is_empty() {
+        if !propagates {
+            // Preserve the charge for every root, before mutating the function.
+            for _ in pending {
+                charge(1)?;
+            }
             for (value, uses) in self.values.iter_mut().zip(uses) {
                 value.uses = uses;
-                value.tainted = false;
+                value.tainted = matches!(value.op, Op::Unknown { .. });
             }
             return Ok(());
         }
@@ -1925,6 +1932,30 @@ mod recount_tests {
     use crate::decompile::rules::tests::Sketch;
 
     use super::*;
+
+    #[test]
+    fn terminal_unknowns_charge_once_without_propagating() {
+        let mut program = Sketch::new();
+        let unknown = program.unknown(64);
+        let known = program.int(64);
+        program.returns(0, &[unknown, unknown, known]);
+        let mut f = program.finish();
+        for value in &mut f.values {
+            value.uses = u32::MAX;
+            value.tainted = true;
+        }
+        let before = f.values.clone();
+        let mut budget = Budget::new(2);
+        budget.enter(Stage::Taint);
+        assert!(f.recount_charging(|cost| budget.spend(cost)).is_err());
+        assert_eq!(f.values, before);
+        let mut budget = Budget::new(3);
+        budget.enter(Stage::Taint);
+        f.recount_charging(|cost| budget.spend(cost)).unwrap();
+        assert_eq!(budget.remaining(), 0);
+        assert_eq!((f.value(unknown).uses, f.value(unknown).tainted), (2, true));
+        assert_eq!((f.value(known).uses, f.value(known).tainted), (1, false));
+    }
 
     #[test]
     fn counts_duplicate_reads_and_charges_taint_without_partial_updates() {

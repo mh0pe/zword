@@ -718,6 +718,11 @@ fn access_slots(
     if root.as_bytes().first() != names.first()?.as_bytes().first() {
         return None;
     }
+    // AAPCS32 core and vector names both start with "arm_". Do not
+    // search all eight D registers on every access to a core register.
+    if vfp && !root.starts_with("arm_d") {
+        return None;
+    }
     let index = names.iter().position(|name| *name == root)?;
     if !vfp {
         return Some((1 << index, None));
@@ -2064,7 +2069,11 @@ fn follow(
     let mut exits = BTreeSet::new();
     let mut found = Flow::default();
     // The slots still untouched at the end of each block.
-    let mut left = vec![0u16; ir.blocks.len()];
+    let mut left = if complete {
+        Vec::new()
+    } else {
+        vec![0u16; ir.blocks.len()]
+    };
     // What each slot may hold.
     let mut states: Vec<Option<State>> = vec![None; ir.blocks.len()];
     let entry = index.get(&ir.entry).copied()?;
@@ -2468,7 +2477,10 @@ fn follow(
                     });
                 }
             }
-            left[position] = mask(&flowing.merged().held, &|slot| slot & ENTRY != 0);
+            // The incomplete-graph fallback alone needs this per-block union.
+            if !complete {
+                left[position] = mask(&flowing.merged().held, &|slot| slot & ENTRY != 0);
+            }
             let condition = match block
                 .instructions
                 .last()

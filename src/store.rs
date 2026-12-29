@@ -5464,7 +5464,14 @@ fn encode_graph_with(
     let mut block_index = Vec::with_capacity(graph.block_count());
     let mut offset = 0_u64;
     let mut hasher = FastSha256::new();
-    let mut encoded = Vec::new();
+    // Reuse one block buffer per worker. A nested call gets a separate
+    // allocation. Do not retain the largest exceptional blocks.
+    thread_local! {
+        static GRAPH_BLOCK_BYTES: std::cell::Cell<Vec<u8>> = const { std::cell::Cell::new(Vec::new()) };
+    }
+    let mut encoded = GRAPH_BLOCK_BYTES
+        .try_with(|slot| slot.take())
+        .unwrap_or_default();
     for block in graph.all_blocks() {
         encoded.clear();
         block_json::append(&mut encoded, block)?;
@@ -5487,6 +5494,9 @@ fn encode_graph_with(
             sha256: crate::analysis::hex(&FastSha256::digest(&encoded)),
         });
         offset = next_offset;
+    }
+    if encoded.capacity() <= 256 * 1024 {
+        let _ = GRAPH_BLOCK_BYTES.try_with(|slot| slot.set(encoded));
     }
     let block_digest = crate::analysis::hex(&hasher.finalize());
     let block_file = format!("blocks-{block_digest}.jsonl");
@@ -5526,7 +5536,10 @@ fn encode_graph_with(
             .as_ref()
             .map(|cleanup| cleanup.evidence.clone()),
     };
-    let encoded_manifest = serde_json::to_vec(&manifest)?;
+    // A block location includes a 64-digit ID, three integers and
+    // field names. Cap the estimate independently of the manifest limit.
+    let mut encoded_manifest = Vec::with_capacity(768 + 128 * manifest.block_count.min(4096));
+    serde_json::to_writer(&mut encoded_manifest, &manifest)?;
     if encoded_manifest.len() as u64 > MAX_MANIFEST_BYTES {
         bail!("manifest exceeds {MAX_MANIFEST_BYTES} bytes");
     }
@@ -9591,6 +9604,10 @@ mod tests {
         assert_eq!(offset, expected.len() as u64);
         let repeated = encode_graph(&mut std::io::sink(), &id, &graph, profile)?;
         assert_eq!(encoded.manifest_digest, repeated.manifest_digest);
+        assert_eq!(
+            repeated.encoded_manifest,
+            serde_json::to_vec(&encoded.manifest)?
+        );
         Ok(())
     }
 

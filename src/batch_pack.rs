@@ -252,6 +252,9 @@ pub(crate) fn fault_at(step: PublicationStep) {
 }
 
 thread_local! {
+    // Each publisher needs at most one idle deflater. store_bytes resets
+    // the stream before every segment, including the first in a new pack.
+    static DEFLATER: std::cell::Cell<Option<(u32, Compress)>> = const { std::cell::Cell::new(None) };
     static INFLATER: std::cell::RefCell<Option<Decompress>> = const { std::cell::RefCell::new(None) };
 }
 
@@ -820,7 +823,16 @@ impl std::error::Error for BatchPacksDiscarded {
 
 enum SegmentEncoding {
     Raw,
-    Deflate(Compress),
+    Deflate(u32, Compress),
+}
+
+fn take_deflater(level: u32) -> Compress {
+    if let Ok(Some((prior, compressor))) = DEFLATER.try_with(|slot| slot.take())
+        && prior == level
+    {
+        return compressor;
+    }
+    Compress::new(Compression::new(level), false)
 }
 
 struct RetainedPackBytes {
@@ -1119,15 +1131,13 @@ impl BatchWriter {
         );
         let encoding = self.encoding.get_or_insert_with(|| {
             match crate::capsule::draft_pack_deflate_level(&self.root, DEFLATE_LEVEL) {
-                Some(level) => {
-                    SegmentEncoding::Deflate(Compress::new(Compression::new(level), false))
-                }
+                Some(level) => SegmentEncoding::Deflate(level, take_deflater(level)),
                 None => SegmentEncoding::Raw,
             }
         });
         let (section, stored) = match encoding {
             SegmentEncoding::Raw => (Section::raw(raw, self.section_digest), raw),
-            SegmentEncoding::Deflate(compressor) => {
+            SegmentEncoding::Deflate(_, compressor) => {
                 self.scratch.clear();
                 let section = store_bytes(compressor, raw, &mut self.scratch, self.section_digest)?;
                 (section, self.scratch.as_slice())
@@ -1600,6 +1610,11 @@ impl ExportPackDigest {
 
 impl Drop for BatchWriter {
     fn drop(&mut self) {
+        if !std::thread::panicking()
+            && let Some(SegmentEncoding::Deflate(level, compressor)) = self.encoding.take()
+        {
+            let _ = DEFLATER.try_with(|slot| slot.set(Some((level, compressor))));
+        }
         self.file = None;
         if let Some(temporary) = self.temporary.take() {
             let _ = io_stats::timed(Op::Remove, || fs::remove_file(temporary));
@@ -4642,6 +4657,32 @@ mod tests {
     use super::*;
 
     const BINARY: &str = "5555555555555555555555555555555555555555555555555555555555555555";
+
+    #[test]
+    fn deflater_reuse_resets_stream_and_respects_level() -> Result<()> {
+        let raw = b"one segment with repeated words".repeat(800);
+        let encode = |c: &mut Compress| -> Result<Vec<u8>> {
+            let mut bytes = Vec::new();
+            store_bytes(c, &raw, &mut bytes, SectionDigest::writing())?;
+            Ok(bytes)
+        };
+        let mut c = take_deflater(DEFLATE_LEVEL);
+        store_bytes(
+            &mut c,
+            &[42; 8192],
+            &mut Vec::new(),
+            SectionDigest::writing(),
+        )?;
+        for level in [DEFLATE_LEVEL, 0] {
+            DEFLATER.with(|slot| slot.set(Some((DEFLATE_LEVEL, c))));
+            c = take_deflater(level);
+            assert_eq!(
+                encode(&mut c)?,
+                encode(&mut Compress::new(Compression::new(level), false))?
+            );
+        }
+        Ok(())
+    }
 
     struct Scratch(PathBuf);
 

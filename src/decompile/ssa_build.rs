@@ -4291,9 +4291,23 @@ type VarList = smallvec::SmallVec<[VarId; 8]>;
 const VECTOR_REGISTER_START: usize = 31;
 const STACK_POINTER_REGISTER: usize = VECTOR_REGISTER_START + 32;
 const X64_INTEGER_START: usize = STACK_POINTER_REGISTER + 1;
-const REGISTER_SLOTS: usize = X64_INTEGER_START + 16;
+const ARM32_INTEGER_START: usize = X64_INTEGER_START + 16;
+const ARM32_DOUBLE_START: usize = ARM32_INTEGER_START + 16;
+const MIPS_INTEGER_START: usize = ARM32_DOUBLE_START + 32;
+const REGISTER_SLOTS: usize = MIPS_INTEGER_START + 32;
 const NO_VAR: VarId = VarId::MAX;
 const _: () = assert!(MAX_VARIABLES <= NO_VAR as usize);
+
+// Only canonical names have a direct slot. Alternate spellings in a
+// stored or synthetic graph must remain distinct variables.
+fn numbered_slot(digits: &str, start: usize, count: usize) -> Option<usize> {
+    let index = match digits.as_bytes() {
+        [d @ b'0'..=b'9'] => usize::from(*d - b'0'),
+        [t @ b'1'..=b'3', d @ b'0'..=b'9'] => usize::from(*t - b'0') * 10 + usize::from(*d - b'0'),
+        _ => return None,
+    };
+    (index < count).then_some(start + index)
+}
 
 fn register_slot(root: &str) -> Option<usize> {
     match root.as_bytes().first() {
@@ -4302,6 +4316,11 @@ fn register_slot(root: &str) -> Option<usize> {
             aarch64_vector_index(root).map(|index| VECTOR_REGISTER_START + usize::from(index))
         }
         Some(b's') if root == "sp" => Some(STACK_POINTER_REGISTER),
+        Some(b'a') => match root.strip_prefix("arm_r") {
+            Some(digits) => numbered_slot(digits, ARM32_INTEGER_START, 16),
+            None => numbered_slot(root.strip_prefix("arm_d")?, ARM32_DOUBLE_START, 32),
+        },
+        Some(b'm') => numbered_slot(root.strip_prefix("mips_r")?, MIPS_INTEGER_START, 32),
         // Only exact roots share these slots. The register's encoding
         // indexes the lookup table, never the first-seen variable list.
         Some(b'r') => {
@@ -4327,6 +4346,28 @@ fn register_slot(root: &str) -> Option<usize> {
             Some(X64_INTEGER_START + index)
         }
         _ => None,
+    }
+}
+
+#[test]
+fn arm_and_mips_slots_preserve_widths_and_first_seen_order() {
+    let budget = Budget::new(10_000);
+    let mut vars = Vars::default();
+    for (prefix, count) in [("mips_r", 32), ("arm_d", 32), ("arm_r", 16)] {
+        for n in (0..count).rev() {
+            let root = format!("{prefix}{n}");
+            let id = vars.list.len() as VarId;
+            assert!(register_slot(&root).is_some());
+            assert_eq!(vars.intern_register(&root, &budget).ok(), Some(id));
+            assert_eq!(vars.lookup_register(&root), Some(id));
+            assert_eq!(vars.list[usize::from(id)].bits, root_bits(&root));
+        }
+    }
+    for root in [
+        "arm_r00", "arm_r16", "arm_d32", "arm_d-1", "mips_r32", "mips_r+3", "mips_r",
+    ] {
+        assert_eq!(register_slot(root), None);
+        assert_eq!(vars.lookup_register(root), None);
     }
 }
 
@@ -4387,7 +4428,9 @@ impl Vars {
         let id = self.next_id(budget)?;
         let bits = if let Some(slot) = slot {
             self.register_slots[slot] = id;
-            if (VECTOR_REGISTER_START..STACK_POINTER_REGISTER).contains(&slot) {
+            if slot >= ARM32_INTEGER_START {
+                root_bits(root)
+            } else if (VECTOR_REGISTER_START..STACK_POINTER_REGISTER).contains(&slot) {
                 128
             } else {
                 64
@@ -4671,6 +4714,10 @@ struct Builder<'a> {
     exit_uses: BitMatrix,
     live: Option<liveness::Liveness>,
     call_masks: Vec<((CallConvention, bool), Vec<u64>)>,
+    // Reused by liveness and rename. The MIPS suffix applies only to
+    // MIPS returns under a schema that models its calling convention.
+    preserved: VarList,
+    mips_preserved: VarList,
     // Renaming state.
     function: Function,
     block_phis: PhiArena,
@@ -4740,6 +4787,8 @@ impl<'a> Builder<'a> {
             exit_uses: BitMatrix::new(0, 0),
             live: None,
             call_masks: Vec::new(),
+            preserved: VarList::new(),
+            mips_preserved: VarList::new(),
             function: Function {
                 entry: ir.entry,
                 source_schema_version: ir.schema_version,
@@ -5240,6 +5289,27 @@ impl<'a> Builder<'a> {
         for (convention, darwin_stack_check) in conventions {
             self.call_mask(convention, darwin_stack_check);
         }
+        // Every return uses the same variable table and convention masks.
+        // Filter in the original candidate order, even on mixed graphs.
+        if self
+            .cfg
+            .nodes
+            .iter()
+            .any(|node| node.exit == NodeExit::Return)
+        {
+            let observed = |root: &&str| {
+                let var = self.vars.lookup_register(root)?;
+                let kept = STACK_POINTERS.contains(root)
+                    || *root == "mips_r29"
+                    || self
+                        .call_masks
+                        .iter()
+                        .all(|((abi, _), _)| abi.preserves_register(root));
+                kept.then_some(var)
+            };
+            self.preserved = PRESERVED_CANDIDATES.iter().filter_map(observed).collect();
+            self.mips_preserved = MIPS_PRESERVED.iter().filter_map(observed).collect();
+        }
         self.uses = BitMatrix::new(blocks, variables);
         self.defs = BitMatrix::new(blocks, variables);
         self.any_reads = BitMatrix::new(blocks, variables);
@@ -5464,23 +5534,12 @@ impl<'a> Builder<'a> {
                 let mips = if kind == ReturnKind::Mips
                     && self.ir.schema_version >= crate::ir::MIPS_O32_IR_SCHEMA_VERSION
                 {
-                    MIPS_PRESERVED
+                    self.mips_preserved.as_slice()
                 } else {
                     &[]
                 };
-                for root in PRESERVED_CANDIDATES.iter().chain(mips) {
-                    // A register some call in this function clobbers under
-                    // its convention is not one this function preserves.
-                    let preserved = STACK_POINTERS.contains(root)
-                        || *root == "mips_r29"
-                        || self
-                            .call_masks
-                            .iter()
-                            .all(|((convention, _), _)| convention.preserves_register(root));
-                    if preserved
-                        && let Some(var) = lookup(root)
-                        && !result.iter().any(|(_, seen)| *seen == var)
-                    {
+                for &var in self.preserved.iter().chain(mips) {
+                    if !result.iter().any(|(_, seen)| *seen == var) {
                         result.push((RetLoc::Preserved(var), var));
                     }
                 }

@@ -1150,75 +1150,42 @@ fn encode_decompilation<S: Serialize + ?Sized>(
     };
     let diagnostics = encode_diagnostics(&mut pack, &decomp.unknowns)?;
     let mut chunks = Vec::with_capacity(decomp.lines.len().div_ceil(MAX_DECOMPILATION_PAGE_LINES));
-    if derive && compact_chunks_are_line_limited(&decomp.lines) {
-        // No chunk can reach the byte limit, so the sizing pass below would
-        // cut only at the line limit: the same chunks, without its JSON.
-        for (index, lines) in decomp
-            .lines
-            .chunks(MAX_DECOMPILATION_PAGE_LINES)
-            .enumerate()
-        {
-            save_compact_chunk(
-                &mut pack,
-                lines,
-                &mut chunks,
-                index * MAX_DECOMPILATION_PAGE_LINES,
-            )?;
+    if derive {
+        // A wide page only needs exact sizing for that page. Start the
+        // next bound at the actual cut, which need not be a multiple of 128.
+        let mut offset = 0;
+        while offset < decomp.lines.len() {
+            let remaining = &decomp.lines[offset..];
+            let page = &remaining[..remaining.len().min(MAX_DECOMPILATION_PAGE_LINES)];
+            let count = compact_chunk_len(page)?;
+            save_compact_chunk(&mut pack, &page[..count], &mut chunks, offset)?;
+            offset += count;
         }
     } else {
-        // The JSON chunk of the legacy encoding; the compact encoding stores
-        // the lines themselves and only measures their JSON.
         let mut encoded = Vec::new();
-        let mut encoded_len = 0;
         let mut line_bytes = Vec::new();
         let mut offset = 0;
         let mut line_count = 0;
-        // Chunks are cut by the size of their JSON lines in either encoding, so
-        // a page served from any chunk fits the page byte limit.
-        let mut save = |pack: &mut _, encoded: &mut Vec<u8>, offset, line_count| {
-            if derive {
-                save_compact_chunk(
-                    pack,
-                    &decomp.lines[offset..offset + line_count],
-                    &mut chunks,
-                    offset,
-                )
-            } else {
-                save_chunk(pack, encoded, &mut chunks, offset, line_count)
-            }
-        };
         for line in &decomp.lines {
-            let line_len = if derive {
-                let mut counter = LimitedWriter::new(io::sink(), (MAX_CHUNK_BYTES - 2) as u64);
-                serde_json::to_writer(&mut counter, line)
-                    .context("encoding pseudocode line within storage limit")?;
-                counter.bytes as usize
-            } else {
-                line_bytes.clear();
-                serde_json::to_writer(
-                    LimitedWriter::new(&mut line_bytes, (MAX_CHUNK_BYTES - 2) as u64),
-                    line,
-                )
-                .context("encoding pseudocode line within storage limit")?;
-                line_bytes.len()
-            };
-            if encoded_len + line_len + 2 > MAX_CHUNK_BYTES
+            line_bytes.clear();
+            serde_json::to_writer(
+                LimitedWriter::new(&mut line_bytes, (MAX_CHUNK_BYTES - 2) as u64),
+                line,
+            )
+            .context("encoding pseudocode line within storage limit")?;
+            if encoded.len() + line_bytes.len() + 2 > MAX_CHUNK_BYTES
                 || line_count == MAX_DECOMPILATION_PAGE_LINES
             {
-                save(&mut pack, &mut encoded, offset, line_count)?;
+                save_chunk(&mut pack, &mut encoded, &mut chunks, offset, line_count)?;
                 offset += line_count;
                 line_count = 0;
-                encoded_len = 0;
             }
-            encoded_len += 1 + line_len;
-            if !derive {
-                encoded.push(if line_count == 0 { b'[' } else { b',' });
-                encoded.extend_from_slice(&line_bytes);
-            }
+            encoded.push(if line_count == 0 { b'[' } else { b',' });
+            encoded.extend_from_slice(&line_bytes);
             line_count += 1;
         }
         if line_count > 0 {
-            save(&mut pack, &mut encoded, offset, line_count)?;
+            save_chunk(&mut pack, &mut encoded, &mut chunks, offset, line_count)?;
         }
     }
     let hir_blob = match (hir, &mut documents) {
@@ -3253,6 +3220,26 @@ fn compact_chunks_are_line_limited(lines: &[SourceLine]) -> bool {
         }
     }
     true
+}
+
+/// The caller caps this window at the line limit. Preserve the JSON
+/// delimiters and byte limit used by the original row-by-row sizing pass.
+fn compact_chunk_len(page: &[SourceLine]) -> Result<usize> {
+    if compact_chunks_are_line_limited(page) {
+        return Ok(page.len());
+    }
+    let mut bytes = 0;
+    for (index, line) in page.iter().enumerate() {
+        let mut counter = LimitedWriter::new(io::sink(), (MAX_CHUNK_BYTES - 2) as u64);
+        serde_json::to_writer(&mut counter, line)
+            .context("encoding pseudocode line within storage limit")?;
+        let line_len = counter.bytes as usize;
+        if bytes + line_len + 2 > MAX_CHUNK_BYTES {
+            return Ok(index);
+        }
+        bytes += line_len + 1;
+    }
+    Ok(page.len())
 }
 
 /// Store lines in the compact encoding, each part under its column.
@@ -12458,9 +12445,16 @@ mod tests {
         lines[0].text = "x".repeat(MAX_CHUNK_BYTES / 6);
         assert!(!compact_chunks_are_line_limited(&lines));
         assert!(serde_json::to_vec(&lines)?.len() <= MAX_CHUNK_BYTES);
+        assert_eq!(compact_chunk_len(&lines)?, 2);
+        for line in &mut lines {
+            line.text = "x".repeat(MAX_CHUNK_BYTES * 2 / 3);
+        }
+        assert_eq!(compact_chunk_len(&lines)?, 1);
+        assert_eq!(compact_chunk_len(&lines[1..])?, 1);
         lines[0].text = "\0".repeat(MAX_CHUNK_BYTES / 6);
         assert!(!compact_chunks_are_line_limited(&lines));
         assert!(serde_json::to_vec(&lines[0])?.len() > MAX_CHUNK_BYTES - 2);
+        assert!(compact_chunk_len(&lines).is_err());
         Ok(())
     }
 

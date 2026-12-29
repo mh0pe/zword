@@ -4,6 +4,7 @@ use std::fs;
 use std::fs::OpenOptions;
 use std::io::{BufWriter, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
 
 use anyhow::{Context, Result, ensure};
@@ -644,6 +645,8 @@ struct SpilledRow {
 /// One lazily opened scratch file for a run of out-of-order rows. A short
 /// write, damaged row or bound discards the private tee, not the sweep.
 struct PendingSpool {
+    // Reuse one initialized buffer for every verified row of this spool.
+    scratch: Vec<u8>,
     path: PathBuf,
     file: Option<fs::File>,
     bytes: u64,
@@ -681,6 +684,7 @@ impl PendingSpool {
         Ok(Self {
             path,
             file: Some(file),
+            scratch: Vec::new(),
             bytes: 0,
             #[cfg(target_os = "macos")]
             parent,
@@ -715,7 +719,8 @@ impl PendingSpool {
         // Only the still-private archive receives bytes before this check
         // finishes. A mismatch discards it before it can be linked.
         let mut verified = Sha256::new();
-        let mut buffer = [0; 16 * 1024];
+        let buffer = &mut self.scratch;
+        buffer.resize(16 * 1024, 0);
         let mut remaining = row.bytes;
         while remaining != 0 {
             let len = remaining.min(buffer.len() as u64) as usize;
@@ -808,11 +813,14 @@ impl StagedPseudocodeExport {
             index >= self.next_index && !self.pending.contains_key(&index) && text.matches(result),
             "fresh export row does not match a new pinned result"
         );
-        let buffered = text.is_buffered();
+        // Wide captures are only eligible on the durable file path. Keep
+        // the original small-body limit for private and retained exports.
+        let committed_file = committed.is_some() && matches!(&self.sink, ExportSink::File(_));
         ensure!(
-            buffered || committed.is_some() && matches!(&self.sink, ExportSink::File(_)),
+            text.is_buffered() || committed_file,
             "unbuffered row requires a committed file export"
         );
+        let buffered = text.body.is_some();
         if index > self.next_index {
             // Other workers can finish later candidates before the row the
             // writer needs. Keep the existing memory budget for encoded rows.
@@ -824,7 +832,7 @@ impl StagedPseudocodeExport {
             const MAX_PENDING_BYTES: usize = 2 * 1024 * 1024;
             const MAX_SPOOLED_ROWS: usize = if cfg!(test) { 400 } else { 1 << 20 };
             const MAX_CHECKED_ROWS: usize = 1 << 14;
-            let spill = committed.is_some() && matches!(&self.sink, ExportSink::File(_));
+            let spill = committed_file;
             let row_limit = if spill {
                 MAX_SPOOLED_ROWS
             } else {
@@ -1064,8 +1072,25 @@ impl ExportPlan {
 
 const MAX_FRESH_TEXT_BYTES: usize = 64 * 1024;
 
-/// A newly produced row and its identifying summary. Only small bodies
-/// are buffered. A larger body can be read from its committed semantic pin.
+// Avoid reopening wide rows on the serial publisher. Charge the full
+// raw body to one shared sweep budget until the worker or publisher drops
+// its capture. No worker waits for credit, including after cancellation.
+const WIDE_TEXT_LIMIT: usize = 1 << 20;
+const WIDE_TEXT_BUDGET: usize = 8 << 20;
+
+struct WideText {
+    used: Arc<AtomicUsize>,
+    bytes: usize,
+}
+
+impl Drop for WideText {
+    fn drop(&mut self) {
+        self.used.fetch_sub(self.bytes, Ordering::Relaxed);
+    }
+}
+
+/// A newly produced row and its identifying summary. If a body cannot
+/// be buffered, the committed semantic pin still supplies its text.
 pub(super) struct FreshText {
     artifact_id: String,
     graph_artifact_id: String,
@@ -1074,6 +1099,8 @@ pub(super) struct FreshText {
     coverage: Coverage,
     line_count: usize,
     body: Option<Vec<u8>>,
+    // Release credit after dropping the body.
+    wide: Option<WideText>,
     // When present, body holds a complete TSV row for this sweep status.
     assembled: Option<SweepResultStatus>,
     library_types: Option<crate::decompile::library_types::TypeCounts>,
@@ -1081,17 +1108,32 @@ pub(super) struct FreshText {
 }
 
 impl FreshText {
-    pub(super) fn capture(artifact: &SavedDecompilation, lines: &[SourceLine]) -> Option<Self> {
+    pub(super) fn capture(
+        artifact: &SavedDecompilation,
+        lines: &[SourceLine],
+        used: &Arc<AtomicUsize>,
+    ) -> Option<Self> {
         let bytes = lines
             .iter()
             .try_fold(lines.len().saturating_sub(1), |total, line| {
                 let total = total.checked_add(line.text.len())?;
-                (total <= MAX_FRESH_TEXT_BYTES).then_some(total)
+                (total <= WIDE_TEXT_LIMIT).then_some(total)
             });
         if lines.len() != artifact.line_count {
             return None;
         }
-        let body = bytes.map(|bytes| {
+        let mut wide = None;
+        let body = bytes.and_then(|bytes| {
+            if bytes > MAX_FRESH_TEXT_BYTES {
+                used.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |current| {
+                    (current <= WIDE_TEXT_BUDGET - bytes).then(|| current + bytes)
+                })
+                .ok()?;
+                wide = Some(WideText {
+                    used: Arc::clone(used),
+                    bytes,
+                });
+            }
             let mut body = Vec::with_capacity(bytes);
             for (index, line) in lines.iter().enumerate() {
                 if index != 0 {
@@ -1099,9 +1141,10 @@ impl FreshText {
                 }
                 body.extend_from_slice(line.text.as_bytes());
             }
-            body
+            Some(body)
         });
         Some(Self {
+            wide,
             artifact_id: artifact.artifact_id.clone(),
             graph_artifact_id: artifact.graph_artifact_id.clone(),
             address: artifact.address,
@@ -1115,8 +1158,9 @@ impl FreshText {
         })
     }
 
+    // May be used before commit, including by a private bulk export.
     pub(super) fn is_buffered(&self) -> bool {
-        self.body.is_some()
+        self.body.is_some() && self.wide.is_none()
     }
 
     fn matches(&self, result: &SweepResult) -> bool {
@@ -1162,7 +1206,11 @@ impl FreshText {
             ensure!(self.matches(result), "prepared export row changed");
             return self.body.take().context("missing assembled export row");
         }
-        let mut encoded = Vec::new();
+        let mut encoded = Vec::with_capacity(
+            self.body
+                .as_ref()
+                .map_or(0, |body| body.len().div_ceil(3) * 4 + 768),
+        );
         write_fresh_row(&mut encoded, result, &self)?;
         Ok(encoded)
     }
@@ -2102,19 +2150,48 @@ mod tests {
             tokens: Vec::new(),
         };
         let mut lines = [make_line("x".repeat(64 * 1024 - 2)), make_line("y".into())];
-        let captured = FreshText::capture(&artifact, &lines).expect("body at the limit");
+        let used = Arc::new(AtomicUsize::new(WIDE_TEXT_BUDGET));
+        let captured = FreshText::capture(&artifact, &lines, &used).expect("body at the limit");
         let body = captured.body.expect("body at the limit stays buffered");
         assert_eq!(body.len(), 64 * 1024);
         assert_eq!(&body[body.len() - 2..], b"\ny");
 
         lines[1].text.push('z');
-        let captured = FreshText::capture(&artifact, &lines).expect("oversized row keeps its pin");
+        let captured =
+            FreshText::capture(&artifact, &lines, &used).expect("oversized row keeps its pin");
+        assert!(captured.body.is_none());
         assert!(!captured.is_buffered());
         assert_eq!(captured.address, artifact.address);
         assert_eq!(captured.artifact_id, artifact.artifact_id);
         assert_eq!(captured.graph_artifact_id, artifact.graph_artifact_id);
         assert_eq!(captured.status, artifact.status);
         assert_eq!(captured.line_count, artifact.line_count);
+
+        // Exactly one wide row fits. A competing row falls back to its
+        // checked pin, and discarding the first capture restores credit.
+        let bytes = MAX_FRESH_TEXT_BYTES + 1;
+        let used = Arc::new(AtomicUsize::new(WIDE_TEXT_BUDGET - bytes));
+        let wide = FreshText::capture(&artifact, &lines, &used).unwrap();
+        assert!(!wide.is_buffered());
+        assert!(wide.body.as_ref().unwrap().ends_with(b"\nyz"));
+        assert_eq!(used.load(Ordering::Relaxed), WIDE_TEXT_BUDGET);
+        assert!(
+            FreshText::capture(&artifact, &lines, &used)
+                .unwrap()
+                .body
+                .is_none()
+        );
+        drop(wide);
+        assert_eq!(used.load(Ordering::Relaxed), WIDE_TEXT_BUDGET - bytes);
+        lines[0].text = "x".repeat(WIDE_TEXT_LIMIT);
+        let empty = Arc::new(AtomicUsize::new(0));
+        assert!(
+            FreshText::capture(&artifact, &lines, &empty)
+                .unwrap()
+                .body
+                .is_none()
+        );
+        assert_eq!(empty.load(Ordering::Relaxed), 0);
     }
 
     #[test]
@@ -2127,7 +2204,9 @@ mod tests {
         let first = spool.append(b"first\n")?;
         let mut sink = ExportSink::File(ExportFile::open(&output)?);
         spool.replay(&mut sink, &first)?;
+        let scratch_address = spool.scratch.as_ptr();
         spool.replay(&mut sink, &second)?;
+        assert_eq!(scratch_address, spool.scratch.as_ptr());
         drop(spool);
         assert!(!path.try_exists()?);
         assert!(!output.try_exists()?);
@@ -2228,6 +2307,7 @@ mod tests {
             assumptions: None,
         };
         let text = FreshText {
+            wide: None,
             artifact_id: "b".repeat(64),
             graph_artifact_id: "c".repeat(64),
             address: 0x1000,

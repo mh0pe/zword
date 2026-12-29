@@ -1674,11 +1674,11 @@ fn register_slots_preserve_first_seen_ids_and_widths() {
     let budget = Budget::new(0);
     let roots = [
         "r15", "x30", "r9", "v0", "rax", "sp", "rdi", "rsi", "rbp", "rsp", "x0", "rbx", "rdx",
-        "rcx", "r8", "v31", "r10", "r11", "r12", "r13", "r14",
+        "rcx", "r8", "v31", "r10", "r11", "r12", "r13", "r14", "arm_r13", "arm_d31", "mips_r29",
     ];
     let fallback = [
         "eax", "esp", "RAX", "r8d", "r08", "r16", "r7", "r10b", "r15 ", "rax\0", "r", "rip",
-        "xmm0", "r5900_r1", "x31", "v32", "arm_r13", "",
+        "xmm0", "r5900_r1", "x31", "v32", "arm_r013", "",
     ];
     for (index, &root) in roots.iter().chain(&fallback).enumerate() {
         assert_eq!(vars.lookup_register(root), None, "{root:?}");

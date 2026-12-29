@@ -71,9 +71,9 @@ mod export;
 mod frame_starts_tests;
 mod in_flight;
 mod inventory;
-mod placement;
 #[cfg(test)]
 mod large_pe_import_tests;
+mod placement;
 
 use inventory::InventoryIndex;
 
@@ -7496,6 +7496,8 @@ pub struct SweepRunner {
 /// The immutable inputs one candidate's analysis needs. Workers that may
 /// outlive a run-to-completion call share it by reference count.
 struct CandidateContext {
+    // Additional wide text waiting for the publication thread.
+    wide_text_bytes: Arc<AtomicUsize>,
     root: PathBuf,
     binary_id: String,
     go_calls: GoCallIndex,
@@ -8672,6 +8674,7 @@ impl SweepRunner {
             _containers: batch_pack::HeldContainers::new(root, &manifest.binary_id)?,
             local_claims: Mutex::new(vec![false; addresses.len()]),
             context: Arc::new(CandidateContext {
+                wide_text_bytes: Arc::default(),
                 root: root.to_owned(),
                 binary_id: manifest.binary_id.clone(),
                 go_calls: OnceLock::new(),
@@ -10178,8 +10181,11 @@ fn analyze_candidate(
                                 && !(no_function_files && output.decompilation.entry == address),
                         )?;
                         if let Some(fresh) = fresh_text.filter(|_| !reused && staged.is_some()) {
-                            *fresh =
-                                export::FreshText::capture(&saved, &output.decompilation.lines);
+                            *fresh = export::FreshText::capture(
+                                &saved,
+                                &output.decompilation.lines,
+                                &context.wide_text_bytes,
+                            );
                             #[cfg(test)]
                             if matches!(fault, Some(Fault::OversizedExportText))
                                 && let Some(text) = fresh

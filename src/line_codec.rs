@@ -202,11 +202,32 @@ fn spelled_value(text: &[u8], start: u64, len: u64, kind: u64) -> Option<u64> {
     Some(value)
 }
 
-fn is_hex(text: &str) -> bool {
-    text.len() % 2 == 0
-        && text
-            .bytes()
-            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+/// Decode lowercase hex in one pass. Any other spelling belongs in the
+/// text stream, so discard the entire tentative prefix on a mismatch.
+fn append_hex(out: &mut Vec<u8>, text: &str) -> bool {
+    const NIBBLES: [u8; 256] = {
+        let mut values = [255; 256];
+        let mut i = 0;
+        while i < 16 {
+            values[b"0123456789abcdef"[i] as usize] = i as u8;
+            i += 1;
+        }
+        values
+    };
+    if !text.len().is_multiple_of(2) {
+        return false;
+    }
+    let start = out.len();
+    for pair in text.as_bytes().chunks_exact(2) {
+        let hi = NIBBLES[pair[0] as usize];
+        let lo = NIBBLES[pair[1] as usize];
+        if (hi | lo) > 15 {
+            out.truncate(start);
+            return false;
+        }
+        out.push(hi << 4 | lo);
+    }
+    true
 }
 
 /// The origin a token is expected to have: the last origin of a token
@@ -256,23 +277,23 @@ impl Origins {
 /// Encode lines as the parts of one chunk, in [`COLUMNS`] order.
 pub(crate) fn encode(lines: &[SourceLine]) -> Result<[Vec<u8>; STREAMS + 1]> {
     let mut streams: [Vec<u8>; STREAMS] = Default::default();
-    streams[TEXT].reserve(lines.iter().map(|line| line.text.len()).sum());
-    // What every line and token writes at the least: a length and flags per
-    // line, a count per line with tokens, a start, length and head byte per
-    // token, an origin per token, and per cited span its address, size and
-    // count with the bytes it spells. The streams start at that size.
-    let tokens: usize = lines.iter().map(|line| line.tokens.len()).sum();
-    let token_lines = lines.iter().filter(|line| !line.tokens.is_empty()).count();
+    // Collect the common per-stream lower bounds in a single line walk.
+    // Cap speculative space for large or non-hexadecimal source spans.
+    let (mut text, mut tokens, mut token_lines, mut spans, mut bytes) = (0, 0, 0, 0, 0);
+    for line in lines {
+        text += line.text.len();
+        tokens += line.tokens.len();
+        token_lines += usize::from(!line.tokens.is_empty());
+        if let Some(source) = &line.source {
+            spans += 1;
+            bytes += (source.bytes.len() / 2).min(64);
+        }
+    }
+    streams[TEXT].reserve(text);
     streams[STRUCTURE].reserve(2 * lines.len() + token_lines + 3 * tokens);
     streams[ORIGINS].reserve(tokens);
-    let spans = lines.iter().filter_map(|line| line.source.as_ref());
-    streams[SOURCE].reserve(3 * spans.clone().count());
-    streams[BYTES].reserve(
-        spans
-            .filter(|source| is_hex(&source.bytes))
-            .map(|source| source.bytes.len() / 2)
-            .sum(),
-    );
+    streams[SOURCE].reserve(3 * spans);
+    streams[BYTES].reserve(bytes);
     let mut scratch = Vec::new();
     let mut origins = Origins::default();
     let (mut previous_entity, mut previous_end) = (0_u64, 0_u64);
@@ -281,15 +302,11 @@ pub(crate) fn encode(lines: &[SourceLine]) -> Result<[Vec<u8>; STREAMS + 1]> {
         streams[TEXT].extend_from_slice(line.text.as_bytes());
         push_varint(&mut streams[STRUCTURE], line.text.len() as u64);
         let mut flags = 0;
-        if line.source.is_some() {
+        if let Some(source) = &line.source {
             flags |= HAS_SOURCE;
-        }
-        if line
-            .source
-            .as_ref()
-            .is_some_and(|source| !is_hex(&source.bytes))
-        {
-            flags |= TEXT_BYTES;
+            if !append_hex(&mut streams[BYTES], &source.bytes) {
+                flags |= TEXT_BYTES;
+            }
         }
         if !line.stack_accesses.is_empty() {
             flags |= HAS_STACK;
@@ -318,13 +335,6 @@ pub(crate) fn encode(lines: &[SourceLine]) -> Result<[Vec<u8>; STREAMS + 1]> {
                     &mut streams[SOURCE],
                     zigzag(((hex.len() / 2) as u64).wrapping_sub(u64::from(source.size))),
                 );
-                for pair in hex.chunks_exact(2) {
-                    let nibble = |byte: u8| match byte {
-                        b'0'..=b'9' => byte - b'0',
-                        _ => byte - b'a' + 10,
-                    };
-                    streams[BYTES].push(nibble(pair[0]) << 4 | nibble(pair[1]));
-                }
             } else {
                 push_varint(&mut streams[EXTRA], source.bytes.len() as u64);
                 streams[EXTRA].extend_from_slice(source.bytes.as_bytes());
@@ -728,6 +738,18 @@ fn decode_rows<'a, const MATERIALIZE: bool, T>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn source_hex_rolls_back_prefix_for_noncanonical_spans() {
+        let mut bytes = vec![7];
+        for text in ["00AB", "00éf", "00é", "00f", "001g", "0z"] {
+            assert!(!append_hex(&mut bytes, text));
+            assert_eq!(bytes, [7]);
+        }
+        assert!(append_hex(&mut bytes, ""));
+        assert!(append_hex(&mut bytes, "a900f8"));
+        assert_eq!(bytes, [7, 169, 0, 248]);
+    }
 
     #[test]
     fn short_and_wide_token_headers_consume_exactly_their_bytes() {
