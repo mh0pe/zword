@@ -3,6 +3,10 @@
 //! proof needs both a closed child effect trace and a proved continuation.
 //! This never converts a diagnostic closure into a typed ABI or into an
 //! exact caller instruction. Only the symbolic composer can do the latter.
+use super::noreturn_closure::{
+    thumb_context::{Transfer, resume},
+    thumb_transfer,
+};
 use super::{AnalysisProfile, AnalysisStatus, ArmLocation, ArmMode, FunctionGraph, Image, Limits};
 use crate::decompile::{callees::CalleeNames, pipeline::thumb_leaf, profile};
 use crate::ir::{CallConvention, ControlTarget, Effect, LiftStatus};
@@ -50,6 +54,8 @@ struct Node {
     /// Calls already replaced by checked local register or system effects.
     composed: usize,
     simple_return: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    return_proof: Option<super::thumb_link::Report>,
     calls: Vec<Edge>,
     gaps: Vec<(u64, Verdict)>,
     more_gaps: usize,
@@ -61,6 +67,7 @@ impl Node {
             instructions,
             composed: 0,
             simple_return: false,
+            return_proof: None,
             calls: Vec::new(),
             gaps: Vec::new(),
             more_gaps: 0,
@@ -90,6 +97,8 @@ pub(crate) struct Report {
     root: u64,
     status: Verdict,
     nodes: BTreeMap<u64, Node>,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    contexts: BTreeMap<u64, resume::Witness>,
     memo_hits: usize,
     limited: bool,
 }
@@ -99,6 +108,7 @@ struct Check<'a, F> {
     stop: F,
     report: Report,
     active: BTreeSet<u64>,
+    transfers: BTreeMap<u64, (Transfer, Option<u64>)>,
     left: usize,
     functions: usize,
 }
@@ -241,6 +251,7 @@ impl<F: Fn() -> bool> Check<'_, F> {
                 }
                 if rec.flow == "call"
                     && i.status == LiftStatus::Exact
+                    && !i.effects.is_empty()
                     && !i
                         .effects
                         .iter()
@@ -261,18 +272,24 @@ impl<F: Fn() -> bool> Check<'_, F> {
                 };
                 let link = (pc + n as u64) | 1;
                 let mut issue = call_kind(rec, target, link);
-                // Preserve a recorded saved-context obligation. This can
-                // only refine an existing failure, never justify a return.
-                if let (Some(Verdict::Nonlocal), Some(dest)) = (issue, target) {
-                    let prefix = format!(
-                        "noreturn: call at 0x{pc:x} to 0x{dest:x}: Thumb saved-context transfer at "
-                    );
-                    if g.warnings.iter().any(|s| s.starts_with(&prefix)) {
-                        issue = Some(Verdict::SavedContext);
-                    }
+                // A byte-derived saved transfer is still an open edge.
+                // A compatible save site alone cannot establish live RAM.
+                if let (Some(Verdict::Nonlocal), Some(dest)) = (issue, target)
+                    && rec.flow == "call"
+                    && let Some(path) = thumb_transfer(
+                        self.image,
+                        dest,
+                        super::InstructionSet::Arm32(ArmMode::Thumb),
+                    )
+                {
+                    self.transfers.insert(dest, path);
+                    issue = Some(Verdict::SavedContext);
                 }
                 if issue.is_none() && !pcs.contains(&(link & !1)) {
                     issue = Some(Verdict::OpenExit);
+                }
+                if issue.is_none() && i.status != LiftStatus::Partial {
+                    issue = Some(Verdict::Instruction);
                 }
                 if issue.is_none() {
                     match i.effects.as_slice() {
@@ -319,10 +336,17 @@ impl<F: Fn() -> bool> Check<'_, F> {
         if !ops.is_empty() {
             node.block(entry, Verdict::Instruction);
         }
-        // An explicit proof of LR identity for a closed multi-block callee.
-        // The remaining return forms (stack restoration, calls overwriting LR,
-        // tail veneers) need an additional return-state proof at their parent.
-        node.simple_return = node.status == Verdict::Closed && preserves_link(g, &ir, &pcs);
+        if node.gaps.is_empty() && node.more_gaps == 0 {
+            node.return_proof = super::thumb_link::verify(g, &ir);
+        }
+        // Conditional frames only describe outstanding obligations. A
+        // certified return cannot repair a missing child effect either.
+        node.simple_return = node.status == Verdict::Closed
+            && (preserves_link(g, &ir, &pcs)
+                || node
+                    .return_proof
+                    .as_ref()
+                    .is_some_and(|p| p.unconditionally_preserves_link));
         self.active.remove(&entry);
         let status = node.status;
         self.report.nodes.insert(entry, node);
@@ -416,18 +440,28 @@ pub(crate) fn verify(
         names: &names,
         stop,
         active: BTreeSet::new(),
+        transfers: BTreeMap::new(),
         left: INSTRUCTIONS,
         functions: FUNCTIONS,
         report: Report {
             scope: "Untrimmed, immutable Thumb code. Closed describes modeled instruction effects on recorded paths. Nested calls require an established return link. No source signature, totality, interrupt or physical behavior is inferred.",
             root: graph.entry,
             nodes: BTreeMap::new(),
+            contexts: BTreeMap::new(),
             status: Verdict::GraphGap,
             memo_hits: 0,
             limited: false,
         },
     };
     c.report.status = c.node(graph);
+    for (target, (transfer, helper)) in c.transfers {
+        let witness = resume::scan(image, transfer, helper, &c.stop);
+        c.report.limited |= witness.limited;
+        c.report.contexts.insert(target, witness);
+        if c.report.limited {
+            break;
+        }
+    }
     Some(c.report)
 }
 
