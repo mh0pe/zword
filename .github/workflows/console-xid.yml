@@ -3,6 +3,7 @@ on:
   push:
     branches: ["feat/console-coverage"]
     paths:
+      - "benchmarks/console/next/render/reuse_nv2a.py"
       - ".github/workflows/console-xid.yml"
       - "benchmarks/console/gaps/xid/release_gl_programs.py"
       - "benchmarks/console/gaps/xid/enable_xid.py"
@@ -27,6 +28,8 @@ jobs:
         run: python benchmarks/console/gaps/xid/enable_xid.py emulator
       - name: Release superseded GL objects in the uncached renderer
         run: python benchmarks/console/gaps/xid/release_gl_programs.py emulator
+      - name: Add optional bounded NV2A program and surface reuse
+        run: python benchmarks/console/next/render/reuse_nv2a.py emulator
       - name: Generate
         run: cmake -S emulator -B emulator/build -G "Visual Studio 17 2022" -A Win32 -DCMAKE_SYSTEM_VERSION=7
       - name: Compile Win32 release
