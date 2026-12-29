@@ -14,11 +14,25 @@ ROOT = Path(__file__).resolve().parents[2]
 TARGET = "x86_64-unknown-linux-gnu"
 
 
+# LLVM 22 can spend the entire profile-use build in global value numbering.
+# Keep these compiler-specific settings opt-in and out of ordinary releases.
+PGO_O2_FLAGS = (
+    "-Cllvm-args=-hot-callsite-threshold=225",
+    "-Cllvm-args=-locally-hot-callsite-threshold=225",
+    "-Cllvm-args=-enable-pre=false",
+    "-Cllvm-args=-enable-gvn-memdep=false",
+    "-Cllvm-args=-disable-memop-opt",
+    "-Cllvm-args=-unroll-threshold=0",
+    "-Cllvm-args=-inline-threshold=110",
+)
+
+
 def cli(work, stage):
     return work / stage / TARGET / "release" / "zword"
 
 
-def build(work, jobs, stage, native_sha256=False, thin_lto=False, async_export=False):
+def build(work, jobs, stage, native_sha256=False, thin_lto=False, async_export=False,
+          pgo_o2=False):
     if stage == "instrumented":
         flag = "generate=" + str(work / "raw")
     elif stage == "optimized":
@@ -31,6 +45,9 @@ def build(work, jobs, stage, native_sha256=False, thin_lto=False, async_export=F
     env = dict(os.environ, RUSTFLAGS="-Cprofile-" + flag)
     if thin_lto and stage == "optimized":
         env["CARGO_PROFILE_RELEASE_LTO"] = "thin"
+    if pgo_o2 and stage == "optimized":
+        env.update(CARGO_PROFILE_RELEASE_OPT_LEVEL="2", CARGO_PROFILE_RELEASE_CODEGEN_UNITS="32")
+        env["RUSTFLAGS"] = " ".join([env["RUSTFLAGS"], *PGO_O2_FLAGS])
     subprocess.run(["cargo", "build", "--offline", "--locked", "--release", "--features",
                     features, "--bin", "zword", "--target", TARGET,
                     "--target-dir", work / stage, "--message-format", "short", "-j", str(jobs)],
@@ -75,15 +92,18 @@ def tools():
     return compiler, merger
 
 
-def finish(work, jobs, workers, native_sha256=False, thin_lto=False, async_export=False):
+def finish(work, jobs, workers, native_sha256=False, thin_lto=False, async_export=False,
+           pgo_o2=False):
     compiler, merger = tools()
     records = train(work, corpus(), workers)
     model = work / "models/sweep.profdata"
     subprocess.run([merger, "merge", "-o", model, work / "raw"], check=True)
     report = dict(compiler=compiler, workers=workers, inputs=records, profile=digest(model))
-    build(work, jobs, "optimized", native_sha256, thin_lto, async_export)
+    build(work, jobs, "optimized", native_sha256, thin_lto, async_export, pgo_o2)
     result = cli(work, "optimized")
     report["build"] = version_info(result)
+    if pgo_o2:
+        report["profile_use_options"] = dict(opt_level=2, codegen_units=32, flags=PGO_O2_FLAGS)
     report["async_export"] = async_export
     report["release_lto"] = "thin" if thin_lto else os.environ.get("CARGO_PROFILE_RELEASE_LTO", "profile default")
     report["native_sha256"] = native_sha256
@@ -101,6 +121,9 @@ def main():
                         help="enable CPU-dispatched ring SHA-256 for native sweep data")
     parser.add_argument("--thin-lto", action="store_true",
                         help="use cross-crate ThinLTO for the profile-use binary")
+    parser.add_argument("--pgo-o2", action="store_true",
+                        help="use opt-level 2, 32 codegen units and limited LLVM 22 transforms "
+                             "in the profile-use pass only")
     parser.add_argument("--async-export", action="store_true",
                         help="include runtime-probed io_uring TSV writes in both builds")
     args = parser.parse_args()
@@ -118,7 +141,7 @@ def main():
     (work / "raw").mkdir()
     (work / "models").mkdir()
     build(work, args.jobs, "instrumented", args.native_sha256, async_export=args.async_export)
-    finish(work, args.jobs, args.workers, args.native_sha256, args.thin_lto, args.async_export)
+    finish(work, args.jobs, args.workers, args.native_sha256, args.thin_lto, args.async_export, args.pgo_o2)
 
 
 if __name__ == "__main__":

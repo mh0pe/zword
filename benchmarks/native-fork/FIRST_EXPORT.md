@@ -123,6 +123,14 @@ The profile-use build can enable ThinLTO across crates. The receipt records
 the inputs, model and executable hashes. Compare against a regular build
 on held-out inputs. For a portable build without the ring omit --async-export.
 
+If LLVM 22 spends excessive time in global value numbering during profile
+use, add `--pgo-o2` to the command above. This experimental option selects
+opt-level 2, 32 codegen units and reduced inlining, unrolling and memory
+optimizations for the second pass. The exact flags are written to the
+build receipt. They are LLVM-specific. The training pass and standard
+native builds stay unchanged. Recheck output and throughput before
+selecting this configuration.
+
 The wall trace now separates CFG, collection, liveness, renaming, call
 shapes, simplification, propagation, dead-code elimination, call recovery,
 names, summaries, type inference, layout, printing, export waits and TSV

@@ -44,6 +44,23 @@ class ThroughputTests(unittest.TestCase):
                 self.assertEqual(args[args.index("--features") + 1],
                                  "mimalloc,native-sha256,async-export")
 
+    def test_pgo_o2_does_not_change_instrumentation_or_standard_release(self):
+        with patch.dict(os.environ, {}, clear=True), patch.object(throughput.subprocess, "run") as spawn:
+            for stage, enable in (("instrumented", True), ("optimized", False), ("optimized", True)):
+                throughput.build(Path("/tmp/build"), 4, stage, native_sha256=True, thin_lto=True,
+                                 pgo_o2=enable)
+                env = spawn.call_args.kwargs["env"]
+                limited = enable and stage == "optimized"
+                self.assertEqual(env.get("CARGO_PROFILE_RELEASE_OPT_LEVEL"), "2" if limited else None)
+                self.assertEqual(env.get("CARGO_PROFILE_RELEASE_CODEGEN_UNITS"), "32" if limited else None)
+                flags = env["RUSTFLAGS"].split()
+                self.assertEqual(flags[1:], list(throughput.PGO_O2_FLAGS) if limited else [])
+                if stage == "optimized":
+                    self.assertEqual(flags[0], "-Cprofile-use=/tmp/build/models/sweep.profdata")
+                    self.assertEqual(env["CARGO_PROFILE_RELEASE_LTO"], "thin")
+                else:
+                    self.assertEqual(flags[0], "-Cprofile-generate=/tmp/build/raw")
+
     def test_reject_empty_training_and_restore_environment(self):
         with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ, LLVM_PROFILE_FILE="caller"):
             before = dict(os.environ)
