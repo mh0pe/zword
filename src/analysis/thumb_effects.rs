@@ -337,7 +337,29 @@ impl<F: Fn() -> bool> Check<'_, F> {
             node.block(entry, Verdict::Instruction);
         }
         if node.gaps.is_empty() && node.more_gaps == 0 {
-            node.return_proof = super::thumb_link::verify(g, &ir);
+            // Reuse only completed certificates from this traversal. The
+            // link-only fallback never proves child SP or memory identity.
+            let leaves: BTreeSet<_> = node
+                .calls
+                .iter()
+                .filter_map(|edge| {
+                    let target = edge.target?;
+                    let child = self.report.nodes.get(&target)?;
+                    (edge.outcome == Verdict::Closed
+                        && edge.link == (edge.pc.checked_add(4)? | 1)
+                        && child.status == Verdict::Closed
+                        && child.calls.is_empty()
+                        && child.composed == 0
+                        && child
+                            .return_proof
+                            .as_ref()
+                            .is_some_and(|p| p.read_only_leaf))
+                    .then_some((edge.pc, target))
+                })
+                .collect();
+            node.return_proof = super::thumb_link::verify_with_children(g, &ir, |pc, target| {
+                leaves.contains(&(pc, target))
+            });
         }
         // Conditional frames only describe outstanding obligations. A
         // certified return cannot repair a missing child effect either.
@@ -468,6 +490,49 @@ pub(crate) fn verify(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn thumb_recursive_only_read_only_leaf_discharges_saved_slots() {
+        use super::super::{NORETURN_PROOF_LIMITS, analyze_function};
+        let run = |first: u16| {
+            let mut bytes = crate::discovery::thumb_call_fixture();
+            // PUSH {r4,lr}, BL, POP {r4,pc}. The child uses a guarded
+            // comparison after either a load, a store or an SP change.
+            for (start, words) in [
+                (0x110, &[0xb510, 0xf000, 0xf80d, 0xbd10][..]),
+                (0x130, &[first, 0x2a01, 0xbf28, 0x429a, 0x4770][..]),
+            ] {
+                for (n, w) in words.iter().enumerate() {
+                    let at = start + 2 * n;
+                    bytes[at..at + 2].copy_from_slice(&w.to_le_bytes());
+                }
+            }
+            let image = Image::open_snapshot_bytes("readonly.elf".as_ref(), bytes.into()).unwrap();
+            let g = analyze_function(&image, 0x08000010, NORETURN_PROOF_LIMITS).unwrap();
+            verify(&image, &g, || false).unwrap()
+        };
+        for first in [0x7802, 0x700a, 0xb081] {
+            let report = run(first);
+            let child = &report.nodes[&0x08000030];
+            let parent = &report.nodes[&report.root];
+            assert_eq!(parent.composed, 0);
+            assert_eq!(parent.calls.len(), 1);
+            assert_eq!(parent.calls[0].outcome, Verdict::Closed);
+            // Even with a preserved link, STRB may alias the caller's
+            // saved LR and SUB SP may shift the caller's POP.
+            let safe = first == 0x7802;
+            assert_eq!(child.return_proof.as_ref().unwrap().read_only_leaf, safe);
+            assert_eq!(
+                parent
+                    .return_proof
+                    .as_ref()
+                    .unwrap()
+                    .unconditionally_preserves_link,
+                safe
+            );
+            assert_eq!(parent.simple_return, safe);
+        }
+    }
+
     #[test]
     fn thumb_recursive_link_induction_excludes_control_and_lr_writes() {
         use crate::ir::{Location, RegisterSlice, Value};

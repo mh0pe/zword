@@ -5,9 +5,10 @@
 //! unrelated saved registers, ABI, or hardware. Never promote a premise.
 use super::{AnalysisStatus, ArmMode, FunctionGraph, InstructionRecord};
 use crate::ir::{
-    Arm32SystemOp, ControlTarget, Effect, FunctionIr, InstructionIr, LiftStatus, Location,
-    RegisterSlice,
+    Arm32SystemOp, BinaryOp, ControlTarget, Effect, FlagRule, FunctionIr, InstructionIr,
+    LiftStatus, Location, RegisterSlice, SelectCondition, Value,
 };
+use crate::thumb_it::{ThumbItState, ThumbItStep};
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
@@ -59,6 +60,14 @@ pub(super) struct Report {
     /// True only if every ordinary exit uses the incoming link, restores
     /// SP and needs no extra store-separation or child-return premises.
     pub(super) unconditionally_preserves_link: bool,
+    /// Internal fact about the complete checked graph. In the flat memory
+    /// model a successful read does not modify any byte.
+    #[serde(skip)]
+    pub(super) read_only_leaf: bool,
+    /// BL site to child entry. Each listed target has its own closed node,
+    /// unconditional normal return and no instruction with a memory write.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    read_only_children: BTreeMap<u64, u64>,
     preserves_link_if_premises_hold: bool,
     exits: BTreeSet<u64>,
     premises: BTreeSet<Premise>,
@@ -166,6 +175,9 @@ enum Op {
     Return,
     // The parent projection is conditional on normal child behavior.
     Child(u64),
+    ReadOnlyChild(u64),
+    /// BX IP is a branch. The destination still has to pass the worklist.
+    Veneer(u32),
     // All addresses and source values are from the instruction pre-state.
     Other {
         clobber: u16,
@@ -201,6 +213,185 @@ fn mov(bytes: &[u8]) -> Option<(usize, bool, u32)> {
     let imm =
         ((first & 15) << 12) | ((first & 0x400) << 1) | (u16::from(d & 0x70) << 4) | u16::from(c);
     Some((rd, high, u32::from(imm)))
+}
+
+fn neutral(clobber: u16) -> Op {
+    Op::Other {
+        clobber,
+        stores: Vec::new(),
+        mov: None,
+    }
+}
+
+// Check both halves of the certificate. The bytes determine the register
+// and operands. The IR must retain the guard, including the false value.
+fn it_slot(word: u16, code: u8, effects: &[Effect]) -> Option<Op> {
+    let register = |n: u16| RegisterSlice {
+        root: format!("arm_r{n}").into(),
+        low_bit: 0,
+        bits: 32,
+    };
+    let read = |n| Value::Read {
+        location: Box::new(Location::Register { slice: register(n) }),
+    };
+    let imm = Value::Constant {
+        value: u64::from(word & 255),
+        bits: 32,
+    };
+    let rd = (word >> 8) & 7;
+    let (expected, clobber) = match word {
+        0x2000..=0x27ff => (
+            Effect::Write {
+                destination: Location::Register {
+                    slice: register(rd),
+                },
+                value: Value::Select {
+                    condition: SelectCondition::Arm32 { code },
+                    when_true: Box::new(imm),
+                    when_false: Box::new(read(rd)),
+                    bits: 32,
+                },
+                zero_extend_upper: false,
+            },
+            1 << rd,
+        ),
+        0x2800..=0x2fff | 0x4280..=0x42bf => {
+            let (left, right) = if word < 0x3000 {
+                (read(rd), imm)
+            } else {
+                (read(word & 7), read((word >> 3) & 7))
+            };
+            (
+                Effect::Arm32GuardedFlags {
+                    condition: code,
+                    op: BinaryOp::Subtract,
+                    rule: FlagRule::Arm32Subtract,
+                    left,
+                    right,
+                    bits: 32,
+                },
+                0,
+            )
+        }
+        _ => return None,
+    };
+    // On either outcome the frame is unchanged. A low register may
+    // have changed, so lose its constant even on the skipped path.
+    (effects == [expected]).then(|| neutral(clobber))
+}
+
+// A complete one-slot IT or two-slot ITE in one original block. Never
+// accept one slot on the strength of a neighbouring slot's metadata.
+fn it_group(
+    rows: &[InstructionRecord],
+    ops: &BTreeMap<u64, &InstructionIr>,
+    alternate: &BTreeSet<u64>,
+) -> Option<Vec<(u64, Op)>> {
+    let first = rows.first()?;
+    let mut state = ThumbItState::default();
+    let mut group = Vec::new();
+    let mut condition = None;
+    for r in rows.iter().take(3) {
+        let i = *ops.get(&r.address)?;
+        let &[lo, hi] = r.bytes.as_slice() else {
+            return None;
+        };
+        if r.size != 2
+            || r.successors[..] != [r.address.checked_add(2)?]
+            || r.go_call.is_some()
+            || r.jump_table.is_some()
+            || i.status != LiftStatus::Exact
+        {
+            return None;
+        }
+        let ThumbItStep::Instruction { slot, it_start, .. } =
+            state.step(r.address, r.bytes.as_slice(), None)
+        else {
+            return None;
+        };
+        if slot != r.thumb_it {
+            return None;
+        }
+        if let Some(slot) = slot {
+            if it_start
+                || slot.origin != first.address
+                || slot.condition >= 14
+                || alternate.contains(&r.address)
+                || r.flow != "next"
+                || condition.is_some_and(|c: u8| slot.condition != (c ^ 1))
+            {
+                return None;
+            }
+            condition = Some(slot.condition);
+            let op = it_slot(u16::from_le_bytes([lo, hi]), slot.condition, &i.effects)?;
+            group.push((r.address, op));
+            if !state.active() {
+                return Some(group);
+            }
+        } else if it_start && group.is_empty() && r.flow == "thumb_it" && i.effects == [Effect::Nop]
+        {
+            group.push((r.address, neutral(0)));
+        } else {
+            return None;
+        }
+    }
+    None
+}
+
+// The traversal already checked immutable code and executable Thumb
+// destinations. Reconstruct the one IP veneer locally. No literal-load,
+// table, computed pointer or exception token qualifies.
+fn veneer(
+    rows: &[InstructionRecord],
+    ops: &BTreeMap<u64, &InstructionIr>,
+    alternate: &BTreeSet<u64>,
+) -> Option<Op> {
+    let [.., low, high, bx] = rows else {
+        return None;
+    };
+    let (12, false, lo) = mov(low.bytes.as_slice())? else {
+        return None;
+    };
+    let (12, true, hi) = mov(high.bytes.as_slice())? else {
+        return None;
+    };
+    let pointer = lo | hi << 16;
+    let target = u64::from(pointer & !1);
+    if pointer & 1 == 0
+        || pointer >= 0xf0000000
+        || (low.address..bx.address.checked_add(2)?).contains(&target)
+        || !ops.contains_key(&target)
+        || alternate.contains(&high.address)
+        || alternate.contains(&bx.address)
+        || [low, high, bx]
+            .iter()
+            .any(|r| r.thumb_it.is_some() || r.go_call.is_some() || r.jump_table.is_some())
+    {
+        return None;
+    }
+    for (r, next) in [(low, high), (high, bx)] {
+        let i = *ops.get(&r.address)?;
+        if r.flow != "next"
+            || r.size != 4
+            || r.address.checked_add(4)? != next.address
+            || r.successors[..] != [next.address]
+            || i.status != LiftStatus::Exact
+            || i.effects != crate::ir::thumb_scalar(r.bytes.as_slice(), r.address)?.effects
+        {
+            return None;
+        }
+    }
+    let i = *ops.get(&bx.address)?;
+    (bx.flow == "indirect_branch"
+        && bx.bytes.as_slice() == [0x60, 0x47]
+        && bx.successors[..] == [target]
+        && i.status == LiftStatus::Exact
+        && i.effects
+            == [Effect::Branch {
+                target: ControlTarget::Direct { address: target },
+                condition: None,
+            }])
+    .then_some(Op::Veneer(pointer))
 }
 
 fn decode(r: &InstructionRecord, i: &InstructionIr) -> Result<Op, Gap> {
@@ -377,6 +568,17 @@ fn transfer(pc: u64, s: &mut State, op: &Op, report: &mut Report) -> Result<(), 
             }
         }
         Op::Stack(Stack::Adjust(n)) => s.adjust(*n)?,
+        Op::Veneer(pointer) => {
+            if s.constants[12] != Some(*pointer) {
+                return Err(Gap::UnknownControl);
+            }
+        }
+        Op::ReadOnlyChild(target) => {
+            report.read_only_children.insert(pc, *target);
+            // BL replaces LR. The proof says nothing about other registers.
+            s.lr = false;
+            s.constants.fill(None);
+        }
         Op::Child(target) => {
             report
                 .premises
@@ -444,7 +646,9 @@ fn transfer(pc: u64, s: &mut State, op: &Op, report: &mut Report) -> Result<(), 
         }
     }
     report.max_local_frame = report.max_local_frame.max(s.sp.unsigned_abs());
-    if report.premises.len() + report.invalidated.len() > MAX_FACTS {
+    if report.premises.len() + report.invalidated.len() + report.read_only_children.len()
+        > MAX_FACTS
+    {
         return Err(Gap::Limit);
     }
     Ok(())
@@ -517,9 +721,18 @@ fn check(entry: u64, steps: &BTreeMap<u64, Step>) -> Report {
     out
 }
 
+#[cfg(test)]
+fn verify(g: &FunctionGraph, ir: &FunctionIr) -> Option<Report> {
+    verify_with_children(g, ir, |_, _| false)
+}
+
 /// Called from thumb_effects after immutable-image and mode validation.
-/// Do not consume a report from a different graph or from trimmed IR.
-pub(super) fn verify(g: &FunctionGraph, ir: &FunctionIr) -> Option<Report> {
+/// Only a closed edge and a checked leaf in the very same traversal qualify.
+pub(super) fn verify_with_children(
+    g: &FunctionGraph,
+    ir: &FunctionIr,
+    read_only: impl Fn(u64, u64) -> bool,
+) -> Option<Report> {
     if g.status != AnalysisStatus::Complete
         || g.architecture != "arm"
         || g.arm_mode != Some(ArmMode::Thumb)
@@ -540,6 +753,38 @@ pub(super) fn verify(g: &FunctionGraph, ir: &FunctionIr) -> Option<Report> {
     if ops.len() != g.instruction_count || !ops.contains_key(&g.entry) {
         return None;
     }
+    let mut incoming = BTreeSet::new();
+    let mut alternate = BTreeSet::from([g.entry]);
+    if g.call_targets.len() > MAX_OPS {
+        return None;
+    }
+    alternate.extend(g.call_targets.iter().copied());
+    for r in g.blocks.iter().flat_map(|b| &b.instructions) {
+        if r.successors.len() > 2 {
+            return None;
+        }
+        for &pc in r.successors.iter() {
+            if !incoming.insert(pc) {
+                alternate.insert(pc);
+            }
+        }
+    }
+    let mut checked = BTreeMap::new();
+    for b in &g.blocks {
+        for (k, r) in b.instructions.iter().enumerate() {
+            if r.flow == "thumb_it"
+                && let Some(group) = it_group(&b.instructions[k..], &ops, &alternate)
+            {
+                checked.extend(group);
+            }
+            if r.flow == "indirect_branch"
+                && let Some(op) = veneer(&b.instructions[..=k], &ops, &alternate)
+            {
+                checked.insert(r.address, op);
+            }
+        }
+    }
+    let mut read_only_leaf = true;
     let mut steps = BTreeMap::new();
     for r in g.blocks.iter().flat_map(|b| &b.instructions) {
         let i = ops.remove(&r.address)?;
@@ -553,10 +798,34 @@ pub(super) fn verify(g: &FunctionGraph, ir: &FunctionIr) -> Option<Report> {
         {
             return None;
         }
+        let mut op = checked.remove(&r.address).map_or_else(|| decode(r, i), Ok);
+        // A leaf has no calls, pushes, stores, system operations or
+        // unrecognized effects, including on paths outside the worklist.
+        read_only_leaf &= r.flow != "call"
+            && !matches!(op, Err(_) | Ok(Op::Child(_) | Op::Stack(_)))
+            && i.effects.iter().all(|e| {
+                matches!(
+                    e,
+                    Effect::Write {
+                        destination: Location::Register { .. },
+                        ..
+                    } | Effect::Flags { .. }
+                        | Effect::Arm32GuardedFlags { .. }
+                        | Effect::Nop
+                        | Effect::Arm32Return { .. }
+                        | Effect::Arm32Branch { .. }
+                        | Effect::Branch { .. }
+                )
+            });
+        if let Ok(Op::Child(target)) = &op
+            && read_only(r.address, *target)
+        {
+            op = Ok(Op::ReadOnlyChild(*target));
+        }
         steps.insert(
             r.address,
             Step {
-                op: decode(r, i),
+                op,
                 next: r.successors.iter().copied().collect(),
             },
         );
@@ -564,7 +833,9 @@ pub(super) fn verify(g: &FunctionGraph, ir: &FunctionIr) -> Option<Report> {
     if !ops.is_empty() {
         return None;
     }
-    Some(check(g.entry, &steps))
+    let mut report = check(g.entry, &steps);
+    report.read_only_leaf = report.unconditionally_preserves_link && read_only_leaf;
+    Some(report)
 }
 
 #[cfg(test)]
@@ -585,6 +856,131 @@ mod tests {
     fn evidence(words: &[u16]) -> Report {
         let (g, ir) = body(words);
         verify(&g, &ir).unwrap()
+    }
+
+    #[test]
+    fn thumb_link_guarded_compare_and_move_preserve_only_the_frame() {
+        for code in 0u16..14 {
+            let it = 0xbf08 | (code << 4);
+            let ite = (it & !15) | if code & 1 == 0 { 12 } else { 4 };
+            for cmp in [0x4288, 0x2a07] {
+                let proof = evidence(&[it, cmp, 0x4770]);
+                assert!(proof.read_only_leaf, "{proof:?}");
+            }
+            let proof = evidence(&[0xb510, ite, 0x2401, 0x2403, 0xbd10]);
+            assert!(proof.unconditionally_preserves_link, "{proof:?}");
+            assert!(!proof.read_only_leaf);
+        }
+        // A guarded change to r1 invalidates the address from MOVW.
+        let open = evidence(&[0xb510, 0xf240, 0x0124, 0xbf18, 0x2142, 0x7008, 0xbd10]);
+        assert!(open.preserves_link_if_premises_hold && !open.unconditionally_preserves_link);
+        assert!(open.premises.contains(&Premise::StoreDisjoint {
+            pc: 0x0800001a,
+            link_slot_from_entry_sp: -4,
+            address: None,
+            bytes: 1,
+        }));
+        // The guard does not repair an unbalanced frame or an overwritten slot.
+        assert!(!evidence(&[0xb081, 0xbf28, 0x4288, 0x4770]).unconditionally_preserves_link);
+        assert!(
+            !evidence(&[0xb510, 0xbf18, 0x2100, 0x9001, 0xbd10]).preserves_link_if_premises_hold
+        );
+    }
+
+    #[test]
+    fn thumb_link_it_rejects_stale_slots_and_effects() {
+        let (g, ir) = body(&[0xbf14, 0x2003, 0x2107, 0x4770]);
+        let rejected = |graph, lifted| {
+            assert!(verify(graph, lifted).is_none_or(|p| !p.preserves_link_if_premises_hold));
+        };
+        assert!(verify(&g, &ir).unwrap().read_only_leaf);
+        for n in 1..=2 {
+            for change in 0..5 {
+                let mut other = g.clone();
+                let r = &mut other.blocks[0].instructions[n];
+                match change {
+                    0 => r.thumb_it.as_mut().unwrap().condition ^= 1,
+                    1 => r.thumb_it.as_mut().unwrap().last ^= true,
+                    2 => r.thumb_it.as_mut().unwrap().origin += 2,
+                    3 => r.thumb_it = None,
+                    _ => other.call_targets.push(r.address),
+                }
+                rejected(&other, &ir);
+            }
+        }
+        let mut changed = ir.clone();
+        let [
+            Effect::Write {
+                value: Value::Select { when_true, .. },
+                ..
+            },
+        ] = changed.blocks[0].instructions[2].effects.as_mut_slice()
+        else {
+            panic!("expected a guarded move")
+        };
+        **when_true = Value::Constant { value: 8, bits: 32 };
+        rejected(&g, &changed);
+        let mut changed = ir.clone();
+        changed.blocks[0].instructions[1].effects.push(Effect::Nop);
+        rejected(&g, &changed);
+        let mut changed = ir.clone();
+        changed.blocks[0].instructions[0].effects.clear();
+        rejected(&g, &changed);
+        let (cmp, mut changed) = body(&[0xbf28, 0x4288, 0x4770]);
+        let [Effect::Arm32GuardedFlags { condition, .. }] =
+            changed.blocks[0].instructions[1].effects.as_mut_slice()
+        else {
+            panic!("expected guarded flags")
+        };
+        *condition ^= 1;
+        rejected(&cmp, &changed);
+    }
+
+    #[test]
+    fn thumb_link_ip_veneer_follows_and_checks_the_entire_destination() {
+        let fixture = |end: &[u16]| {
+            let mut words = vec![0xf240, 0x0c31, 0xf6c0, 0x0c00, 0x4760];
+            words.resize(16, 0xbf00);
+            words.extend_from_slice(end);
+            let (g, _) = body(&words);
+            let ir = crate::ir::lift_function_for_schema(
+                &g,
+                crate::ir::ARM32_INDIRECT_IR_SCHEMA_VERSION,
+            );
+            (g, ir)
+        };
+        let (g, ir) = fixture(&[0x4770]);
+        let p = verify(&g, &ir).unwrap();
+        assert!(p.read_only_leaf, "{p:?}");
+        assert_eq!(p.exits, BTreeSet::from([0x08000030]));
+        let (bad, bad_ir) = fixture(&[0xb081, 0x4770]);
+        assert!(
+            !verify(&bad, &bad_ir)
+                .unwrap()
+                .preserves_link_if_premises_hold
+        );
+        for k in [1, 2] {
+            let mut alt = g.clone();
+            alt.call_targets.push(g.blocks[0].instructions[k].address);
+            assert!(!verify(&alt, &ir).unwrap().preserves_link_if_premises_hold);
+        }
+        let mut changed = ir.clone();
+        changed.blocks[0].instructions[2].effects[0] = Effect::Branch {
+            target: ControlTarget::Direct { address: g.entry },
+            condition: None,
+        };
+        assert!(
+            !verify(&g, &changed)
+                .unwrap()
+                .preserves_link_if_premises_hold
+        );
+        let mut changed = ir.clone();
+        changed.blocks[0].instructions[1].effects = vec![Effect::Nop];
+        assert!(
+            !verify(&g, &changed)
+                .unwrap()
+                .preserves_link_if_premises_hold
+        );
     }
 
     #[test]
