@@ -1647,6 +1647,33 @@ impl CallOrder {
         self.ranks.get(index).copied().unwrap_or(u32::MAX)
     }
 
+    /// Each claim window can add thousands of candidates to an already
+    /// ranked backlog. Scatter a dense subset into the unique DFS ranks,
+    /// then compact once in rank order. A sparse, unranked or duplicate
+    /// window uses the original comparison order without losing any jobs.
+    pub(crate) fn sort_candidates(&self, candidates: &mut [u32]) {
+        const MAX_SLOTS: usize = 1 << 20;
+        let sort = |rows: &mut [u32]| rows.sort_by_key(|&i| (self.rank(i as usize), i));
+        if candidates.len() < 1024
+            || self.ranks.len() > MAX_SLOTS
+            || self.ranks.len() > candidates.len().saturating_mul(4)
+        {
+            return sort(candidates);
+        }
+        let mut slots = vec![u32::MAX; self.ranks.len()];
+        for &index in candidates.iter() {
+            let rank = self.rank(index as usize) as usize;
+            if rank >= slots.len() || slots[rank] != u32::MAX {
+                return sort(candidates);
+            }
+            slots[rank] = index;
+        }
+        let ranked = slots.into_iter().filter(|&index| index != u32::MAX);
+        for (dest, index) in candidates.iter_mut().zip(ranked) {
+            *dest = index;
+        }
+    }
+
     /// Record that the sweep has started the candidate at `index`.
     pub fn start(&self, index: usize) {
         if let Some(started) = self.started.get(index) {

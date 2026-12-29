@@ -78,23 +78,49 @@ fn estimates(entries: &[u64]) -> Vec<u64> {
 // also retains the old ordering of back edges in recursive components. The
 // remaining span of a prerequisite includes the longest chain it unlocks.
 fn prioritize(ns: &[u64], edges: &[(u32, u32)], ranks: &mut [u32]) {
-    let mut dependencies: Vec<(u32, u32)> = edges
-        .iter()
-        .map(|&(a, b)| {
-            if ranks[a as usize] > ranks[b as usize] {
-                (a, b)
+    // The DFS ranks are a permutation. Bucket prerequisites by the rank
+    // of the job they unblock, avoiding a comparison sort of all edges.
+    // Back edges in recursive components keep their original direction
+    // in the schedule even when it opposes the source-level call.
+    let mut order = vec![0u32; ranks.len()];
+    for (index, &rank) in ranks.iter().enumerate() {
+        order[rank as usize] = index as u32;
+    }
+    let oriented = || {
+        edges.iter().map(|&(a, b)| {
+            let x = ranks[a as usize];
+            let y = ranks[b as usize];
+            if x > y {
+                (x as usize, b)
             } else {
-                (b, a)
+                (y as usize, a)
             }
         })
-        .collect();
-    dependencies.sort_unstable_by_key(|&(later, _)| std::cmp::Reverse(ranks[later as usize]));
-    let mut span = ns.to_vec();
-    for (later, earlier) in dependencies {
-        let i = earlier as usize;
-        span[i] = span[i].max(span[later as usize].saturating_add(ns[i]));
+    };
+    let mut first = vec![0u32; ranks.len() + 1];
+    for (later, _) in oriented() {
+        first[later] += 1;
     }
-    let mut order: Vec<u32> = (0..ranks.len() as u32).collect();
+    // CallOrder caps the edge count at u32::MAX. Count through each
+    // bucket, then fill backwards, leaving the sentinel at edges.len().
+    let mut end = 0;
+    for offset in &mut first {
+        end += *offset;
+        *offset = end;
+    }
+    let mut earlier = vec![0u32; edges.len()];
+    for (later, index) in oriented() {
+        first[later] -= 1;
+        earlier[first[later] as usize] = index;
+    }
+    let mut span = ns.to_vec();
+    for (rank, &later) in order.iter().enumerate().rev() {
+        let tail = span[later as usize];
+        for &index in &earlier[first[rank] as usize..first[rank + 1] as usize] {
+            let i = index as usize;
+            span[i] = span[i].max(tail.saturating_add(ns[i]));
+        }
+    }
     order.sort_unstable_by_key(|&i| (std::cmp::Reverse(span[i as usize]), ranks[i as usize]));
     for (pos, i) in order.into_iter().enumerate() {
         ranks[i as usize] = pos as u32;
@@ -119,6 +145,42 @@ mod tests {
         prioritize(&[1, 2, u64::MAX, 3, 1], &deps, &mut ranks);
         assert!(ranks[2] < ranks[3] && ranks[3] < ranks[4] && ranks[0] < ranks[1]);
     }
+    #[test]
+    fn bucketed_spans_match_ordered_relaxation() {
+        // Nonidentity DFS order, ties, back edges, disconnected nodes
+        // and saturating weights all exercise the original tie breaker.
+        for seed in 0..32u32 {
+            let n = 41u32;
+            let mut ranks: Vec<_> = (0..n).map(|i| (i * 17 + seed) % n).collect();
+            let ns: Vec<_> = (0..n)
+                .map(|i| match (i + seed) % 11 {
+                    0 => u64::MAX,
+                    x => u64::from(x),
+                })
+                .collect();
+            let edges: Vec<_> = (0..n)
+                .flat_map(|a| (0..n).map(move |b| (a, b)))
+                .filter(|&(a, b)| a != b && (13 * a + b * 7 + seed) % 17 == 0)
+                .collect();
+            let mut span = ns.clone();
+            for rank in (0..n).rev() {
+                for &(a, b) in &edges {
+                    let (a, b) = (a as usize, b as usize);
+                    let (i, j) = if ranks[a] < ranks[b] { (a, b) } else { (b, a) };
+                    if ranks[j] == rank {
+                        span[i] = span[i].max(span[j].saturating_add(ns[i]));
+                    }
+                }
+            }
+            let mut indices: Vec<_> = (0..n as usize).collect();
+            indices.sort_by_key(|&i| (std::cmp::Reverse(span[i]), ranks[i]));
+            prioritize(&ns, &edges, &mut ranks);
+            for (rank, i) in indices.into_iter().enumerate() {
+                assert_eq!(ranks[i], rank as u32);
+            }
+        }
+    }
+
     #[test]
     fn reject_missing_duplicate_and_stale_indexes() {
         let row = "1,0x20,0,0,7,,0,0,0,0,0,0,0,0";

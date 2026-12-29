@@ -4700,6 +4700,37 @@ fn phi_arena_keeps_gaps_and_stable_order() {
     assert!(arena[5].is_empty());
 }
 
+/// Retain the exact observation order from liveness through renaming.
+/// The dominator walk need not visit blocks in CFG order. Bound both
+/// dimensions so a graph with many large exits can recompute uncached
+/// rows. Each lowering owns its own plan.
+#[derive(Default)]
+struct ExitPlan {
+    rows: smallvec::SmallVec<[(usize, Vec<(RetLoc, VarId)>); 2]>,
+    retained: usize,
+}
+
+impl ExitPlan {
+    const MAX_ROWS: usize = 128;
+    const MAX_ENTRIES: usize = 4096;
+
+    fn keep(&mut self, block: usize, row: Vec<(RetLoc, VarId)>) {
+        if !row.is_empty()
+            && self.rows.len() < Self::MAX_ROWS
+            && row.capacity() <= Self::MAX_ENTRIES - self.retained
+        {
+            self.retained += row.capacity();
+            self.rows.push((block, row));
+        }
+    }
+
+    fn take(&mut self, block: usize) -> Option<Vec<(RetLoc, VarId)>> {
+        let at = self.rows.binary_search_by_key(&block, |r| r.0).ok()?;
+        let row = std::mem::take(&mut self.rows[at].1);
+        (!row.is_empty()).then_some(row)
+    }
+}
+
 struct Builder<'a> {
     ir: &'a FunctionIr,
     options: &'a BuildOptions,
@@ -4725,6 +4756,7 @@ struct Builder<'a> {
     defs: BitMatrix,
     any_reads: BitMatrix,
     exit_uses: BitMatrix,
+    exits: ExitPlan,
     live: Option<liveness::Liveness>,
     call_masks: Vec<((CallConvention, bool), Vec<u64>)>,
     // Reused by liveness and rename. The MIPS suffix applies only to
@@ -4798,6 +4830,7 @@ impl<'a> Builder<'a> {
             defs: BitMatrix::new(0, 0),
             any_reads: BitMatrix::new(0, 0),
             exit_uses: BitMatrix::new(0, 0),
+            exits: ExitPlan::default(),
             live: None,
             call_masks: Vec::new(),
             preserved: VarList::new(),
@@ -5006,6 +5039,10 @@ impl<'a> Builder<'a> {
                 (segment.end - segment.first) as usize
             })
             .sum();
+        // Keep the indices of the only instructions whose effects
+        // require the complete variable table. Use the final plan so a
+        // downgrade never retains its original bounded effects.
+        let mut late = smallvec::SmallVec::<[InsnIx; 8]>::new();
         self.plans.reserve_exact(reachable);
         self.insns.reserve_exact(reachable);
         self.function.origins.reserve_singles(reachable);
@@ -5129,6 +5166,9 @@ impl<'a> Builder<'a> {
                 plan.uses = std::mem::take(&mut recorder.uses);
                 plan.defs = std::mem::take(&mut recorder.defs);
                 plan.unknowns = Some(unknowns);
+                if matches!(unknowns, Unknowns::Bounded | Unknowns::Call(_)) {
+                    late.push(index);
+                }
                 self.plans.push(plan);
                 self.insns.push(Insn {
                     address: instruction.address,
@@ -5153,12 +5193,12 @@ impl<'a> Builder<'a> {
         for root in &self.float_sites.jump_inputs {
             self.vars.intern_register(root, &self.budget)?;
         }
-        self.resolve_late_reads()?;
+        self.resolve_late_reads(&late)?;
         self.block_sets()
     }
 
     /// Reads and bounds that depend on the complete variable set.
-    fn resolve_late_reads(&mut self) -> Result<(), Stop> {
+    fn resolve_late_reads(&mut self, late: &[InsnIx]) -> Result<(), Stop> {
         // Go internal calls read every tracked register the ABI may pass.
         for (index, convention) in std::mem::take(&mut self.go_calls) {
             let plan = &mut self.plans[index as usize];
@@ -5172,85 +5212,90 @@ impl<'a> Builder<'a> {
         }
         // A bounded instruction may list state first seen later in the
         // function, and an AAPCS64 call preserves the low half of v8-v15.
-        let mut index = 0;
-        for block in 0..self.cfg.nodes.len() {
-            for instruction in self.instructions(block) {
-                self.budget.spend(1)?;
-                let plan = &mut self.plans[index];
-                index += 1;
-                match plan.unknowns {
-                    Some(Unknowns::Bounded) => {
-                        plan.bounded.clear();
-                        for effect in &instruction.effects {
-                            let Effect::BoundedOpaque {
-                                registers,
-                                segment_bases,
-                                flags,
-                                direction_flag,
-                                memory,
-                                ..
-                            } = effect
-                            else {
-                                continue;
-                            };
-                            let mut add = |lookup: Option<VarId>| {
-                                if let Some(var) = lookup
-                                    && !plan.bounded.contains(&var)
-                                {
-                                    plan.bounded.push(var);
-                                }
-                            };
-                            registers
-                                .iter()
-                                .for_each(|root| add(self.vars.lookup_register(root)));
-                            segment_bases.iter().for_each(|segment| {
-                                add(self.vars.lookup(&Variable::SegmentBase {
-                                    segment: segment.clone(),
-                                }));
-                            });
-                            if *flags {
-                                add(self.vars.lookup(&Variable::Flags));
+        // The former scan charged one unit per instruction and nothing
+        // else. Resolve only the recorded rows, in that same order, and
+        // create each distinct convention mask before inspecting exits.
+        self.budget.spend(self.plans.len() as u64)?;
+        for &index in late {
+            let insn = &self.insns[index as usize];
+            let instruction =
+                &self.ir.blocks[insn.ir_block as usize].instructions[insn.ir_index as usize];
+            let plan = &mut self.plans[index as usize];
+            match plan.unknowns {
+                Some(Unknowns::Bounded) => {
+                    plan.bounded.clear();
+                    for effect in &instruction.effects {
+                        let Effect::BoundedOpaque {
+                            registers,
+                            segment_bases,
+                            flags,
+                            direction_flag,
+                            memory,
+                            ..
+                        } = effect
+                        else {
+                            continue;
+                        };
+                        let mut add = |lookup: Option<VarId>| {
+                            if let Some(var) = lookup
+                                && !plan.bounded.contains(&var)
+                            {
+                                plan.bounded.push(var);
                             }
-                            if *direction_flag {
-                                add(self.vars.lookup(&Variable::DirectionFlag));
-                            }
-                            if *memory {
-                                add(self.vars.lookup(&Variable::Memory));
-                            }
+                        };
+                        registers
+                            .iter()
+                            .for_each(|root| add(self.vars.lookup_register(root)));
+                        segment_bases.iter().for_each(|segment| {
+                            add(self.vars.lookup(&Variable::SegmentBase {
+                                segment: segment.clone(),
+                            }));
+                        });
+                        if *flags {
+                            add(self.vars.lookup(&Variable::Flags));
+                        }
+                        if *direction_flag {
+                            add(self.vars.lookup(&Variable::DirectionFlag));
+                        }
+                        if *memory {
+                            add(self.vars.lookup(&Variable::Memory));
                         }
                     }
-                    Some(Unknowns::Call(convention)) => {
-                        if !self.callee_overwrites_preserved.is_empty()
-                            && let Some(address) =
-                                instruction.effects.iter().find_map(|effect| match effect {
-                                    Effect::AbiCall {
-                                        target: ControlTarget::Direct { address },
-                                        ..
-                                    } => Some(*address),
-                                    _ => None,
-                                })
-                            && let Some((_, overwritten)) = self
-                                .callee_overwrites_preserved
-                                .iter()
-                                .find(|(callee, _)| *callee == address)
-                        {
-                            plan.bounded.extend(overwritten.iter().filter_map(|root| {
-                                self.vars
-                                    .lookup_register(root)
-                                    .filter(|_| convention.preserves_register(root))
-                            }));
-                        }
+                }
+                Some(Unknowns::Call(convention)) => {
+                    if !self.callee_overwrites_preserved.is_empty()
+                        && let Some(address) =
+                            instruction.effects.iter().find_map(|effect| match effect {
+                                Effect::AbiCall {
+                                    target: ControlTarget::Direct { address },
+                                    ..
+                                } => Some(*address),
+                                _ => None,
+                            })
+                        && let Some((_, overwritten)) = self
+                            .callee_overwrites_preserved
+                            .iter()
+                            .find(|(callee, _)| *callee == address)
+                    {
+                        plan.bounded.extend(overwritten.iter().filter_map(|root| {
+                            self.vars
+                                .lookup_register(root)
+                                .filter(|_| convention.preserves_register(root))
+                        }));
+                    }
+                    if convention == CallConvention::Aapcs64 {
                         for root in ["v8", "v9", "v10", "v11", "v12", "v13", "v14", "v15"] {
-                            if convention == CallConvention::Aapcs64
-                                && let Some(var) = self.vars.lookup_register(root)
+                            if let Some(var) = self.vars.lookup_register(root)
                                 && !plan.uses.contains(&var)
                             {
                                 plan.uses.push(var);
                             }
                         }
                     }
-                    _ => {}
+                    let darwin_stack_check = plan.darwin_stack_check.is_some();
+                    self.call_mask(convention, darwin_stack_check);
                 }
+                _ => {}
             }
         }
         Ok(())
@@ -5288,20 +5333,6 @@ impl<'a> Builder<'a> {
         let blocks = self.cfg.nodes.len();
         let variables = self.var_list().len();
         let words = variables.div_ceil(64) as u64;
-        // Every convention a call uses is known before any exit is observed.
-        let conventions: Vec<(CallConvention, bool)> = self
-            .plans
-            .iter()
-            .filter_map(|plan| match plan.unknowns {
-                Some(Unknowns::Call(convention)) => {
-                    Some((convention, plan.darwin_stack_check.is_some()))
-                }
-                _ => None,
-            })
-            .collect();
-        for (convention, darwin_stack_check) in conventions {
-            self.call_mask(convention, darwin_stack_check);
-        }
         // Every return uses the same variable table and convention masks.
         // Filter in the original candidate order, even on mixed graphs.
         if self
@@ -5370,10 +5401,12 @@ impl<'a> Builder<'a> {
                     self.defs.set(block, usize::from(var));
                 }
             }
-            for (_, var) in self.exit_observations(block) {
+            let observations = self.exit_observations(block);
+            for &(_, var) in &observations {
                 self.exit_uses.set(block, usize::from(var));
                 self.any_reads.set(block, usize::from(var));
             }
+            self.exits.keep(block, observations);
         }
         Ok(())
     }
@@ -5384,9 +5417,12 @@ impl<'a> Builder<'a> {
         let lookup = |root: &str| self.vars.lookup_register(root);
         let memory = self.vars.lookup(&Variable::Memory);
         let all = |result: &mut Vec<(RetLoc, VarId)>| {
+            // Each variable below occurs once. Only the roles assigned
+            // before this loop can duplicate an incoming variable.
+            let assigned = result.len();
             for (index, var) in self.var_list().iter().enumerate() {
                 let id = index as VarId;
-                if result.iter().any(|(_, seen)| *seen == id) {
+                if result[..assigned].iter().any(|(_, seen)| *seen == id) {
                     continue;
                 }
                 match var.variable {
@@ -5767,8 +5803,20 @@ impl<'a> Builder<'a> {
         objc_arc_call: Option<ObjcArcRegister>,
         keeps_unwritten: bool,
     ) -> Result<(), Stop> {
-        let pending = std::mem::take(&mut self.pending);
-        let plan_bounded = self.plans[self.current as usize].bounded.clone();
+        let mut pending = std::mem::take(&mut self.pending);
+        if unknowns == Unknowns::None {
+            // No clobber can use the liveness masks. Charge their original
+            // cost, then publish the exact writes in their recorded order.
+            let live = self.live.as_ref().expect("liveness is solved first");
+            self.budget.spend(live.live_out.words() as u64 + 1)?;
+            if keeps_writes && !keeps_unwritten {
+                self.publish_writes(&pending);
+            }
+            pending.clear();
+            self.pending = pending;
+            return Ok(());
+        }
+        let plan_bounded = &self.plans[self.current as usize].bounded;
         let restarts = self.plans[self.current as usize].restarts;
         let darwin_stack_check = self.plans[self.current as usize]
             .darwin_stack_check
@@ -5796,12 +5844,12 @@ impl<'a> Builder<'a> {
         }
         match unknowns {
             Unknowns::None => {}
-            Unknowns::Bounded => changed.extend(bounded_needed(&plan_bounded, &needed)),
+            Unknowns::Bounded => changed.extend(bounded_needed(plan_bounded, &needed)),
             Unknowns::Call(_) if restarts => changed.extend(iter_bits(&needed)),
             Unknowns::Call(convention) => {
                 // The bounded writes, chosen before the mask, follow the
                 // masked state.
-                changed.extend(bounded_needed(&plan_bounded, &needed));
+                changed.extend(bounded_needed(plan_bounded, &needed));
                 let extra = changed.len();
                 let mask = self.call_mask(convention, darwin_stack_check);
                 for (slot, &word) in needed.iter_mut().zip(&self.call_masks[mask].1) {
@@ -5958,7 +6006,6 @@ impl<'a> Builder<'a> {
         // The list goes back for the next instruction's writes, unless
         // something was written meanwhile.
         if self.pending.is_empty() {
-            let mut pending = pending;
             pending.clear();
             self.pending = pending;
         }
@@ -6040,9 +6087,13 @@ impl<'a> Builder<'a> {
     }
 
     fn observed(&mut self, block: usize) -> Result<Vec<(RetLoc, ValueId)>, Stop> {
-        let mut values = Vec::new();
+        let observations = self
+            .exits
+            .take(block)
+            .unwrap_or_else(|| self.exit_observations(block));
+        let mut values = Vec::with_capacity(observations.len());
         let last = self.instructions(block).last().map(|last| last.address);
-        for (loc, var) in self.exit_observations(block) {
+        for (loc, var) in observations {
             let lazy = matches!(
                 self.stacks[usize::from(var)].last(),
                 Some(Reach::Lazy { .. })
@@ -6226,8 +6277,10 @@ impl<'a> Builder<'a> {
                 || exact_link
                 || crate::callee_effects::kept_call(&instruction.effects).is_some();
             if unknowns == Unknowns::Call(CallConvention::MipsO32) {
-                let writes = std::mem::take(&mut self.pending);
+                let mut writes = std::mem::take(&mut self.pending);
                 self.publish_writes(&writes);
+                writes.clear();
+                self.pending = writes;
             }
             // A call whose contract hands back the convention's own result
             // register is not a call of the convention (the Microsoft x64

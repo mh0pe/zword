@@ -13,8 +13,8 @@
 use super::dom;
 use super::eval::mips_divide;
 use super::hir::{
-    Block, BlockId, Class, Elimination, Fate, Function, IntrinsicDef, Op, Terminator, ValueId,
-    ValueOp,
+    Block, BlockId, Class, Const128, Elimination, Fate, Function, IntrinsicDef, Op, Terminator,
+    ValueId, ValueOp,
 };
 use super::id_hash::{IdMap, InputSet};
 use super::limits::{Budget, LimitHit, Stage};
@@ -24,8 +24,27 @@ use super::rules::{self, SCCP_CONSTANT, low_mask};
 enum Lattice {
     /// No executable path has given it a value yet.
     Unseen,
-    Constant(u128),
+    // Same payload as HIR. Two u64 halves avoid 16-byte alignment
+    // padding on every lattice entry, including Unseen and Varies.
+    Constant(Const128),
     Varies,
+}
+
+const ONE: Const128 = Const128::new(1);
+
+#[test]
+fn compact_constants_preserve_both_halves_and_the_exact_one_test() {
+    assert!(std::mem::size_of::<Lattice>() <= 24);
+    let one = Lattice::Constant(ONE);
+    for n in [0, 1, 1 << 63, 1 << 64, (1 << 64) | 1, u128::MAX] {
+        let value = Lattice::Constant(n.into());
+        assert_eq!(matches!(value, Lattice::Constant(ONE)), n == 1);
+        assert_eq!(meet(value, value), value);
+        assert_eq!(meet(value, Lattice::Unseen), value);
+        if n != 1 {
+            assert_eq!(meet(one, value), Lattice::Varies);
+        }
+    }
 }
 
 fn meet(left: Lattice, right: Lattice) -> Lattice {
@@ -56,7 +75,7 @@ struct Solver<'a> {
     user_offsets: Vec<u32>,
     users: Vec<u32>,
     /// Blocks whose branch tests a value.
-    branches: IdMap<ValueId, Vec<BlockId>>,
+    branches: IdMap<ValueId, smallvec::SmallVec<[BlockId; 1]>>,
     executable: Vec<bool>,
     // Pairs the input chooses: a randomly keyed hasher (`id_hash`).
     edges: InputSet<(BlockId, BlockId)>,
@@ -84,12 +103,12 @@ impl Solver<'_> {
         {
             (Lattice::Varies, _) | (_, Lattice::Varies) => Lattice::Varies,
             (Lattice::Constant(a), Lattice::Constant(b)) => {
-                fold(a, b).map_or(Lattice::Varies, Lattice::Constant)
+                fold(a.get(), b.get()).map_or(Lattice::Varies, |n| Lattice::Constant(n.into()))
             }
             _ => Lattice::Unseen,
         };
         let one = |a: Lattice, fold: &dyn Fn(u128) -> u128| match a {
-            Lattice::Constant(a) => Lattice::Constant(fold(a)),
+            Lattice::Constant(a) => Lattice::Constant(fold(a.get()).into()),
             other => other,
         };
         match &value.op {
@@ -162,7 +181,7 @@ impl Solver<'_> {
             }
             Op::Select { c, t, f } => match self.of(*c) {
                 Lattice::Unseen => Lattice::Unseen,
-                Lattice::Constant(1) => self.of(*t),
+                Lattice::Constant(ONE) => self.of(*t),
                 Lattice::Constant(_) => self.of(*f),
                 Lattice::Varies => meet(self.of(*t), self.of(*f)),
             },
@@ -206,7 +225,7 @@ impl Solver<'_> {
         match &self.function.blocks[block as usize].term {
             Terminator::Branch { cond, then_, else_ } => match self.of(*cond) {
                 Lattice::Unseen => Err(()),
-                Lattice::Constant(1) => Ok(Some(*then_)),
+                Lattice::Constant(ONE) => Ok(Some(*then_)),
                 Lattice::Constant(_) => Ok(Some(*else_)),
                 Lattice::Varies => Ok(None),
             },
@@ -277,7 +296,7 @@ pub fn run(function: &mut Function, budget: &mut Budget) -> Result<Outcome, Limi
     budget.spend(count as u64 + blocks as u64)?;
     let mut lattice = vec![Lattice::Varies; count];
     let mut block_of = vec![u32::MAX; count];
-    let mut branches: IdMap<ValueId, Vec<BlockId>> = IdMap::default();
+    let mut branches: IdMap<ValueId, smallvec::SmallVec<[BlockId; 1]>> = IdMap::default();
     for (index, block) in function.blocks.iter().enumerate() {
         for &id in block.phis.iter().chain(&block.body) {
             block_of[id as usize] = index as u32;
@@ -292,22 +311,20 @@ pub fn run(function: &mut Function, budget: &mut Budget) -> Result<Outcome, Limi
         if let Op::Const(constant) = value.op
             && value.class == Class::Int
         {
-            lattice[index] = Lattice::Constant(constant & low_mask(value.bits));
+            lattice[index] = Lattice::Constant((constant & low_mask(value.bits)).into());
         }
         value
             .op
             .for_each_operand(|operand| user_offsets[operand as usize + 1] += 1);
     }
-    for index in 0..count {
-        user_offsets[index + 1] += user_offsets[index];
-    }
-    budget.spend(u64::from(user_offsets[count]))?;
-    let mut users = vec![0u32; user_offsets[count] as usize];
-    let mut next = user_offsets.clone();
+    let user_count = dom::begin_runs(&mut user_offsets);
+    budget.spend(u64::from(user_count))?;
+    let mut users = vec![0u32; user_count as usize];
     for (index, value) in function.values.iter().enumerate() {
         value.op.for_each_operand(|operand| {
-            users[next[operand as usize] as usize] = index as u32;
-            next[operand as usize] += 1;
+            let cursor = &mut user_offsets[operand as usize + 1];
+            users[*cursor as usize] = index as u32;
+            *cursor += 1;
         });
     }
     let mut solver = Solver {
@@ -350,7 +367,7 @@ pub fn run(function: &mut Function, budget: &mut Budget) -> Result<Outcome, Limi
         if let Terminator::Branch { cond, then_, else_ } = &block.term
             && let Lattice::Constant(constant) = lattice[*cond as usize]
         {
-            let target = if constant == 1 { *then_ } else { *else_ };
+            let target = if constant == ONE { *then_ } else { *else_ };
             folded[index as usize] = Some(target);
             successors.push(smallvec::smallvec![target]);
             continue;
@@ -365,15 +382,16 @@ pub fn run(function: &mut Function, budget: &mut Budget) -> Result<Outcome, Limi
         );
     }
     let order = dom::reverse_postorder_by(blocks, |node| &successors[node], 0, budget)?;
-    let mut remap = vec![u32::MAX; blocks];
-    for (position, &old) in order.iter().enumerate() {
-        remap[old as usize] = position as u32;
-    }
+    let mut remap = Vec::new();
     let cfg_changes = order.len() != blocks || folded.iter().any(Option::is_some);
     let mut new_successors: Vec<dom::Edges> = Vec::new();
     let mut new_predecessors: Vec<dom::Edges> = Vec::new();
     let mut tree = None;
     if cfg_changes {
+        remap.resize(blocks, u32::MAX);
+        for (position, &old) in order.iter().enumerate() {
+            remap[old as usize] = position as u32;
+        }
         new_successors = order
             .iter()
             .map(|&old| {
@@ -408,12 +426,9 @@ pub fn run(function: &mut Function, budget: &mut Budget) -> Result<Outcome, Limi
     // Constants, in block order so that an operand's origin is final before
     // its users take it over.
     let mut outcome = Outcome::default();
-    let mut ids: Vec<ValueId> = Vec::new();
     for &old in &order {
-        ids.clear();
         let block = &function.blocks[old as usize];
-        ids.extend(block.phis.iter().chain(&block.body).copied());
-        for &id in &ids {
+        for &id in block.phis.iter().chain(&block.body) {
             let Lattice::Constant(constant) = lattice[id as usize] else {
                 continue;
             };
@@ -421,26 +436,27 @@ pub fn run(function: &mut Function, budget: &mut Budget) -> Result<Outcome, Limi
             if matches!(value.op, Op::Const(_)) || value.class != Class::Int {
                 continue;
             }
-            let mut consumed: smallvec::SmallVec<[ValueId; 8]> = smallvec::SmallVec::new();
+            let mut origin = value.origin;
+            let mut basis = value.basis;
+            // Fold directly in operand order, including repetitions. For a
+            // phi only inputs on executable incoming edges supply evidence.
+            let mut consume = |operand: ValueId| {
+                let operand = &function.values[operand as usize];
+                origin = function.origins.union(origin, operand.origin);
+                basis = basis.weakest(operand.basis);
+            };
             match &value.op {
                 Op::Phi { inputs, .. } => {
                     for &(from, input) in inputs.iter() {
                         if edges.contains(&(from, old)) {
-                            consumed.push(input);
+                            consume(input);
                         }
                     }
                 }
-                op => op.for_each_operand(|operand| consumed.push(operand)),
-            }
-            let mut origin = value.origin;
-            let mut basis = value.basis;
-            for operand in consumed {
-                let operand = &function.values[operand as usize];
-                origin = function.origins.union(origin, operand.origin);
-                basis = basis.weakest(operand.basis);
+                op => op.for_each_operand(consume),
             }
             let value = &mut function.values[id as usize];
-            value.op = Op::constant(constant);
+            value.op = Op::constant(constant.get());
             value.origin = origin;
             value.basis = basis;
             value.rule = Some(SCCP_CONSTANT);

@@ -1241,12 +1241,37 @@ impl FreshText {
             full: &mut full,
             limit: MAX_FRESH_TEXT_BYTES,
         };
-        if write_fresh_row(&mut target, result, self).is_ok()
-            && !full
-            && encoded.capacity() <= MAX_FRESH_TEXT_BYTES
-        {
+        // Encode directly into the final bounded row. The prefix has
+        // already been written and neither JSON nor the newline can
+        // exceed the same Limited writer's remaining space. Failure
+        // discards only this candidate buffer, preserving the raw body.
+        let assembled = write_row_fields(&mut target, result, |target, pin| {
+            use base64::Engine;
+            let start = target.bytes.len();
+            ensure!(
+                encoded_len <= target.limit - start
+                    && encoded_len <= target.bytes.capacity() - start,
+                "encoded text exceeds prepared row"
+            );
+            target.bytes.resize(start + encoded_len, 0);
+            let written = STANDARD.encode_slice(body, &mut target.bytes[start..])?;
+            ensure!(written == encoded_len, "incomplete Base64 row");
+            Ok(self.details(pin))
+        });
+        if assembled.is_ok() && !full && encoded.capacity() <= MAX_FRESH_TEXT_BYTES {
             self.body = Some(encoded);
             self.assembled = Some(result.status);
+        }
+    }
+
+    fn details<'a>(&self, pin: &'a str) -> TextDetails<'a> {
+        TextDetails {
+            status: self.status,
+            coverage: ExportCoverage(self.coverage.clone()),
+            line_count: self.line_count,
+            decompilation_artifact_id: pin,
+            library_types: self.library_types,
+            return_value: self.return_value.clone(),
         }
     }
 
@@ -2088,14 +2113,7 @@ fn write_fresh_row(writer: &mut impl Write, result: &SweepResult, text: &FreshTe
                 .context("missing buffered export text")?,
         )?;
         encoded.finish()?;
-        Ok(TextDetails {
-            status: text.status,
-            coverage: ExportCoverage(text.coverage.clone()),
-            line_count: text.line_count,
-            decompilation_artifact_id: pin,
-            library_types: text.library_types,
-            return_value: text.return_value.clone(),
-        })
+        Ok(text.details(pin))
     })
 }
 
@@ -2331,6 +2349,64 @@ mod tests {
         assert!(ExportFile::open(&output).is_err());
         assert!(PendingSpool::open(&output).is_err());
         assert_eq!(fs::read_dir(&scratch.0)?.count(), 0);
+        Ok(())
+    }
+
+    #[test]
+    fn direct_rows_match_streaming_at_padding_and_capacity_boundaries() -> Result<()> {
+        for status in [SweepResultStatus::Complete, SweepResultStatus::Partial] {
+            let result = SweepResult {
+                address: u64::MAX,
+                status,
+                graph_status: None,
+                graph_artifact_id: Some("c".repeat(64)),
+                decompilation_status: Some(DecompilationStatus::Complete),
+                decompilation_artifact_id: Some("b".repeat(64)),
+                error: None,
+                assumptions: None,
+            };
+            for size in [
+                0,
+                1,
+                2,
+                3,
+                767,
+                768,
+                769,
+                3072,
+                4097,
+                48_000,
+                49_151,
+                49_152,
+                MAX_FRESH_TEXT_BYTES,
+            ] {
+                let raw: Vec<u8> = (0..size).map(|i| i as u8).collect();
+                let mut text = FreshText {
+                    wide: None,
+                    artifact_id: "b".repeat(64),
+                    graph_artifact_id: "c".repeat(64),
+                    address: result.address,
+                    status: DecompilationStatus::Complete,
+                    coverage: Coverage::default(),
+                    line_count: 1,
+                    body: Some(raw.clone()),
+                    assembled: None,
+                    library_types: None,
+                    return_value: None,
+                };
+                let mut expected = Vec::new();
+                write_fresh_row(&mut expected, &result, &text)?;
+                text.assemble(&result);
+                if expected.len() <= MAX_FRESH_TEXT_BYTES {
+                    assert_eq!(text.assembled, Some(status));
+                    assert!(text.body.as_ref().unwrap().capacity() <= MAX_FRESH_TEXT_BYTES);
+                } else {
+                    assert_eq!(text.assembled, None);
+                    assert_eq!(text.body.as_ref(), Some(&raw));
+                }
+                assert_eq!(text.into_row(&result)?, expected);
+            }
+        }
         Ok(())
     }
 

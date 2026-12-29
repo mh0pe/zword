@@ -3341,7 +3341,11 @@ fn typed_text(
     purpose: Purpose,
 ) -> TypedText {
     let _timing = crate::wall::enter(crate::wall::Stage::TypedText);
-    let with_provenance = purpose == Purpose::Output;
+    // Detached routines contribute lines, spans, calls and diagnostics
+    // to their owner. Both attachment paths discard the routine's tokens
+    // and never retain its private provenance document. Still print with
+    // the normal token limits, and retain the owner's own provenance.
+    let with_provenance = purpose == Purpose::Output && !side.is_some_and(|side| side.landing_pad);
     let mut fallback = None;
     let mut emitted = None;
     let provenance;

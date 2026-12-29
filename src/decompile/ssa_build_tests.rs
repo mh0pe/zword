@@ -785,6 +785,59 @@ fn text(ir: &FunctionIr, function: &Function) -> String {
 }
 
 #[test]
+fn exit_plan_is_bounded_and_independent_of_dominator_visit_order() {
+    let mut exits = ExitPlan::default();
+    let entry = (RetLoc::Live(4), 4);
+    exits.keep(0, Vec::new());
+    exits.keep(3, vec![entry]);
+    exits.keep(4, vec![entry; ExitPlan::MAX_ENTRIES + 1]);
+    exits.keep(7, vec![entry, (RetLoc::Integer(0), 0)]);
+    assert_eq!(exits.take(7), Some(vec![entry, (RetLoc::Integer(0), 0)]));
+    assert_eq!(exits.take(4), None);
+    assert_eq!(exits.take(3), Some(vec![entry]));
+    assert_eq!(exits.take(3), None);
+    assert_eq!(exits.take(0), None);
+    let mut exits = ExitPlan::default();
+    for block in 0..=ExitPlan::MAX_ROWS {
+        exits.keep(block, vec![entry]);
+    }
+    assert_eq!(exits.take(ExitPlan::MAX_ROWS), None);
+    assert_eq!(exits.take(ExitPlan::MAX_ROWS - 1), Some(vec![entry]));
+}
+
+#[test]
+fn retained_exit_roles_match_direct_queries_across_fixtures() {
+    let empty = BTreeMap::new();
+    let stack_checks = BTreeMap::new();
+    let mut count = 0;
+    for (name, ir) in legacy_fixtures().into_iter().chain(shaped_fixtures()) {
+        for all in [false, true] {
+            let opts = options(all);
+            let outline = Outline::of(&ir, &opts).unwrap();
+            let mut builder = Builder::new(
+                &ir,
+                &opts,
+                &outline.cfg,
+                outline.budget.clone(),
+                &empty,
+                &stack_checks,
+                false,
+                &[],
+            );
+            builder.collect().unwrap();
+            for block in (0..outline.cfg.nodes.len()).rev() {
+                let expected = builder.exit_observations(block);
+                if let Some(actual) = builder.exits.take(block) {
+                    assert_eq!(actual, expected, "{name} block {block}");
+                    count += 1;
+                }
+            }
+        }
+    }
+    assert!(count > 0);
+}
+
+#[test]
 fn borrowed_outline_preserves_work_and_lowering_across_retries() {
     let ir = function(vec![
         block(0, &[1, 2], vec![branch(2, Some("e"))]),

@@ -13,6 +13,21 @@ pub const NONE: u32 = u32::MAX;
 /// graph of these is one allocation, not one per node.
 pub type Edges = smallvec::SmallVec<[u32; 4]>;
 
+/// Turn counts in offsets[1..] into write cursors, returning the total.
+/// Advance cursor i+1 after each append to run i. When filled, the same
+/// array gives the ordinary half-open ranges offsets[i]..offsets[i+1].
+/// This keeps insertion order without a second node-sized cursor array.
+pub(super) fn begin_runs(offsets: &mut [u32]) -> u32 {
+    debug_assert_eq!(offsets.first(), Some(&0));
+    let mut total = 0;
+    for slot in &mut offsets[1..] {
+        let count = *slot;
+        *slot = total;
+        total += count;
+    }
+    total
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DomTree {
     /// Immediate dominator per node. The entry is its own. A node that is
@@ -94,14 +109,10 @@ impl Ancestry {
                 start[parent[node] as usize + 1] += 1;
             }
         }
-        for node in 0..count {
-            start[node + 1] += start[node];
-        }
-        let mut fill = start.clone();
-        let mut children = vec![0u32; start[count] as usize];
+        let mut children = vec![0u32; begin_runs(&mut start) as usize];
         for node in 0..count {
             if !is_root(node) {
-                let slot = &mut fill[parent[node] as usize];
+                let slot = &mut start[parent[node] as usize + 1];
                 children[*slot as usize] = node as u32;
                 *slot += 1;
             }
@@ -338,13 +349,9 @@ pub(super) fn dominators_from<S: AsRef<[u32]>, P: AsRef<[u32]>>(
     for &node in &rpo[1..] {
         child_start[idom[node as usize] as usize + 1] += 1;
     }
-    for index in 1..=count {
-        child_start[index] += child_start[index - 1];
-    }
-    let mut next = child_start.clone();
-    let mut child_list = vec![0u32; rpo.len() - 1];
+    let mut child_list = vec![0u32; begin_runs(&mut child_start) as usize];
     for &node in &rpo[1..] {
-        let slot = &mut next[idom[node as usize] as usize];
+        let slot = &mut child_start[idom[node as usize] as usize + 1];
         child_list[*slot as usize] = node;
         *slot += 1;
     }
@@ -457,6 +464,24 @@ pub(crate) mod tests {
         result
     }
 
+    #[test]
+    fn cursors_become_stable_ranges_including_empty_and_repeated_runs() {
+        let inputs = [2, 1, 2, 2, 4, 1];
+        let mut offsets = [0; 7];
+        for i in inputs {
+            offsets[i + 1] += 1;
+        }
+        let mut entries = vec![0; begin_runs(&mut offsets) as usize];
+        for (position, i) in inputs.into_iter().enumerate() {
+            let cursor = &mut offsets[i + 1];
+            entries[*cursor as usize] = position;
+            *cursor += 1;
+        }
+        assert_eq!(offsets, [0, 0, 2, 5, 5, 6, 6]);
+        assert_eq!(entries, [1, 5, 0, 2, 3, 4]);
+        assert_eq!(begin_runs(&mut [0]), 0);
+    }
+
     /// SplitMix64, so tests need no external generator.
     pub(crate) struct Rng(pub u64);
 
@@ -487,6 +512,34 @@ pub(crate) mod tests {
                 edges
             })
             .collect()
+    }
+
+    #[test]
+    fn in_place_offsets_match_separate_vectors_on_repeated_edges() {
+        let mut rng = Rng(0x1234_4321);
+        for count in 1..64 {
+            let input: Vec<_> = (0..rng.below(256))
+                .map(|_| rng.below(count as u64) as usize)
+                .collect();
+            let mut groups = vec![Vec::new(); count];
+            let mut offsets = vec![0; count + 1];
+            for (position, &i) in input.iter().enumerate() {
+                groups[i].push(position);
+                offsets[i + 1] += 1;
+            }
+            let mut flat = vec![0; begin_runs(&mut offsets) as usize];
+            for (position, i) in input.into_iter().enumerate() {
+                let cursor = &mut offsets[i + 1];
+                flat[*cursor as usize] = position;
+                *cursor += 1;
+            }
+            for (i, group) in groups.iter().enumerate() {
+                assert_eq!(
+                    &flat[offsets[i] as usize..offsets[i + 1] as usize],
+                    group.as_slice()
+                );
+            }
+        }
     }
 
     /// The bounded walk up parent links that `Ancestry` replaces.

@@ -917,6 +917,8 @@ struct Printer<'a> {
     /// a pushed line keeps copies of its text and tokens at their final
     /// sizes instead of the buffers it grew them in.
     spare_lines: Vec<Line>,
+    /// An upper bound. A provisional long line might later be discarded.
+    long_line: bool,
     bytes: usize,
     limited: bool,
     call_site_evidence: bool,
@@ -1395,12 +1397,15 @@ impl Printer<'_> {
         origin: OriginId,
         basis: Basis,
     ) {
-        let len: usize = parts.iter().map(|part| part.len()).sum();
-        let first = parts.iter().find(|part| !part.is_empty());
-        self.other_numbered |= first.is_some_and(|part| part.starts_with('v'));
+        let start = line.text.len();
+        for part in parts {
+            line.text.push_str(part);
+        }
+        let text = &line.text[start..];
+        self.other_numbered |= text.starts_with('v');
         line.tokens.push(Token {
-            start: line.text.len() as u32,
-            len: len.min(usize::from(u16::MAX)) as u16,
+            start: start as u32,
+            len: text.len().min(usize::from(u16::MAX)) as u16,
             kind,
             origin,
             basis,
@@ -1408,10 +1413,6 @@ impl Printer<'_> {
             entity: None,
             assumption: None,
         });
-        line.text.reserve(len);
-        for part in parts {
-            line.text.push_str(part);
-        }
     }
 
     fn span(&self, instruction: InsnIx) -> Option<SourceSpan> {
@@ -1458,6 +1459,7 @@ impl Printer<'_> {
             self.recycle(line);
             return;
         }
+        self.long_line |= line.text.len() > WRAP_COLUMNS;
         // The line's source is its lowest-address instruction.
         let mut lowest: Option<(u64, InsnIx)> = None;
         let mut previous = None;
@@ -10463,6 +10465,7 @@ impl Printer<'_> {
         let added = lines.len();
         self.bytes += wanted;
         for line in lines {
+            self.long_line |= line.text.len() > WRAP_COLUMNS;
             self.stats.tokens += line.tokens.len() as u32;
             self.lines.push(SourceLine {
                 text: line.text,
@@ -11835,6 +11838,7 @@ fn emit_with(
             // in addition to the statement list. Bound speculative space.
             lines: Vec::with_capacity(tree.nodes.len().min(64) + 4),
             spare_lines: Vec::new(),
+            long_line: false,
             bytes: 0,
             limited: false,
             call_site_evidence: profile.has_call_site_evidence(),
@@ -12082,6 +12086,7 @@ fn emit_with(
     }
     let Printer {
         mut lines,
+        long_line,
         scalar_inputs,
         limited,
         mut eliminations,
@@ -12097,7 +12102,7 @@ fn emit_with(
     } = printer;
     // Under the source-returns layer a long control line prints on several
     // lines (`wrap_headers`).
-    if source_shape && (!record || runs.len() == lines.len()) {
+    if source_shape && long_line && (!record || runs.len() == lines.len()) {
         wrap_headers(&mut lines, record.then_some(&mut runs));
     }
     let library_slots: Vec<(String, &super::library_types::LibrarySlot)> = decls
@@ -12428,12 +12433,31 @@ fn emit_with(
             format!("{} further issues omitted", function.omitted_issues),
         );
     }
+    // Collect missing branch citations while checking dispatch coverage.
+    // A value may still override Structured in the origin walk below.
+    let explain = !limited && eliminations.iter().any(Option::is_some);
     for (index, block) in function.blocks.iter().enumerate() {
-        // A dispatch laid out as a switch goes nowhere but its cases, unless
-        // its table evidence takes more than the table's bytes for granted.
-        let switched = switches
-            .get(&(index as BlockId))
-            .is_some_and(|switch| !switch.assumed);
+        let reason = match &block.term {
+            Terminator::IndirectJump { targets, .. }
+                if !targets.is_empty()
+                    && switches
+                        .get(&(index as BlockId))
+                        .is_none_or(|switch| switch.assumed) =>
+            {
+                "indirect jump may continue outside its inferred destinations"
+            }
+            Terminator::Switch { .. } => "switch dispatch is not structured",
+            Terminator::Jump(_) | Terminator::Branch { .. } if explain => {
+                if block.insn_count > 0
+                    && let Some(Some(reason)) =
+                        eliminations.get_mut((block.first_insn + block.insn_count - 1) as usize)
+                {
+                    *reason = Elimination::Structured;
+                }
+                continue;
+            }
+            _ => continue,
+        };
         let address = (block.insn_count > 0)
             .then(|| {
                 function
@@ -12442,17 +12466,7 @@ fn emit_with(
             })
             .flatten()
             .map(|insn| insn.address);
-        match &block.term {
-            Terminator::IndirectJump { targets, .. } if !targets.is_empty() && !switched => result
-                .unknown(
-                    address,
-                    "indirect jump may continue outside its inferred destinations",
-                ),
-            Terminator::Switch { .. } => {
-                result.unknown(address, "switch dispatch is not structured")
-            }
-            _ => {}
-        }
+        result.unknown(address, reason);
     }
     if stats.live_unknowns > 0 {
         result.unknown(
@@ -12521,16 +12535,7 @@ fn emit_with(
     // What became of every instruction no token cites.
     // A value takes precedence over a structured branch. With a
     // truncated listing the output limit explains every missing token.
-    if !limited && eliminations.iter().any(Option::is_some) {
-        for block in &function.blocks {
-            if block.insn_count > 0
-                && matches!(block.term, Terminator::Jump(_) | Terminator::Branch { .. })
-                && let Some(Some(reason)) =
-                    eliminations.get_mut((block.first_insn + block.insn_count - 1) as usize)
-            {
-                *reason = Elimination::Structured;
-            }
-        }
+    if explain {
         let mut previous = None;
         for value in &function.values {
             if previous == Some(value.origin) {
@@ -12545,14 +12550,16 @@ fn emit_with(
         }
     }
     let mut elided = Vec::new();
-    for (index, slot) in eliminations.into_iter().enumerate() {
-        if let Some(reason) = slot {
-            let reason = if limited {
-                Elimination::OutputLimit
-            } else {
-                reason
-            };
-            elided.push((index as InsnIx, reason));
+    if limited || explain {
+        for (index, slot) in eliminations.into_iter().enumerate() {
+            if let Some(reason) = slot {
+                let reason = if limited {
+                    Elimination::OutputLimit
+                } else {
+                    reason
+                };
+                elided.push((index as InsnIx, reason));
+            }
         }
     }
     Ok((

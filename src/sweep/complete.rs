@@ -638,6 +638,31 @@ mod queue_tests {
     }
 
     #[test]
+    fn ranked_backlog_keeps_every_claim_and_its_priority() {
+        let entries: Vec<u64> = (0..4096).map(|i| 0x1000 + i * 16).collect();
+        let edges: Vec<_> = entries.windows(2).map(|w| (w[1], w[0])).collect();
+        let order = CallOrder::new(&entries, &[], &edges);
+        let mut rows = Vec::new();
+        for count in [64, 1024, 2048, 4096] {
+            // Additional claim windows arrive in a different order.
+            rows.extend((rows.len()..count).map(|i| (i * 47 % 4096) as u32));
+            let mut expected = rows.clone();
+            expected.sort_by_key(|&i| (order.rank(i as usize), i));
+            order.sort_candidates(&mut rows);
+            assert_eq!(rows, expected);
+        }
+        // Defensive fallback for duplicates and candidates outside the graph.
+        for extra in [0, 5000, u32::MAX] {
+            let mut cases = rows.clone();
+            cases.insert(0, extra);
+            let mut expected = cases.clone();
+            expected.sort_by_key(|&i| (order.rank(i as usize), i));
+            order.sort_candidates(&mut cases);
+            assert_eq!(cases, expected);
+        }
+    }
+
+    #[test]
     fn cancellation_drains_unstarted_jobs_from_every_lane_once() {
         let mut q = JobQueue::new(4, 4096);
         for index in 0..32 {
@@ -1052,9 +1077,7 @@ impl<'a> Backlog<'a> {
         if let Some(order) = order
             && !self.sorted
         {
-            self.indexes
-                .make_contiguous()
-                .sort_by_key(|&index| (order.rank(index as usize), index));
+            order.sort_candidates(self.indexes.make_contiguous());
             self.sorted = true;
         }
     }

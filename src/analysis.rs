@@ -5681,6 +5681,43 @@ fn annotate_xbe_kernel_imports(image: &Image, graph: &mut FunctionGraph) {
     }
 }
 
+/// A cut only removes leaders. Reuse every untouched block and move rows
+/// just at boundaries that have disappeared. A shifted length limit may
+/// split the next block in two, leaving a new start for the next join.
+fn coalesce_aarch64_blocks(blocks: &mut Vec<Block>, leaders: impl Iterator<Item = bool>) {
+    let mut kept = 0usize;
+    for (index, leader) in leaders.enumerate() {
+        if !leader && kept != 0 {
+            let (prefix, rest) = blocks.split_at_mut(index);
+            let previous = &mut prefix[kept - 1];
+            let next = &mut rest[0];
+            let room = MAX_INSTRUCTIONS_PER_BLOCK - previous.instructions.len();
+            if room != 0
+                && let Some(last) = previous.instructions.last()
+                && matches!(last.flow.as_str(), "next" | "call" | "indirect_call")
+                && !last.successors.is_empty()
+                && last.address.checked_add(u64::from(last.size)) == Some(next.start)
+            {
+                if room >= next.instructions.len() {
+                    previous.instructions.append(&mut next.instructions);
+                    previous.successors = next.successors.clone();
+                    continue;
+                }
+                previous
+                    .instructions
+                    .extend(next.instructions.drain(..room));
+                previous.successors = previous.instructions.last().unwrap().successors.clone();
+                next.start = next.instructions[0].address;
+            }
+        }
+        if index != kept {
+            blocks.swap(index, kept);
+        }
+        kept += 1;
+    }
+    blocks.truncate(kept);
+}
+
 /// Re-split an in-memory A64 graph after cutting call fallthroughs or
 /// outgoing tail edges. This only removes paths. A surviving path may
 /// enter the same suffix via a different predecessor, so follow all live
@@ -5696,7 +5733,9 @@ fn incremental_aarch64_cut(
     // still be present. Withdrawal and clipped traversals use a fresh walk.
     if cuts.is_empty()
         || graph.warnings.iter().any(|w| {
-            !w.starts_with("unresolved indirect ") && !cuts.values().any(|reason| reason == w)
+            !w.starts_with("unresolved indirect ")
+                && !w.starts_with("interrupt or exception at 0x")
+                && !cuts.values().any(|reason| reason == w)
         })
         || graph.status == AnalysisStatus::Partial && graph.warnings.is_empty()
     {
@@ -5714,7 +5753,8 @@ fn incremental_aarch64_cut(
     const _: () = assert!(MAX_INSTRUCTIONS_PER_BLOCK <= u16::MAX as usize);
     let locate = |pc| graph.blocks.binary_search_by_key(&pc, |b| b.start).ok();
     let entry_index = locate(graph.entry)?;
-    let mut live = vec![Live::default(); graph.blocks.len()];
+    let mut live = smallvec::SmallVec::<[Live; 32]>::new();
+    live.resize(graph.blocks.len(), Live::default());
     live[entry_index].queued = true;
     live[entry_index].leader = true;
     let mut pending = smallvec::SmallVec::<[usize; 16]>::new();
@@ -5745,6 +5785,13 @@ fn incremental_aarch64_cut(
                 }
                 "branch" => {}
                 "return" | "conditional_branch" => continue,
+                // An ordinary trap terminates its path. SVC #0 depends
+                // on the path that set X8 and must still use a fresh walk.
+                "trap" if row.bytes.as_slice() != linux_syscalls::SVC_0 => {
+                    partial = true;
+                    warnings.push(format!("interrupt or exception at 0x{:x}", row.address));
+                    continue;
+                }
                 "indirect_branch" => {
                     // Never admit a newly resolved edge by accident. This
                     // path only prunes a graph under the same dispatches.
@@ -5799,17 +5846,8 @@ fn incremental_aarch64_cut(
     }
     limit_use::traversed(graph.limits, retained, leaders);
     let resplit = live.iter().any(|s| s.count != 0 && !s.leader);
-    // Only build an address set when pruning has removed a block boundary.
-    let boundaries = resplit.then(|| {
-        graph
-            .blocks
-            .iter()
-            .zip(&live)
-            .filter_map(|(b, s)| s.leader.then_some(b.start))
-            .collect::<BTreeSet<_>>()
-    });
     let mut blocks = std::mem::take(&mut graph.blocks);
-    let mut states = live.into_iter();
+    let mut states = live.iter();
     blocks.retain_mut(|block| {
         let state = states.next().expect("one state per block");
         if state.count == 0 {
@@ -5825,17 +5863,9 @@ fn incremental_aarch64_cut(
         }
         true
     });
-    if let Some(boundaries) = boundaries {
-        // Compute lengths from borrowed rows, then move each row directly
-        // to its final block without allocating another instruction arena.
-        let lengths = block_lengths(
-            blocks
-                .iter()
-                .flat_map(|b| &b.instructions)
-                .map(|row| (row.address, row)),
-            &boundaries,
-        );
-        blocks = assemble_blocks(&lengths, blocks.into_iter().flat_map(|b| b.instructions));
+    if resplit {
+        let leaders = live.iter().filter(|s| s.count != 0).map(|s| s.leader);
+        coalesce_aarch64_blocks(&mut blocks, leaders);
     }
     // Removing leaders, instructions and edges cannot increase the number
     // of blocks, even when the maximum block length forces a split.
@@ -12320,6 +12350,10 @@ mod tests {
                 &[0xb4000060, 0x94000004, 0x14000002, 0xd503201f, 0xd65f03c0],
                 0x1004,
             ),
+            // BRK after a cut disappears, but an independently reached
+            // BRK continues to make the graph partial.
+            (&[0x94000004, 0xd4200000], 0x1000),
+            (&[0xb4000040, 0x94000004, 0xd4200000], 0x1004),
             (&[0x94000004, 0xd63f0000, 0xd65f03c0], 0x1000),
             (&[0xd63f0000, 0xd65f03c0], 0x1000),
             (&[0x14000002, 0xd503201f, 0xd65f03c0], 0x1000),
@@ -12347,6 +12381,45 @@ mod tests {
             assert_eq!(
                 serde_json::to_value(pruned).unwrap(),
                 serde_json::to_value(analyze(&cuts)).unwrap()
+            );
+        }
+    }
+
+    #[test]
+    fn lost_leader_shifts_the_block_length_boundary() {
+        // cbz x0, +12; bl +16; b +8; nop; ... . Cutting the call
+        // removes the branch to 0x1010, but leaves a long fallthrough
+        // from 0x100c across multiple previously forced block starts.
+        let limits = Limits {
+            max_instructions: 4 * MAX_INSTRUCTIONS_PER_BLOCK,
+            max_blocks: 20,
+        };
+        for extra in [0, 1, 2, MAX_INSTRUCTIONS_PER_BLOCK] {
+            let mut words = vec![0xb4000060u32, 0x94000004, 0x14000002, 0xd503201f];
+            words.resize(4 + MAX_INSTRUCTIONS_PER_BLOCK + extra, 0xd503201f);
+            words.push(0xd65f03c0);
+            let code = TestCode(words.into_iter().flat_map(u32::to_le_bytes).collect());
+            let run = |cuts: &BTreeMap<u64, String>| {
+                traverse_for_refinement(
+                    &code,
+                    0x1000,
+                    limits,
+                    InstructionSet::Aarch64,
+                    &[],
+                    cuts,
+                    None,
+                    AnalysisProfile::Current,
+                    false,
+                    None,
+                )
+                .unwrap()
+            };
+            let mut initial = run(&BTreeMap::new());
+            let cuts = BTreeMap::from([(0x1004, "cut".to_owned())]);
+            let pruned = incremental_aarch64_cut(&mut initial, &cuts, &[]).unwrap();
+            assert_eq!(
+                serde_json::to_value(pruned).unwrap(),
+                serde_json::to_value(run(&cuts)).unwrap()
             );
         }
     }

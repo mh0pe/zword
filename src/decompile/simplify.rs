@@ -281,9 +281,6 @@ fn initialized<T: Copy>(mut storage: Vec<T>, len: usize, fill: T) -> Vec<T> {
     storage
 }
 
-// Resolving every value is cheaper when many aliases are installed.
-const SPARSE_FORWARDS: usize = 64;
-
 /// The rewriting state a rule sees.
 pub struct Cx<'a> {
     function: &'a mut Function,
@@ -292,7 +289,6 @@ pub struct Cx<'a> {
     /// The value each value was replaced by; itself while it stands.
     forward: Vec<ValueId>,
     has_forward: bool,
-    forwarded: smallvec::SmallVec<[ValueId; 8]>,
     parents: Vec<u32>,
     /// Circular lists of the values replaced by one value.
     ring: Vec<ValueId>,
@@ -587,7 +583,6 @@ impl<'a> Cx<'a> {
             limit: None,
             forward,
             has_forward: false,
-            forwarded: smallvec::SmallVec::new(),
             parents,
             ring,
             block_of,
@@ -1122,18 +1117,22 @@ impl<'a> Cx<'a> {
         }
     }
 
-    // Invalidate even an already queued reader. A prequeued operation may
-    // acquire an alias between its initial scheduling and its first visit.
-    fn invalidate(&mut self, user: ValueId) {
+    // Rewriting a definition can enable new rules without changing a
+    // single operand ID. Forwarding changes IDs too. Record those repairs
+    // even on readers that are unplaced or have already been forwarded:
+    // they are visible to SCCP before dead-code elimination.
+    fn invalidate(&mut self, user: ValueId, alias: bool) {
         let index = user as usize;
-        if self.forward[index] == user && self.block_of[index] != NONE {
+        if alias {
             self.stale[index] = true;
+        }
+        if self.forward[index] == user && self.block_of[index] != NONE {
             self.enqueue(user);
         }
     }
 
-    /// Queue everything that reads `v` or a value `v` stands for.
-    fn requeue_users(&mut self, v: ValueId) {
+    /// Revisit all users of this definition and its alias ring.
+    fn requeue_users(&mut self, v: ValueId, alias: bool) {
         // The common case has only the original row. Charge every
         // operand, even duplicates, before changing the queue.
         let index = v as usize;
@@ -1148,7 +1147,7 @@ impl<'a> Cx<'a> {
             if self.spend(1 + range.len() as u64) {
                 for offset in range {
                     let user = self.users[offset];
-                    self.invalidate(user);
+                    self.invalidate(user, alias);
                 }
             }
             return;
@@ -1174,7 +1173,7 @@ impl<'a> Cx<'a> {
         }
         if self.spend(found.len() as u64 + members) {
             for &user in &found {
-                self.invalidate(user);
+                self.invalidate(user, alias);
             }
         }
         self.found_users = found;
@@ -1193,12 +1192,9 @@ impl<'a> Cx<'a> {
         if target == v || self.forward[v as usize] != v {
             return false;
         }
-        self.requeue_users(v);
+        self.requeue_users(v, true);
         self.forward[v as usize] = target;
         self.has_forward = true;
-        if self.forwarded.len() <= SPARSE_FORWARDS {
-            self.forwarded.push(v);
-        }
         self.ring.swap(v as usize, target as usize);
         let origin = self.function.values[v as usize].origin;
         if merge {
@@ -1251,7 +1247,7 @@ impl<'a> Cx<'a> {
         self.rewrites[v as usize] += 1;
         self.stats.rewrites += 1;
         self.note_fired(rule);
-        self.requeue_users(v);
+        self.requeue_users(v, false);
     }
 
     /// Values a rule made before it gave up, or before it forwarded, stay
@@ -1504,46 +1500,21 @@ impl<'a> Cx<'a> {
         }
     }
 
-    // Every operand was installed by the original graph, make or rewrite.
-    // Resolving an operand can only follow another recorded forwarding.
-    // Collect readers of the entire set, including forwarded and unplaced
-    // readers. Their multiplicities mattered for charging and scheduling,
-    // but here each operation only needs one visit. The old worklist must
-    // have drained before its membership bits can be used for deduplication.
-    fn resolve_sparse(&mut self) -> bool {
-        let count = self.function.values.len();
-        if self.limit.is_some()
-            || !self.queue.is_empty()
-            || self.forwarded.len() > SPARSE_FORWARDS
-            || self.forwarded.len() > count / 4
-        {
+    // A forward invalidates the original and extra users of every member
+    // of its alias ring. Processing a reader clears its bit and repairs all
+    // its operands. Only outstanding bits can still need repair, including
+    // those on unplaced and forwarded readers. A budget stop may interrupt
+    // the invalidation itself, so the caller must use a full scan then.
+    fn resolve_stale(&mut self) -> bool {
+        if self.limit.is_some() || !self.queue.is_empty() {
             return false;
         }
-        self.found_users.clear();
-        let mut remaining = count / 2;
-        for &id in &self.forwarded {
-            let i = id as usize;
-            let original = if i + 1 < self.user_offsets.len() {
-                &self.users[self.user_offsets[i] as usize..self.user_offsets[i + 1] as usize]
-            } else {
-                &[][..]
-            };
-            let extra = self
-                .extra_users
-                .get(&id)
-                .map_or(&[][..], |row| row.as_slice());
-            let Some(left) = remaining.checked_sub(original.len() + extra.len()) else {
-                return false;
-            };
-            remaining = left;
-            for &user in original.iter().chain(extra) {
-                if !std::mem::replace(&mut self.queued[user as usize], true) {
-                    self.found_users.push(user);
-                }
+        for (id, &stale) in self.stale.iter().enumerate() {
+            if stale {
+                self.function.values[id]
+                    .op
+                    .map_operands(|operand| find_in(&mut self.forward, operand));
             }
-        }
-        while let Some(id) = self.found_users.pop() {
-            self.resolve_operands(id);
         }
         true
     }
@@ -1553,7 +1524,7 @@ impl<'a> Cx<'a> {
     /// the worklist finished: every replacement made so far is an equality.
     fn finish(mut self) -> (Budget, Option<Stage>) {
         if self.has_forward {
-            if !self.resolve_sparse() {
+            if !self.resolve_stale() {
                 for id in 0..self.function.values.len() {
                     self.resolve_operands(id as ValueId);
                 }
@@ -1803,13 +1774,13 @@ fn operand_users_preserve_duplicates_and_empty_rows() {
     // Three reads plus the ring member take exactly four steps.
     cx.budget = Budget::new(3);
     cx.budget.enter(Stage::Simplify);
-    cx.requeue_users(a);
+    cx.requeue_users(a, true);
     assert!(cx.queue.is_empty());
     assert!(cx.limit.is_some());
     cx.limit = None;
     cx.budget = Budget::new(4);
     cx.budget.enter(Stage::Simplify);
-    cx.requeue_users(a);
+    cx.requeue_users(a, true);
     assert!(cx.limit.is_none());
     assert_eq!(cx.queue.iter().copied().collect::<Vec<_>>(), [sum, next]);
     assert!(!cx.spend(1));
@@ -1907,7 +1878,7 @@ fn binary_probe_matches_shallow_alias_compression() {
 
 #[cfg(test)]
 #[test]
-fn sparse_aliases_match_full_resolution_with_new_and_duplicate_readers() {
+fn stale_aliases_match_full_resolution_with_new_and_duplicate_readers() {
     use crate::decompile::rules::tests::Sketch;
 
     let mut sketch = Sketch::new();
@@ -1937,7 +1908,7 @@ fn sparse_aliases_match_full_resolution_with_new_and_duplicate_readers() {
         .unwrap();
         cx.rewrite(changed, Op::Neg(b), rules::SCCP_CONSTANT);
         assert!(cx.forward_to(a, b, rules::SCCP_CONSTANT, false));
-        assert!(!cx.resolve_sparse()); // Entries are still pending.
+        assert!(!cx.resolve_stale()); // Entries are still pending.
         cx.resolve_operands(duplicate);
         assert!(cx.forward_to(b, c, rules::SCCP_CONSTANT, false));
         // Simulate a drained worklist. The first operation already reads
@@ -1945,7 +1916,7 @@ fn sparse_aliases_match_full_resolution_with_new_and_duplicate_readers() {
         cx.queue.clear();
         cx.queued.fill(false);
         if sparse {
-            assert!(cx.resolve_sparse());
+            assert!(cx.resolve_stale());
         } else {
             for id in 0..cx.function.values.len() {
                 cx.resolve_operands(id as ValueId);
@@ -1962,6 +1933,52 @@ fn sparse_aliases_match_full_resolution_with_new_and_duplicate_readers() {
         actual.0[duplicate as usize].op,
         Op::Bin(BinaryOp::Add, c, c)
     );
+}
+
+#[cfg(test)]
+#[test]
+fn only_aliases_dirty_operands_including_forwarded_and_unplaced_readers() {
+    use crate::decompile::rules::tests::Sketch;
+
+    let mut sketch = Sketch::new();
+    let a = sketch.int(64);
+    let b = sketch.int(64);
+    let c = sketch.int(64);
+    let first = sketch.op(Op::Neg(a), 64);
+    let user = sketch.op(Op::Not(first), 64);
+    let unplaced = sketch.op(Op::Not(a), 64);
+    sketch.returns(0, &[user, b, c]);
+    let mut f = sketch.finish();
+    f.blocks[0].body.retain(|&id| id != unplaced);
+    let mut records = records_of(&f);
+    let mut stats = Stats::default();
+    let opts = Options::default();
+    let mut cx = Cx::new(
+        &mut f,
+        &opts,
+        Budget::new(WORK_BUDGET),
+        &mut records,
+        &mut stats,
+    )
+    .unwrap();
+    cx.rewrite(first, Op::Not(a), rules::SCCP_CONSTANT);
+    assert!(cx.queued[user as usize]);
+    assert!(!cx.stale[user as usize]);
+    assert!(cx.forward_to(first, c, rules::SCCP_CONSTANT, false));
+    assert!(cx.stale[user as usize]);
+    assert!(cx.forward_to(a, b, rules::SCCP_CONSTANT, false));
+    assert!(cx.stale[first as usize]);
+    assert!(cx.stale[unplaced as usize]);
+    assert!(!cx.queued[unplaced as usize]);
+    cx.queue.clear();
+    cx.queued.fill(false);
+    cx.limit = Some(Stage::Simplify);
+    assert!(!cx.resolve_stale());
+    cx.limit = None;
+    assert!(cx.resolve_stale());
+    assert_eq!(cx.function.values[first as usize].op, Op::Not(b));
+    assert_eq!(cx.function.values[user as usize].op, Op::Not(c));
+    assert_eq!(cx.function.values[unplaced as usize].op, Op::Not(b));
 }
 
 #[cfg(test)]
