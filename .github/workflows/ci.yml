@@ -148,7 +148,7 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          cargo clippy --all-targets --locked --message-format=short 2>&1 | tee clippy.txt
+          CARGO_TERM_COLOR=never cargo clippy --all-targets --locked --message-format=short 2>&1 | tee clippy.txt
           count=$(grep -cE '^[^ ]+:[0-9]+:[0-9]+: warning' clippy.txt || true)
           echo "clippy warnings on ${{ matrix.os }}: $count" | tee -a "$GITHUB_STEP_SUMMARY"
       # The benchmark build (ZWORD_BENCH_* switches compiled in) must keep
@@ -203,8 +203,8 @@ jobs:
   other-unix:
     # Android reports target_os = "android", not "linux", and the BSDs take
     # the generic Unix paths, so code gated on Linux or macOS alone compiles
-    # differently there (issue #6). A type check needs no target linker or
-    # C compiler. Warnings fail: on these targets they mean a gate is wrong.
+    # differently there (issue #6). The AArch64 BLAKE3 build compiles
+    # NEON C sources even during cargo check. Keep target warnings fatal.
     # The generic-unix job below runs the portable paths these targets take.
     name: check (${{ matrix.target }})
     needs: toolchain
@@ -227,6 +227,14 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           key: check-${{ matrix.target }}
+      - name: Select the Android NDK compiler for native dependencies
+        if: matrix.target == 'aarch64-linux-android'
+        run: |
+          bin="${ANDROID_NDK_HOME:?}/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          test -x "$bin/aarch64-linux-android24-clang"
+          test -x "$bin/llvm-ar"
+          echo "CC_aarch64_linux_android=$bin/aarch64-linux-android24-clang" >> "$GITHUB_ENV"
+          echo "AR_aarch64_linux_android=$bin/llvm-ar" >> "$GITHUB_ENV"
       - run: cargo check --all-targets --locked --target ${{ matrix.target }}
 
   generic-unix:
@@ -343,6 +351,13 @@ jobs:
           sudo mkswap "$swap"
           sudo swapon "$swap"
           free -m
+      - name: Build native dependencies with ARM64 musl headers
+        if: matrix.target == 'aarch64-unknown-linux-musl'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends musl-tools
+          echo "CC_aarch64_unknown_linux_musl=$(command -v musl-gcc)" >> "$GITHUB_ENV"
+          echo "AR_aarch64_unknown_linux_musl=$(command -v ar)" >> "$GITHUB_ENV"
       - run: cargo build --release --locked --all-targets --target ${{ matrix.target }} -j 1
       - run: cargo test --release --locked --no-fail-fast --target ${{ matrix.target }} -j 1
       - name: Give the swap's disk back before the debug build

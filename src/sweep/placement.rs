@@ -45,6 +45,7 @@ fn topology() -> Option<(usize, Vec<usize>)> {
     None
 }
 
+#[cfg(target_os = "linux")]
 fn enabled() -> bool {
     std::env::var_os("ZWORD_CPU_PLACEMENT").is_none_or(|v| v == "cores" || v == "physical")
 }

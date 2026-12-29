@@ -63,6 +63,10 @@ stages!(
     ExportWait
 );
 
+// The trace dictionary includes the final async stage even on platforms
+// without io_uring. Keep the same wire IDs in every feature configuration.
+const _: () = assert!(NAMES.len() == Stage::ExportWait as usize + 1);
+
 struct Sink {
     file: BufWriter<File>,
     error: Option<io::Error>,

@@ -1,0 +1,229 @@
+{
+  "archive_sha256": "6831183c9c9471fcf08c7bacad6d0497cac5db0a753a93706fdeb865b2dd1534",
+  "dll_sha256": "4965bc3262aea7f82fddff8319d1d26450b3ba24d09866f38685a4f211c0d6b8",
+  "xbe_sha256_before_after": [
+    "10c7c715239ce10daca8679cd693af8e4f6867a40ab729269a05ff5cef50ab47",
+    "10c7c715239ce10daca8679cd693af8e4f6867a40ab729269a05ff5cef50ab47"
+  ],
+  "profile_sha256": "19f1baec3be25d7bf01f0ae9960a35e431f07729adb09c1eb6facf6c0fd5b669",
+  "samples_sha256": "9be559ecb336afe0c7d4873ba94d349fce53aa5c33d9594aea8b2461821b2f88",
+  "xid_samples": 1954,
+  "samples": 1961,
+  "title_frames": 6,
+  "inputs": [
+    {
+      "t": "31.036",
+      "state": "0x211474",
+      "frame": "5",
+      "key": "a",
+      "action": "press"
+    },
+    {
+      "t": "31.628",
+      "state": "0x211408",
+      "frame": "6",
+      "key": "a",
+      "action": "release"
+    },
+    {
+      "t": "35.926",
+      "state": "0x211408",
+      "frame": "10",
+      "key": "a",
+      "action": "press"
+    },
+    {
+      "t": "37.181",
+      "state": "0x211440",
+      "frame": "11",
+      "key": "a",
+      "action": "release"
+    },
+    {
+      "t": "43.209",
+      "state": "0x211440",
+      "frame": "18",
+      "key": "a",
+      "action": "press"
+    },
+    {
+      "t": "46.181",
+      "state": "0x211440",
+      "frame": "19",
+      "key": "a",
+      "action": "release"
+    },
+    {
+      "t": "48.278",
+      "state": "0x211440",
+      "frame": "19",
+      "key": "a",
+      "action": "press"
+    },
+    {
+      "t": "51.416",
+      "state": "0x211440",
+      "frame": "19",
+      "key": "a",
+      "action": "release"
+    },
+    {
+      "t": "53.343",
+      "state": "0x211440",
+      "frame": "19",
+      "key": "a",
+      "action": "press"
+    },
+    {
+      "t": "55.34",
+      "state": "0x211250",
+      "frame": "19",
+      "key": "a",
+      "action": "release"
+    },
+    {
+      "t": "64.081",
+      "state": "0x211250",
+      "frame": "26",
+      "key": "a",
+      "action": "press"
+    },
+    {
+      "t": "65.519",
+      "state": "0x211328",
+      "frame": "27",
+      "key": "a",
+      "action": "release"
+    },
+    {
+      "t": "70.559",
+      "state": "0x211328",
+      "frame": "32",
+      "key": "a",
+      "action": "press"
+    },
+    {
+      "t": "71.444",
+      "state": "0x211390",
+      "frame": "33",
+      "key": "a",
+      "action": "release"
+    },
+    {
+      "t": "73.389",
+      "state": "0x211390",
+      "frame": "35",
+      "key": "i",
+      "action": "press"
+    },
+    {
+      "t": "107.605",
+      "state": "0x211390",
+      "frame": "68",
+      "key": "i",
+      "action": "release"
+    },
+    {
+      "t": "115.943",
+      "state": "0x211390",
+      "frame": "76",
+      "key": "j",
+      "action": "press"
+    },
+    {
+      "t": "170.998",
+      "state": "0x211390",
+      "frame": "123",
+      "key": "j",
+      "action": "release"
+    },
+    {
+      "t": "180.222",
+      "state": "0x211390",
+      "frame": "128",
+      "key": "d",
+      "action": "press"
+    },
+    {
+      "t": "205.321",
+      "state": "0x211390",
+      "frame": "142",
+      "key": "d",
+      "action": "release"
+    },
+    {
+      "t": "207.33",
+      "state": "0x211390",
+      "frame": "144",
+      "key": "s",
+      "action": "press"
+    },
+    {
+      "t": "252.558",
+      "state": "0x211390",
+      "frame": "182",
+      "key": "s",
+      "action": "release"
+    }
+  ],
+  "transitions": [
+    {
+      "state": "title",
+      "frame": 0,
+      "elapsed": 20.864
+    },
+    {
+      "state": "set",
+      "frame": 6,
+      "elapsed": 31.628
+    },
+    {
+      "state": "start",
+      "frame": 11,
+      "elapsed": 37.181
+    },
+    {
+      "state": "level",
+      "frame": 19,
+      "elapsed": 55.34
+    },
+    {
+      "state": "ready",
+      "frame": 27,
+      "elapsed": 65.519
+    },
+    {
+      "state": "playing",
+      "frame": 33,
+      "elapsed": 71.271
+    }
+  ],
+  "first": {
+    "frame": 33,
+    "elapsed": 71.271,
+    "game_seconds": 0.0,
+    "xyz": [
+      1.0,
+      0.25049999356269836,
+      -1.0
+    ]
+  },
+  "last": {
+    "frame": 276,
+    "elapsed": 355.113,
+    "game_seconds": 1.5089994668960571,
+    "xyz": [
+      0.7927660346031189,
+      0.2506334185600281,
+      -0.2590201795101166
+    ]
+  },
+  "sampled_play_frames": 244,
+  "distinct_play_screen_hashes": 63,
+  "matched_scanout_indices": 244,
+  "nonblack_pixel_range": [
+    298999,
+    305915
+  ],
+  "display_hashes_sha256": "af716ae919616d5a21e7a27453a1ccb4c997e08c36251d0c45af265b990634c8"
+}
