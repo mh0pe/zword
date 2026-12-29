@@ -659,7 +659,48 @@ fn aapcs32_calls_show_their_arguments_and_keep_the_stack_pointer() {
         4,
         "{text}"
     );
+    // Both argument values also feed ADDS flags. The conservative
+    // forwarding check retains the call. Both operands must name the
+    // same temporary initialized by the original load.
+    let sample = text
+        .lines()
+        .find_map(|line| line.trim().strip_suffix(" = g_20000000;"))
+        .and_then(|lhs| lhs.split_whitespace().last())
+        .unwrap_or_else(|| panic!("{text}"));
+    assert_ne!(sample, "g_20000000", "{text}");
+    assert!(
+        text.contains(&format!("sub_8000038({sample}, {sample})")),
+        "{text}"
+    );
+    assert!(text.contains("sub_8000040(g_20000000, 5)"), "{text}");
+    // Check the arithmetic in the callee that actually contains it.
+    let helper = decompile(&root, &input, "0x08000038", false);
+    assert_eq!(helper["status"], "complete", "{helper}");
+    let text = pseudocode(&helper);
     assert!(text.contains("<< 1") && text.contains("+ 7"), "{text}");
+
+    // Remove only the flag-producing addition in this control.
+    // With one use of each register, composition is allowed. Still
+    // require one sampled word even though both registers refer to it.
+    patch(
+        &mut alias,
+        &[0, 0xeb, 0x41, 0, 7, 0x30, 0x70, 0x47],
+        &[0, 0xeb, 0x41, 0, 0x70, 0x47, 0, 0xbf],
+    );
+    let input = write(&root, "alias-shift.elf", &alias);
+    let reply = decompile(&root, &input, "0x08000010", false);
+    assert_eq!(reply["status"], "complete", "{reply}");
+    let text = pseudocode(&reply);
+    assert!(!text.contains("sub_8000038("), "{text}");
+    assert!(text.contains("<< 1"), "{text}");
+    assert_eq!(
+        text.lines()
+            .filter(|line| !line.contains("extern "))
+            .map(|line| line.matches("g_20000000").count())
+            .sum::<usize>(),
+        4,
+        "{text}"
+    );
     assert!(text.contains("sub_8000040(g_20000000, 5)"), "{text}");
     fs::remove_dir_all(root).unwrap();
 }
