@@ -148,12 +148,14 @@ def native_fingerprint(path, verifier, timeout, env):
 
 
 def run(binary, manifest, output, *, workers=4, reference=None, serial=False, reverse=False,
-        timeout=1800, parallel_images=1, worker_split=None, verify="full", verifier=None, costs=None):
+        timeout=1800, parallel_images=1, worker_split=None, verify="full", verifier=None, costs=None, estimate_costs=False):
     start = time.perf_counter()
     if not 1 <= workers <= 64 or not math.isfinite(timeout) or timeout <= 0:
         raise ValueError("invalid worker count or timeout")
     if not 1 <= parallel_images <= workers or serial and parallel_images > 1:
         raise ValueError("parallel images require a worker per image and non-serial execution")
+    if costs is not None and estimate_costs:
+        raise ValueError("choose either measured or estimated costs")
     if parallel_images == 1 and worker_split is not None:
         raise ValueError("worker split requires multiple images in parallel")
     if verify not in ("full", "trusted", "native"):
@@ -206,6 +208,8 @@ def run(binary, manifest, output, *, workers=4, reference=None, serial=False, re
         child = dict(env, ZWORD_STATE_DIR=str(folder / "state"))
         if profile is not None:
             child["ZWORD_FUNCTION_COSTS"] = str(profile)
+        elif estimate_costs and args[0] == "sweep-export":
+            child["ZWORD_FUNCTION_SPAN"] = "1"
 
         proc = subprocess.run(
             [binary, *args, "--store", folder / "store"], cwd=folder,
@@ -288,6 +292,8 @@ def run(binary, manifest, output, *, workers=4, reference=None, serial=False, re
             if digest(verifier) != verifier_sha:
                 raise ValueError("verifier changed during run")
             summary["verifier_sha256"] = verifier_sha
+        if estimate_costs:
+            summary["estimated_costs"] = True
         if cpus is not None:
             summary["lanes"] = [dict(cpus=placement, workers=len(placement),
                                      labels=[r["label"] for r in items[i::parallel_images]])
@@ -322,6 +328,8 @@ def main():
     parser.add_argument("--reverse", action="store_true")
     parser.add_argument("--timeout", type=float, default=1800, help="seconds per native command")
     parser.add_argument("--costs", type=Path, help="directory of optional LABEL.csv timing profiles")
+    parser.add_argument("--estimate-costs", action="store_true",
+                        help="prioritize long call chains using capped gaps between function entries")
     result = run(**vars(parser.parse_args()))
     print(f"Verified {len(result['items'])} exports in {result['wall_s']:.6f} s")
 

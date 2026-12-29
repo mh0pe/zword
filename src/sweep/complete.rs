@@ -1742,6 +1742,8 @@ impl SweepRunner {
                             .fetch_sub(1, Ordering::SeqCst);
                         continue;
                     }
+                    #[cfg(feature = "function-profile")]
+                    crate::function_profile::abandoned();
                     // Stop the pipeline at its next stage boundary.
                     job.state.cancel.store(true, Ordering::SeqCst);
                     *lock(&pool.workers.live) -= 1;

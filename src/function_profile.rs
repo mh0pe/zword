@@ -141,6 +141,11 @@ struct Trace {
     failed: std::sync::atomic::AtomicBool,
 }
 static TRACE: OnceLock<Trace> = OnceLock::new();
+pub(crate) fn abandoned() {
+    if let Some(t) = TRACE.get() {
+        t.failed.store(true, std::sync::atomic::Ordering::SeqCst);
+    }
+}
 pub(crate) fn capture<T>(run: impl FnOnce() -> anyhow::Result<T>) -> anyhow::Result<T> {
     let Some(path) = std::env::var_os("ZWORD_FUNCTION_PROFILE") else {
         return run();
@@ -170,8 +175,8 @@ pub(crate) fn capture<T>(run: impl FnOnce() -> anyhow::Result<T>) -> anyhow::Res
     let mut out = lock.take().unwrap();
     let value = result?;
     anyhow::ensure!(
-        !t.failed.load(std::sync::atomic::Ordering::Relaxed),
-        "function profile write failed"
+        !t.failed.load(std::sync::atomic::Ordering::SeqCst),
+        "incomplete function profile (write failure or abandoned worker)"
     );
     writeln!(out, "# complete")?;
     out.flush()?;

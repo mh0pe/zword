@@ -27,10 +27,21 @@ fn costs(reader: impl BufRead, entries: &[u64]) -> Option<Vec<u64>> {
 }
 
 pub(super) fn apply(entries: &[u64], edges: &[(u32, u32)], ranks: &mut [u32]) {
+    if std::env::var_os("ZWORD_FUNCTION_SPAN").as_deref() == Some(std::ffi::OsStr::new("1")) {
+        prioritize(&estimates(entries), edges, ranks);
+        return;
+    }
     let Some(path) = std::env::var_os("ZWORD_FUNCTION_COSTS") else {
         return;
     };
-    let Ok(file) = std::fs::File::open(path) else {
+    let mut options = std::fs::OpenOptions::new();
+    options.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.custom_flags(libc::O_NONBLOCK);
+    }
+    let Ok(file) = options.open(path) else {
         return;
     };
     let limit = (entries.len() as u64)
@@ -45,6 +56,22 @@ pub(super) fn apply(entries: &[u64], edges: &[(u32, u32)], ranks: &mut [u32]) {
     if let Some(ns) = costs(BufReader::new(file.take(limit)), entries) {
         prioritize(&ns, edges, ranks);
     }
+}
+
+// Approximate a function's size before analysis. Cap gaps between sections
+// and charge fixed setup to limit the influence of alignment and tiny stubs.
+fn estimates(entries: &[u64]) -> Vec<u64> {
+    entries
+        .iter()
+        .enumerate()
+        .map(|(i, &start)| {
+            let distance = entries
+                .get(i + 1)
+                .and_then(|end| end.checked_sub(start))
+                .unwrap_or(64);
+            distance.min(16_384) + 64
+        })
+        .collect()
 }
 
 // Orient every edge according to the existing deterministic DFS order. This
@@ -77,6 +104,11 @@ fn prioritize(ns: &[u64], edges: &[(u32, u32)], ranks: &mut [u32]) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn estimates_bound_gaps_and_handle_last_entry() {
+        assert!(estimates(&[]).is_empty());
+        assert_eq!(estimates(&[0, 4, u64::MAX, 1]), [68, 16_448, 128, 128]);
+    }
     #[test]
     fn longest_chain_moves_first_without_reversing_recursion() {
         let mut ranks = [0, 1, 2, 3, 4];
