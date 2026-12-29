@@ -6,6 +6,8 @@ use crate::analysis::{ArmLocation, ArmMode, Image};
 use serde::Serialize;
 use std::collections::BTreeSet;
 
+mod lifetime;
+
 #[derive(Debug, PartialEq, Eq, PartialOrd, Ord, Serialize)]
 struct Pair {
     call: u64,
@@ -26,8 +28,22 @@ pub(in crate::analysis) struct Witness {
     sp_slot: u64,
     lr_slot: u64,
     candidates: BTreeSet<Pair>,
+    lifetime: Vec<lifetime::Projection>,
     pub(in crate::analysis) limited: bool,
     scope: &'static str,
+}
+
+impl Witness {
+    fn finish(mut self, t: Transfer) -> Self {
+        // Scan results supply no execution, owner or writer certificate.
+        // Process even a truncated candidate set, keeping the limit visible.
+        self.lifetime = self
+            .candidates
+            .iter()
+            .map(|p| lifetime::analyze(t, p, self.limited))
+            .collect();
+        self
+    }
 }
 
 impl<F, G> Reader<F, G>
@@ -154,6 +170,7 @@ pub(in crate::analysis) fn scan(
         sp_slot: t.sp,
         lr_slot: t.lr,
         candidates: BTreeSet::new(),
+        lifetime: Vec::new(),
         limited: false,
         scope: "Candidate halfword sequences only. Requires unpredicated execution at the decoded boundaries, valid disjoint stack and frame, successful accesses, same live save generation and unchanged saved words through restore. No completeness, uniqueness, reachability or ordinary return follows.",
     };
@@ -192,7 +209,7 @@ pub(in crate::analysis) fn scan(
         while p + 4 <= end {
             if left < 4 || stop() {
                 out.limited = true;
-                return out;
+                return out.finish(t);
             }
             let n = ((end - p).min(buf.len() as u64) as usize).min(left) & !1;
             left -= n - 2;
@@ -203,7 +220,7 @@ pub(in crate::analysis) fn scan(
                     }
                     if probes == 0 || out.candidates.len() >= 64 {
                         out.limited = true;
-                        return out;
+                        return out.finish(t);
                     }
                     probes -= 1;
                     if let Some(pair) = reader.pair(p + i as u64, t) {
@@ -215,7 +232,7 @@ pub(in crate::analysis) fn scan(
             p += (n - 2) as u64;
         }
     }
-    out
+    out.finish(t)
 }
 
 #[cfg(test)]
