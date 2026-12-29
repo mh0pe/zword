@@ -57,6 +57,47 @@ most expensive image is last and the second most expensive is next to last.
   succeeds. The internal wall_s stops before the final verifier binary check,
   receipt write and publication. Overlapping stage durations cannot be summed.
 
+## Contiguous groups on wide hosts
+
+Use `--lane-sizes` to keep the two largest images on their own lanes
+while a third lane handles smaller inputs. Sizes count images after
+`--reverse` has been applied. They must be positive, match the number of
+lanes and sum to the manifest length. Omitting this option retains the
+striped assignment. Receipts preserve the requested order for either
+assignment.
+
+For a seven-image manifest with the two most expensive jobs last, start
+with the following split on Linux. It requires 90 allowed physical cores.
+Each CLI receives at most 64 workers. Reduce the total and the individual
+allocations together on smaller hosts. `OUT` must already exist and
+`$OUT/grouped` must be new. Use the binaries built above.
+
+```sh
+CPUS=$(PYTHONPATH="$B" python3 -B -c 'from waterfall import physical_cpus
+cpus = physical_cpus()[:90]
+assert len(cpus) == 90
+print(",".join(map(str, cpus)))')
+time taskset -c "$CPUS" python3 -B "$B/waterfall.py" \
+  "$BIN" "$MANIFEST" "$OUT/grouped" --reverse \
+  --workers 90 --parallel-images 3 --worker-split 64,22,4 \
+  --lane-sizes 1,1,5 --estimate-costs --verify native \
+  --reference "$REFERENCE"
+```
+
+The native verifier still decodes every row and checks all four
+fingerprints. The reference is an independent set of JSON Lines receipts.
+The grouped runner hashes the tools concurrently with input checks and
+joins all checks before starting the first import. Publication follows
+verification of all lanes. Count the entire command when measuring
+end-to-end latency. Report worker scaling separately from comparisons
+with identical affinity, input order, driver and verifier.
+
+Full sweeps can prepare up to six publication groups on wide machines.
+Ordered publication owns links, durability checks and claim release.
+The shared lift cache retains an estimated 16 MiB per shared sweep
+reader. Ordinary readers retain the 1 MiB estimate. Unix spool replay
+can use up to four readers with up to 16 MiB of output buffering.
+
 ## Profile individual functions
 
 Build a separate instrumented executable. The following example assumes an
