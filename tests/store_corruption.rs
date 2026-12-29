@@ -224,6 +224,18 @@ fn kind_of(root: &Path, path: &Path) -> String {
     parts.join("/")
 }
 
+/// These whole-image tables are derived caches. Match only their exact
+/// v1 paths after `kind_of` has replaced the two digests.
+fn rebuildable_image_table(kind: &str) -> bool {
+    let parts: Vec<_> = kind.split('/').collect();
+    matches!(
+        parts.as_slice(),
+        ["objects", shard, "#", "tables", "v1",
+         "callers-#.bin" | "evidence-forwarded-#.bin" | "landings-#.bin" | "libid-#.bin"]
+            if shard.len() == 2 && shard.bytes().all(|b| b.is_ascii_hexdigit())
+    )
+}
+
 struct Store {
     _scratch: Scratch,
     root: PathBuf,
@@ -910,6 +922,14 @@ fn damaged_store_files_are_reported_and_never_returned_as_content() -> Result<()
     // carry no returned content and are exempt.
     let mut silent = Vec::new();
     for (kind, entry) in &report {
+        // Every reader must keep its exact intact answer when only a
+        // rebuildable table changes. The violations check above rejects
+        // wrong content and panics. Also reject errors, misses and degraded
+        // answers here, leaving only Reaction::Unchanged.
+        if rebuildable_image_table(kind) {
+            assert_eq!(entry.detected, 0, "{kind} affected a public reader");
+            continue;
+        }
         // The sealed sweep manifest and its inventory (`.bin`) are content.
         let content = kind.ends_with(".bin")
             || kind.ends_with(".pack")
