@@ -11,7 +11,7 @@ HERE=Path(__file__).resolve().parent
 def check(image,build):
     with TemporaryDirectory() as d:
         for script,out in [("switches","tables"),("indirect","spill"),("decoder","dec"),
-                           ("registered","registered"),("codec_tables","vorbis")]:
+                           ("registered","registered"),("codec_tables","vorbis"),("blit","blit")]:
             target=Path(d)/out
             extra=[HERE/"registrations.json"] if script=="registered" else []
             subprocess.run([sys.executable,HERE/(script+".py"),image,build,*extra,target],check=True)

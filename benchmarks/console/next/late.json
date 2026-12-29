@@ -1,0 +1,30 @@
+{
+  "gamecube": {
+    "previously_unobserved_tested": 163,
+    "all_sites_tested": 226,
+    "failures": 0,
+    "synthetic_return_address": "0x800037f8",
+    "compiled_on_first_use": true
+  },
+  "wii": {
+    "previously_unobserved_tested": 165,
+    "all_sites_tested": 260,
+    "failures": 0,
+    "synthetic_return_address": "0x80004700",
+    "compiled_on_first_use": true
+  },
+  "ps2": {
+    "previously_unobserved_tested": 100,
+    "all_sites_tested": 141,
+    "failures": 0,
+    "synthetic_return_address": "0x1505d4",
+    "compiled_on_first_use": true
+  },
+  "xbox": {
+    "previously_unobserved_tested": 1078,
+    "all_sites_tested": 1459,
+    "failures": 0,
+    "synthetic_return_address": "0x11202",
+    "compiled_on_first_use": true
+  }
+}

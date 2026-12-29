@@ -20,7 +20,7 @@ CORRECT = {(0x100190,0x126ec0,"call"),(0x1001a8,0x135d98,"call")}
 def sets(k):
     previous, feeds, _ = compare.sets(k)
     if k == "xbox":
-        for group in ("tables", "spill", "dec", "registered", "vorbis"):
+        for group in ("tables", "spill", "dec", "registered", "vorbis", "blit"):
             feeds["next_" + group] = load(HERE/"xbox"/group/"xbox.json", k)
     elif k in ("gamecube","wii"):
         feeds["codec_slots"]=load(HERE/"nintendo/codec"/(k+".json"),k)

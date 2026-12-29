@@ -1,0 +1,59 @@
+{
+  "compiler": "cc (Ubuntu 13.3.0-6ubuntu2~24.04.2) 13.3.0",
+  "compile_seconds": 17.965975790997618,
+  "shards": 525,
+  "selected": [
+    118,
+    245,
+    117,
+    119,
+    20,
+    116,
+    4,
+    19,
+    233,
+    21
+  ],
+  "selected_hits": 43808833,
+  "total_hits": 44681658,
+  "samples": {
+    "base": [
+      {
+        "run_seconds": 3.7703954489843454,
+        "loop_seconds": 3.438589454992325
+      },
+      {
+        "run_seconds": 3.6925919290079037,
+        "loop_seconds": 3.381324034984573
+      },
+      {
+        "run_seconds": 3.548660522996215,
+        "loop_seconds": 3.2387185290135676
+      }
+    ],
+    "tuned": [
+      {
+        "run_seconds": 1.5257872809888795,
+        "loop_seconds": 1.2976458160119364
+      },
+      {
+        "run_seconds": 1.3673310350131942,
+        "loop_seconds": 1.1679401480068918
+      },
+      {
+        "run_seconds": 1.5798199900018517,
+        "loop_seconds": 1.366688244015677
+      }
+    ]
+  },
+  "medians": {
+    "run_seconds": {
+      "base": 3.6925919290079037,
+      "tuned": 1.5257872809888795
+    },
+    "loop_seconds": {
+      "base": 3.381324034984573,
+      "tuned": 1.2976458160119364
+    }
+  }
+}

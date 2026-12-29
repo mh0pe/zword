@@ -1,0 +1,226 @@
+{
+  "0x1aa4e8": {
+    "start": "0x1aa4b0",
+    "load": "0x1aa4b3",
+    "last": "0x1aa4e6",
+    "table": "0x1fd614",
+    "operand": "dword ptr [esp + 0x20]",
+    "indices": 8
+  },
+  "0x1aa767": {
+    "start": "0x1aa740",
+    "load": "0x1aa743",
+    "last": "0x1aa765",
+    "table": "0x1fd5f4",
+    "operand": "dword ptr [esp]",
+    "indices": 8
+  },
+  "0x1aba58": {
+    "start": "0x1aba2c",
+    "load": "0x1aba2f",
+    "last": "0x1aba56",
+    "table": "0x1fd5d4",
+    "operand": "dword ptr [esp + 0x20]",
+    "indices": 8
+  },
+  "0x1abced": {
+    "start": "0x1abca1",
+    "load": "0x1abca4",
+    "last": "0x1abce9",
+    "table": "0x1fd754",
+    "operand": "dword ptr [esp + 0x1c]",
+    "indices": 8
+  },
+  "0x1ac931": {
+    "start": "0x1ac8e5",
+    "load": "0x1ac8e8",
+    "last": "0x1ac92d",
+    "table": "0x1fd7f4",
+    "operand": "dword ptr [esp + 0x14]",
+    "indices": 8
+  },
+  "0x1ad23e": {
+    "start": "0x1ad219",
+    "load": "0x1ad21c",
+    "last": "0x1ad23c",
+    "table": "0x1fd894",
+    "operand": "ebp",
+    "indices": 8
+  },
+  "0x1ad5f9": {
+    "start": "0x1ad5cd",
+    "load": "0x1ad5d0",
+    "last": "0x1ad5f5",
+    "table": "0x1fd8b4",
+    "operand": "dword ptr [esp]",
+    "indices": 8
+  },
+  "0x1ad91f": {
+    "start": "0x1ad8fb",
+    "load": "0x1ad8fe",
+    "last": "0x1ad91d",
+    "table": "0x1fd914",
+    "operand": "dword ptr [esp]",
+    "indices": 8
+  },
+  "0x1ada44": {
+    "start": "0x1ada0d",
+    "load": "0x1ada10",
+    "last": "0x1ada40",
+    "table": "0x1fd934",
+    "operand": "dword ptr [esp]",
+    "indices": 8
+  },
+  "0x1adc01": {
+    "start": "0x1adbb8",
+    "load": "0x1adbbb",
+    "last": "0x1adbfd",
+    "table": "0x1fd9f4",
+    "operand": "dword ptr [esp + 0x24]",
+    "indices": 8
+  },
+  "0x1ae6cc": {
+    "start": "0x1adb79",
+    "first": "0x1adb98",
+    "resume": "0x1ae6b3",
+    "table": "0x1fd954",
+    "operand": "dword ptr [esp + 8]",
+    "indices": 8
+  },
+  "0x1aefb3": {
+    "start": "0x1aef81",
+    "load": "0x1aef84",
+    "last": "0x1aefb1",
+    "table": "0x1fda94",
+    "operand": "dword ptr [esp + 0x28]",
+    "indices": 8
+  },
+  "0x1af1fd": {
+    "start": "0x1af1db",
+    "load": "0x1af1e2",
+    "last": "0x1af1f9",
+    "table": "0x1fdab4",
+    "operand": "edx",
+    "indices": 8
+  },
+  "0x1af480": {
+    "start": "0x1af1db",
+    "first": "0x1af1fd",
+    "resume": "0x1af46b",
+    "table": "0x1fdab4",
+    "operand": "dword ptr [esp + 0x4c]",
+    "indices": 8
+  },
+  "0x1b05ed": {
+    "start": "0x1b05bc",
+    "load": "0x1b05bf",
+    "last": "0x1b05e9",
+    "table": "0x1fddb4",
+    "operand": "dword ptr [esp]",
+    "indices": 8
+  },
+  "0x1b0778": {
+    "start": "0x1b074f",
+    "load": "0x1b0752",
+    "last": "0x1b0775",
+    "table": "0x1fdbf4",
+    "operand": "dword ptr [esp + 8]",
+    "indices": 8
+  },
+  "0x1b0a5d": {
+    "start": "0x1b0a30",
+    "load": "0x1b0a33",
+    "last": "0x1b0a59",
+    "table": "0x1fdd94",
+    "operand": "dword ptr [esp + 4]",
+    "indices": 8
+  },
+  "0x1b0c65": {
+    "start": "0x1b0c3f",
+    "load": "0x1b0c42",
+    "last": "0x1b0c61",
+    "table": "0x1fdc34",
+    "operand": "dword ptr [esp]",
+    "indices": 8
+  },
+  "0x1b0e5d": {
+    "start": "0x1b0e30",
+    "load": "0x1b0e33",
+    "last": "0x1b0e59",
+    "table": "0x1fdd74",
+    "operand": "dword ptr [esp + 4]",
+    "indices": 8
+  },
+  "0x1b105d": {
+    "start": "0x1b1023",
+    "load": "0x1b1026",
+    "last": "0x1b1059",
+    "table": "0x1fdc14",
+    "operand": "dword ptr [esp]",
+    "indices": 8
+  },
+  "0x1b1365": {
+    "start": "0x1b131b",
+    "load": "0x1b131e",
+    "last": "0x1b1361",
+    "table": "0x1fdc54",
+    "operand": "dword ptr [esp + 0x50]",
+    "indices": 8
+  },
+  "0x1b23fd": {
+    "start": "0x1b23c4",
+    "load": "0x1b23c7",
+    "last": "0x1b23f9",
+    "table": "0x1fddd4",
+    "operand": "dword ptr [esp]",
+    "indices": 8
+  },
+  "0x1b26fd": {
+    "start": "0x1b26ce",
+    "load": "0x1b26d1",
+    "last": "0x1b26f9",
+    "table": "0x1fde14",
+    "operand": "dword ptr [esp]",
+    "indices": 8
+  },
+  "0x1b2821": {
+    "start": "0x1b27d8",
+    "first": "0x1b27ed",
+    "resume": "0x1b2810",
+    "table": "0x1fde34",
+    "operand": "dword ptr [esp]",
+    "indices": 8
+  },
+  "0x1b2af6": {
+    "start": "0x1b2add",
+    "load": "0x1b2ae5",
+    "last": "0x1b2af2",
+    "table": "0x1fde94",
+    "operand": "eax",
+    "indices": 8
+  },
+  "0x1b2cb6": {
+    "start": "0x1b2add",
+    "first": "0x1b2af6",
+    "resume": "0x1b2ca5",
+    "table": "0x1fde94",
+    "operand": "dword ptr [esp + 0xc]",
+    "indices": 8
+  },
+  "0x1b2dfa": {
+    "start": "0x1b2dc2",
+    "load": "0x1b2dc5",
+    "last": "0x1b2df6",
+    "table": "0x1fdeb4",
+    "operand": "dword ptr [esp + 4]",
+    "indices": 8
+  },
+  "0x1b2ffa": {
+    "start": "0x1b2fc2",
+    "load": "0x1b2fc5",
+    "last": "0x1b2ff6",
+    "table": "0x1fded4",
+    "operand": "dword ptr [esp + 4]",
+    "indices": 8
+  }
+}

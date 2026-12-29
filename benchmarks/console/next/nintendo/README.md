@@ -16,8 +16,8 @@ cold boot or exit.
 | Verified state blocks | 38 | 38 |
 | Verified framebuffers | 38 | 38 |
 | Ordered jump targets | 87 | 87 |
-| Process CPU seconds | 3.789 | 4.145 |
-| Gameplay CPU seconds | 0.945 | 0.938 |
+| Process CPU seconds | 3.932 | 4.230 |
+| Gameplay CPU seconds | 0.996 | 1.004 |
 
 Timings are single samples on a shared Linux CPU with guest C at `-O0` and
 the driver at `-O3`. Process CPU time spans generated execution and output

@@ -1,0 +1,216 @@
+--- nv2a_display.c
++++ fast_display.c
+@@ -27,7 +27,10 @@
+ #define GLFN(n) ((__typeof__(&n))get_api(#n))
+ static __thread int guest = -1;
+ static __thread unsigned cursor = 0, texaddr[4], texfmt[4];
++static __thread GLint saved_slot;
+ static __thread int enabled = 0;
++static __thread unsigned texture_words, extra_words, missing_packets;
++static __thread unsigned bad_ring, read_error, bad_format, bad_size, upload_count[4];
+ // Morton interleave for rectangular NV2A swizzled textures.
+ static unsigned spread(unsigned v, unsigned mask) {
+   unsigned result = 0;
+@@ -56,6 +59,7 @@
+   unsigned b = 0;
+   switch ((tf >> 8) & 255) {
+   case 0:
++  case 0x19:
+     b = 1;
+     format = GL_RED;
+     break;
+@@ -68,13 +72,16 @@
+     format = GL_RG;
+     break;
+   default:
++    bad_format++;
+     return 0;
+   }
+   if (w != (1 << ((tf >> 20) & 15)) || h != (1 << ((tf >> 24) & 15)) ||
+-      w > 1024 || h > 1024)
++      w > 1024 || h > 1024) {
++    bad_size++;
+     return 0;
++  }
+   unsigned size = w * h * b;
+-  if ((unsigned)addr < 0x80000000u || (unsigned)addr + size > 0x84000000u)
++  if ((unsigned)addr < 0x80000000u || (unsigned)addr > 0x84000000u - size)
+     return 0;
+   unsigned char *buf = malloc(size * 2);
+   if (!buf)
+@@ -121,11 +128,15 @@
+     return;
+   unsigned ring = 0;
+   if (pread(guest, &ring, 4, 0x2750e4) != 4 || ring < 0x80000000u ||
+-      ring > 0x83fc0000u)
++      ring > 0x83fc0000u) {
++    bad_ring++;
+     return;
++  }
+   unsigned buf[65536];
+-  if (pread(guest, buf, sizeof(buf), ring) != sizeof(buf))
++  if (pread(guest, buf, sizeof(buf), ring) != sizeof(buf)) {
++    read_error++;
+     return;
++  }
+   int found = 0;
+   if (!cursor) {
+     for (unsigned j = 0; j < 65534; j++) {
+@@ -140,12 +151,23 @@
+     if (!n || n + cursor >= 65536 || (x & 3))
+       break;
+     unsigned y = buf[cursor + 1];
+-    if (method >= 0x1b00 && method < 0x1c00) {
+-      unsigned u = (method >> 6) & 3;
+-      if ((method & 63) == 0)
+-        texaddr[u] = y;
+-      if ((method & 63) == 4)
+-        texfmt[u] = y;
++    // NV097 packets can update several consecutive texture registers.
++    // Non-increasing packets rewrite the same method on every word.
++    if (method < 0x1c00 && method + n * 4 > 0x1b00) {
++      for (unsigned k = 0; k < n; ++k) {
++        unsigned reg = method + ((x & 0x40000000u) ? 0 : 4 * k);
++        if (reg < 0x1b00 || reg >= 0x1c00)
++          continue;
++        unsigned u = (reg >> 6) & 3;
++        if ((reg & 63) <= 4) {
++          texture_words++;
++          extra_words += k > 0;
++        }
++        if ((reg & 63) == 0)
++          texaddr[u] = buf[cursor + 1 + k];
++        if ((reg & 63) == 4)
++          texfmt[u] = buf[cursor + 1 + k];
++      }
+     }
+     cursor += 1 + n;
+     if (method == 0x17fc && y) {
+@@ -156,13 +178,15 @@
+   if (found) {
+     int bits = 0;
+     for (int i = 0; i < 4; i++)
+-      if (texaddr[i])
++      if (texaddr[i] && (i != 0 || !saved_slot))
+         bits |= copy_texture(i, texaddr[i], texfmt[i]) << i;
+-    (void)bits;
++    for (unsigned unit = 0; unit < 4; ++unit)
++      upload_count[unit] += (bits >> unit) & 1;
++  } else {
++    missing_packets++;
+   }
+ }
+ 
+-static __thread int saved_slot;
+ static __thread GLint restore_swizzle[4];
+ // Fixture-specific combiner approximation. Unit zero still holds a glyph
+ // texture when only unit three supplies coordinates. A stale transparent
+@@ -181,7 +205,12 @@
+   GLFN(glGetIntegerv)(GL_ACTIVE_TEXTURE, &prev);
+   GLFN(glActiveTexture)(GL_TEXTURE0);
+   GLFN(glGetIntegerv)(GL_TEXTURE_BINDING_2D, &saved_slot);
++  GLint streamed = 0;
++  GLFN(glActiveTexture)(GL_TEXTURE3);
++  GLFN(glGetIntegerv)(GL_TEXTURE_BINDING_2D, &streamed);
+   GLFN(glActiveTexture)(prev);
++  if (saved_slot == streamed)
++    saved_slot = 0;
+   if (saved_slot) {
+     const GLint pass[4] = {GL_ONE, GL_ONE, GL_ONE, GL_ONE};
+     GLFN(glGetTextureParameteriv)
+@@ -200,17 +229,27 @@
+ // Preserve the real color attachment across the renderer's repeated
+ // 640x480 texture allocations. A real guest clear starts a new surface.
+ static unsigned char colors[640 * 480 * 4];
+-static __thread int has_color = 0;
++static __thread int has_color = 0, pending = 0;
+ static void save_color(void) {
+-  if (!enabled)
++  if (!enabled || !pending)
+     return;
+   GLint pack = 0;
+   GLFN(glGetIntegerv)(GL_PIXEL_PACK_BUFFER_BINDING, &pack);
+   if (pack)
+     return;
+   GLFN(glReadPixels)(0, 0, 640, 480, GL_RGBA, GL_UNSIGNED_BYTE, colors);
++  pending = 0;
+   has_color = 1;
+ }
++
++// Delay synchronous readback until the renderer releases or clears the
++// color attachment. GL draw order is preserved, including subpass clears.
++static void on_attachment(GLenum target, GLenum slot, GLenum kind,
++                          GLuint texture, GLint level) {
++  if (target == GL_FRAMEBUFFER && slot == GL_COLOR_ATTACHMENT0 && !texture)
++    save_color();
++  GLFN(glFramebufferTexture2D)(target, slot, kind, texture, level);
++}
+ static void on_image(GLenum target, GLint level, GLint internal, GLsizei w,
+                      GLsizei h, GLint border, GLenum fmt, GLenum type,
+                      const void *pixels) {
+@@ -262,6 +301,11 @@
+   XPutImage(out, win, DefaultGC(out, DefaultScreen(out)), image, 0, 0, 0, 0,
+             640, 480);
+   XFlush(out);
++  fprintf(stderr, "PACKETS %u %u %u %u\n", clears, texture_words, extra_words,
++          missing_packets);
++  fprintf(stderr, "UPLOADS %u %u %u %u %u %u %u %u %u\n", clears, bad_ring,
++          read_error, bad_format, bad_size, upload_count[0], upload_count[1],
++          upload_count[2], upload_count[3]);
+   fprintf(stderr, "SCANOUT %d %d %u\n", clears, draws, nonblack);
+ }
+ 
+@@ -273,10 +317,14 @@
+     enabled =
+         guest >= 0 && pread(guest, &tag, 4, 0x320d0) == 4 && tag == 0xa1e58955;
+     if (enabled) {
++      save_color();
+       present();
+       has_color = 0;
+       clears++;
+       draws = 0;
++      bad_ring = read_error = bad_format = bad_size = 0;
++      memset(upload_count, 0, sizeof upload_count);
++      texture_words = extra_words = missing_packets = 0;
+       cursor = 0;
+     }
+   }
+@@ -284,32 +332,34 @@
+ }
+ static void after_draw(void) {
+   restore_pass();
+-  save_color();
+   if (enabled) {
++    pending = 1;
+     draws++;
+   }
+ }
+ static void on_arrays(GLenum mode, GLint first, GLsizei count) {
+-  draw_begin();
+   choose_pass();
++  draw_begin();
+   GLFN(glDrawArrays)(mode, first, count);
+   after_draw();
+ }
+ static void on_multi(GLenum mode, const GLint *first, const GLsizei *count,
+                      GLsizei n) {
+-  draw_begin();
+   choose_pass();
++  draw_begin();
+   GLFN(glMultiDrawArrays)(mode, first, count, n);
+   after_draw();
+ }
+ static void on_range(GLenum mode, GLuint start, GLuint end, GLsizei count,
+                      GLenum type, const void *ptr) {
+-  draw_begin();
+   choose_pass();
++  draw_begin();
+   GLFN(glDrawRangeElements)(mode, start, end, count, type, ptr);
+   after_draw();
+ }
+ __eglMustCastToProperFunctionPointerType eglGetProcAddress(const char *sym) {
++  if (!strcmp(sym, "glFramebufferTexture2D"))
++    return (void *)on_attachment;
+   if (!strcmp(sym, "glClear"))
+     return (void *)on_clear;
+   if (!strcmp(sym, "glDrawArrays"))

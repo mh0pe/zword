@@ -23,6 +23,7 @@ python3 "$x/reference.py" "$device" "$image" "$level" "$scratch/trace"
 python3 "$x/play.py" "$image" "$level" "$module" "$device" "$scratch/trace" "$scratch/play.json"
 python3 "$x/timing.py" "$image" "$level" "$module" "$device" "$scratch/trace" "$scratch/timing.json"
 python3 "$x/tune.py" "$image" "$level" "$module" "$device" "$scratch/trace" "$scratch/tuning"
+python3 "$x/render_probe.py" "$image" "$module" "$scratch/render.json"
 python3 "$x/check_slices.py" "$image" "$scratch/build"
 ```
 
@@ -37,3 +38,11 @@ The timing comparison alternates dispatchers with the same compiled instruction 
 - `capture.py` samples named XBE slots from the dedicated Wine instance while the [Cxbx test](../render/README.md) runs. Run `python3 capture.py output.json /absolute/path/to/run --seconds 200` alongside the emulator. The captured registrations are in `registrations.json`. `registered.py` replays those slots using the original guest dispatch instructions. The copied video object uses a relocated scratch base. These are conditional calls, separate from a sampled gameplay trace.
 
 The manifests record observed targets for a pinned XBE. A hit establishes one destination for that instruction. It cannot prove that every possible path or selector was exercised.
+
+The [blitter tests](blit.py) recover the width-selected jump at 28 sites. Each uses all eight low-bit values with positive widths, checks the original table bytes, runs the guest selector and checks the live branch operand, transfer and resulting PC. Four are second-row latches. For those the harness runs the first jump and the next-row setup in two separate slices, keeping the original spill slot. It skips the body that processes the pixels between them.
+
+## Software renderer control
+
+Run `python3 "$x/render_probe.py" "$image" "$module" "$scratch/render.json"` after the build. This separate differential test uses the prior [SDL drawing suite](../../gaps/renderer/README.md). The Unicorn instance selects a Pentium III processor before memory mapping. A modern CPUID would advertise XGETBV, an instruction the console processor cannot execute. The generated C run answers only CPUID queries seen in the independent reference. It can load missing API entries through the existing same-image Zword module resolver. The gameplay driver has this resolver disabled.
+
+The [result](render.json) compares 246 stages, 15 pixel readbacks, 5,311 transfers, 99 sites, 225 distinct pairs and service counts. The test verifies every recorded pixel hash against a fresh reference and keeps the original executable bytes intact. This is a software rendering test with known colors and shapes. The NV2A scene is measured separately.

@@ -1,0 +1,55 @@
+{
+  "image": "10c7c715239ce10daca8679cd693af8e4f6867a40ab729269a05ff5cef50ab47",
+  "steps_per_triplet": 44681840,
+  "compile": "-O0 -std=c11 -fPIC",
+  "medians": {
+    "full": {
+      "binary_seconds": 5.189926901504805,
+      "index_seconds": 3.7829408585093915,
+      "ratio": 1.3719291671796883
+    },
+    "input_and_steps": {
+      "binary_seconds": 4.635971551993862,
+      "index_seconds": 3.4555895885059726,
+      "ratio": 1.341586271533544
+    }
+  },
+  "samples": {
+    "binary": [
+      {
+        "full": 5.2171357110200915,
+        "input_and_steps": 4.665401671984
+      },
+      {
+        "full": 5.162718091989518,
+        "input_and_steps": 4.6065414320037235
+      },
+      {
+        "full": 5.336859988994547,
+        "input_and_steps": 4.80385268900136
+      },
+      {
+        "full": 4.7974564579781145,
+        "input_and_steps": 4.304086978998384
+      }
+    ],
+    "index": [
+      {
+        "full": 3.9809715150186094,
+        "input_and_steps": 3.660125280992361
+      },
+      {
+        "full": 3.637079241016181,
+        "input_and_steps": 3.321678635009448
+      },
+      {
+        "full": 3.5268032729945844,
+        "input_and_steps": 3.223273988987785
+      },
+      {
+        "full": 3.928802476002602,
+        "input_and_steps": 3.5895005420024972
+      }
+    ]
+  }
+}
