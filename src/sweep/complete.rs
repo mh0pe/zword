@@ -3104,15 +3104,23 @@ mod tests {
     #[test]
     fn an_export_past_its_row_limit_says_why_it_starts_again_from_the_store() -> Result<()> {
         let store = Store::new(500);
-        let release = Arc::new((Mutex::new(false), Condvar::new()));
+        let release = Arc::new((Mutex::new(0_usize), Condvar::new()));
         let hook_release = Arc::clone(&release);
         let runner = store.runner(Some(Arc::new(move |index| {
             if index == 0 {
-                let (released, signal) = &*hook_release;
-                let (released, _) = signal
-                    .wait_timeout_while(lock(released), Duration::from_secs(20), |ready| !*ready)
-                    .unwrap();
-                assert!(*released, "the later rows should be stored first");
+                // Renew the watchdog only when the publication count advances.
+                let (published, signal) = &*hook_release;
+                let timeout = Duration::from_secs(20);
+                let mut seen = 0;
+                while seen <= 416 {
+                    let (count, _) = signal
+                        .wait_timeout_while(lock(published), timeout, |n| *n <= seen)
+                        .unwrap();
+                    let next = *count;
+                    drop(count);
+                    assert!(next > seen, "publication stalled at {seen} rows");
+                    seen = next;
+                }
             }
             None
         })));
@@ -3125,9 +3133,10 @@ mod tests {
                 ..SweepRunOptions::default()
             },
             &mut |update| {
-                if update.published > 416 {
-                    let (released, signal) = &*release;
-                    *lock(released) = true;
+                let (published, signal) = &*release;
+                let mut count = lock(published);
+                if update.published > *count {
+                    *count = update.published;
                     signal.notify_one();
                 }
             },
@@ -3135,6 +3144,7 @@ mod tests {
         )?;
         assert_eq!(report.stop_reason, SweepStopReason::Finished);
         assert_eq!(report.published, store.candidates);
+        assert_eq!(report.panicked, 0);
         assert!(staged.is_none() && !output.try_exists()?);
         assert_eq!(runner.export_lost(), Some("fresh export row limit reached"));
 
