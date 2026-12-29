@@ -1567,7 +1567,7 @@ impl ExportPackDigest {
         Ok((name, self.bytes, hex(&self.sha256)))
     }
 
-    pub(crate) fn verify_set(packs: &[Self], directory: &Path) -> Result<()> {
+    pub(crate) fn verify_set(packs: &[Self], directory: &Path, readers: usize) -> Result<()> {
         let metadata = fs::symlink_metadata(directory)?;
         ensure!(
             metadata.is_dir() && !crate::store::is_redirect(&metadata),
@@ -1585,10 +1585,37 @@ impl ExportPackDigest {
             }
         }
         ensure!(expected.is_empty(), "fresh export pack set is incomplete");
-        for pack in packs {
-            pack.verify(directory)?;
+        // The roster must match before opening any member. Each checked
+        // handle then supplies one whole digest. Keep the caller busy and
+        // fall back to inline reads if a helper cannot be started.
+        let verify = |group: &[Self]| group.iter().try_for_each(|pack| pack.verify(directory));
+        let readers = readers.clamp(1, 4);
+        if readers == 1 || packs.len() < 8 {
+            return verify(packs);
         }
-        Ok(())
+        std::thread::scope(|scope| {
+            let mut groups = packs.chunks(packs.len().div_ceil(readers));
+            let first = groups.next().expect("large pack set");
+            let mut handles = Vec::new();
+            let mut result = Ok(());
+            for group in groups {
+                match std::thread::Builder::new()
+                    .name("zword-pack-read".to_owned())
+                    .spawn_scoped(scope, move || verify(group))
+                {
+                    Ok(handle) => handles.push(handle),
+                    Err(_) => result = result.and(verify(group)),
+                }
+            }
+            result = result.and(verify(first));
+            for handle in handles {
+                let checked = handle
+                    .join()
+                    .unwrap_or_else(|_| Err(anyhow::anyhow!("export pack reader panicked")));
+                result = result.and(checked);
+            }
+            result
+        })
     }
 
     fn verify(&self, directory: &Path) -> Result<()> {
@@ -4929,8 +4956,31 @@ mod tests {
                 && segment.section.stored_len() == segment.raw as usize
         }));
         let receipt = writer.export_pack_digest()?;
-        ExportPackDigest::verify_set(&[receipt], &directory(&scratch.0, BINARY)?)?;
+        ExportPackDigest::verify_set(&[receipt], &directory(&scratch.0, BINARY)?, 1)?;
         read_all(&scratch.0, &samples)
+    }
+
+    #[test]
+    fn parallel_export_check_covers_every_pack_and_rejects_a_changed_roster() -> Result<()> {
+        let scratch = Scratch::new("parallel-pack-check");
+        let mut packs = Vec::new();
+        for address in 1..=11 {
+            let mut writer = BatchWriter::new(&scratch.0, BINARY)?;
+            writer.record_export_digest();
+            writer.append(stage(address, Kind::Graph, b"manifest", b"payload"))?;
+            writer.commit()?;
+            packs.push(writer.export_pack_digest()?);
+        }
+        let directory = directory(&scratch.0, BINARY)?;
+        ExportPackDigest::verify_set(&packs, &directory, 1)?;
+        ExportPackDigest::verify_set(&packs, &directory, 4)?;
+        assert!(ExportPackDigest::verify_set(&packs[..10], &directory, 4).is_err());
+        for i in 0..packs.len() {
+            packs[i].sha256[0] ^= 1;
+            assert!(ExportPackDigest::verify_set(&packs, &directory, 4).is_err());
+            packs[i].sha256[0] ^= 1;
+        }
+        Ok(())
     }
 
     #[test]

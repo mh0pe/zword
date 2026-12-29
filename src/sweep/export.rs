@@ -626,6 +626,7 @@ struct ExportEvidence {
     pack_directory: PathBuf,
     function_directory: PathBuf,
     packs: Vec<ExportPackDigest>,
+    readers: usize,
 }
 
 impl ExportEvidence {
@@ -637,7 +638,7 @@ impl ExportEvidence {
             path_absent(&self.function_directory),
             "fresh export has loose artifacts"
         );
-        ExportPackDigest::verify_set(&self.packs, &self.pack_directory)
+        ExportPackDigest::verify_set(&self.packs, &self.pack_directory, self.readers)
     }
 
     fn result_index(&self, rows: usize) -> Result<(PathBuf, sweep_results::ResultIndex)> {
@@ -732,7 +733,12 @@ impl PendingSpool {
         })
     }
 
+    #[cfg(test)]
     fn append(&mut self, encoded: &[u8]) -> Result<SpilledRow> {
+        self.append_row(encoded, None)
+    }
+
+    fn append_row(&mut self, encoded: &[u8], digest: Option<[u8; 32]>) -> Result<SpilledRow> {
         const MAX_SPOOL_BYTES: u64 = 4 * 1024 * 1024 * 1024;
         let bytes = encoded.len() as u64;
         let end = self
@@ -752,7 +758,7 @@ impl PendingSpool {
         let row = SpilledRow {
             offset: self.bytes,
             bytes,
-            sha256: Sha256::digest(encoded),
+            sha256: digest.unwrap_or_else(|| Sha256::digest(encoded)),
         };
         self.bytes = end;
         Ok(row)
@@ -785,6 +791,174 @@ impl PendingSpool {
             "fresh export spool row failed SHA-256 verification"
         );
         Ok(())
+    }
+}
+
+// Only the publisher writes the TSV. Readers borrow a contiguous prefix
+// of the reorder map until all its output has been consumed. At most two
+// chunks per reader, four readers, and 2 MiB per chunk (16 MiB total).
+#[cfg(unix)]
+#[derive(Default)]
+struct SpoolChunk<'a> {
+    rows: Vec<&'a PendingRow>,
+    bytes: Vec<u8>,
+    stream: Option<&'a SweepResult>,
+}
+
+#[cfg(unix)]
+impl<'a> SpoolChunk<'a> {
+    const LIMIT: usize = 2 << 20;
+
+    fn fill(&mut self, rows: &mut std::iter::Peekable<impl Iterator<Item = &'a PendingRow>>) {
+        let mut total = 0;
+        while self.rows.len() < 128
+            && let Some(&row) = rows.peek()
+        {
+            let size = match row {
+                PendingRow::Buffered(data) => data.len(),
+                PendingRow::Spilled(row) => usize::try_from(row.bytes).unwrap_or(usize::MAX),
+                // Give each checked row its own bounded writer.
+                PendingRow::Checked(_) => Self::LIMIT,
+            };
+            if size > Self::LIMIT || !self.rows.is_empty() && total + size > (256 << 10) {
+                break;
+            }
+            // A wide single row must not double a reused buffer past the
+            // limit. Limited handles growth separately on checked rows.
+            if size > (256 << 10) && !matches!(row, PendingRow::Checked(_)) {
+                self.bytes.reserve_exact(size);
+            }
+            self.rows.push(row);
+            rows.next();
+            total += size;
+        }
+    }
+
+    fn read(mut self, file: &fs::File, committed: Option<(&Path, &str)>) -> Result<Self> {
+        for row in self.rows.drain(..) {
+            match row {
+                PendingRow::Buffered(data) => self.bytes.extend_from_slice(data),
+                PendingRow::Spilled(row) => {
+                    let start = self.bytes.len();
+                    self.bytes.resize(start + row.bytes as usize, 0);
+                    let data = &mut self.bytes[start..];
+                    file.read_exact_at(data, row.offset)?;
+                    ensure!(
+                        Sha256::digest(&*data) == row.sha256,
+                        "fresh export spool row failed SHA-256 verification"
+                    );
+                }
+                PendingRow::Checked(result) => {
+                    let (root, binary_id) =
+                        committed.context("oversized export row is not committed")?;
+                    let mut full = false;
+                    let mut writer = Limited {
+                        bytes: &mut self.bytes,
+                        full: &mut full,
+                        limit: Self::LIMIT,
+                    };
+                    let status = write_row(&mut writer, root, binary_id, result);
+                    if full {
+                        // The ordinary checked writer restarts this whole
+                        // row. Never emit a partial speculative encoding.
+                        self.bytes.clear();
+                        self.stream = Some(result);
+                    } else {
+                        status?;
+                    }
+                }
+            }
+        }
+        Ok(self)
+    }
+
+    fn emit(&mut self, sink: &mut ExportSink, committed: Option<(&Path, &str)>) -> Result<()> {
+        if let Some(result) = self.stream.take() {
+            sink.write_checked(committed, result)?;
+        } else {
+            sink.write_pending(&self.bytes)?;
+            self.bytes.clear();
+        }
+        Ok(())
+    }
+}
+
+#[cfg(unix)]
+impl PendingSpool {
+    fn replay_prefix(
+        &self,
+        sink: &mut ExportSink,
+        pending: &BTreeMap<usize, PendingRow>,
+        next: usize,
+        committed: Option<(&Path, &str)>,
+        readers: usize,
+    ) -> Result<usize> {
+        type Job<'a> = (SpoolChunk<'a>, mpsc::SyncSender<Result<SpoolChunk<'a>>>);
+        let file = self.file.as_ref().expect("open export spool");
+        std::thread::scope(|scope| {
+            let (send, jobs) = mpsc::sync_channel::<Job<'_>>(2 * readers);
+            let jobs = Arc::new(Mutex::new(jobs));
+            let mut started = 0;
+            for _ in 0..readers {
+                let jobs = Arc::clone(&jobs);
+                let worker = std::thread::Builder::new()
+                    .name("zword-spool".to_owned())
+                    .spawn_scoped(scope, move || {
+                        loop {
+                            let job = jobs.lock().expect("spool queue poisoned").recv();
+                            let Ok((chunk, done)) = job else { break };
+                            if done
+                                .send(guarded_decode(|| chunk.read(file, committed)))
+                                .is_err()
+                            {
+                                break;
+                            }
+                        }
+                    });
+                if worker.is_err() {
+                    break;
+                }
+                started += 1;
+            }
+            drop(jobs);
+            if started == 0 {
+                return Ok(0);
+            }
+            let mut rows = pending
+                .iter()
+                .enumerate()
+                .map_while(|(i, (&index, row))| (index == next + i).then_some(row))
+                .fuse()
+                .peekable();
+            let mut queue = VecDeque::<mpsc::Receiver<Result<SpoolChunk<'_>>>>::new();
+            let mut count = 0;
+            while rows.peek().is_some() {
+                let mut chunk = if queue.len() == 2 * started {
+                    let mut chunk = queue.pop_front().expect("full queue").recv()??;
+                    chunk.emit(sink, committed)?;
+                    chunk
+                } else {
+                    SpoolChunk::default()
+                };
+                chunk.fill(&mut rows);
+                if chunk.rows.is_empty() {
+                    // A spill above the limit uses the serial streaming path.
+                    break;
+                }
+                count += chunk.rows.len();
+                let (done, result) = mpsc::sync_channel(1);
+                ensure!(
+                    send.send((chunk, done)).is_ok(),
+                    "spool readers disconnected"
+                );
+                queue.push_back(result);
+            }
+            drop(send);
+            for result in queue {
+                result.recv()??.emit(sink, committed)?;
+            }
+            Ok(count)
+        })
     }
 }
 
@@ -823,6 +997,7 @@ impl StagedPseudocodeExport {
         plan: ExportPlan,
         pack_directory: PathBuf,
         function_directory: PathBuf,
+        workers: usize,
     ) -> Result<Self> {
         ensure!(
             path_absent(&function_directory),
@@ -841,6 +1016,7 @@ impl StagedPseudocodeExport {
                 pack_directory,
                 function_directory,
                 packs: Vec::new(),
+                readers: workers.clamp(1, 4),
             },
             bulk: None,
             pending: BTreeMap::new(),
@@ -892,6 +1068,7 @@ impl StagedPseudocodeExport {
                 "fresh export row limit reached"
             );
             let pending = if buffered {
+                let digest = text.assembled.map(|(_, digest)| digest);
                 let encoded = text.into_row(result)?;
                 let bytes = self.pending_bytes + encoded.capacity();
                 if self.pending.len() < MAX_PENDING_ROWS && bytes <= MAX_PENDING_BYTES {
@@ -906,7 +1083,7 @@ impl StagedPseudocodeExport {
                         self.spool = Some(PendingSpool::open(&file.output)?);
                     }
                     let spool = self.spool.as_mut().expect("initialized export spool");
-                    PendingRow::Spilled(spool.append(&encoded)?)
+                    PendingRow::Spilled(spool.append_row(&encoded, digest)?)
                 }
             } else {
                 // The committed pack owns the text. Bound these heap-backed
@@ -932,6 +1109,37 @@ impl StagedPseudocodeExport {
             self.sink.write_checked(committed, result)?;
         }
         self.next_index += 1;
+        // A late gap in callee-first order can release almost the whole
+        // sweep at once. Keep small drains and non-positional I/O serial.
+        #[cfg(unix)]
+        if let Some(spool) = &self.spool
+            && self.evidence.readers > 1
+            && self.pending.len() >= 128
+            && self
+                .pending
+                .keys()
+                .take(128)
+                .copied()
+                .eq(self.next_index..self.next_index + 128)
+        {
+            let count = spool.replay_prefix(
+                &mut self.sink,
+                &self.pending,
+                self.next_index,
+                committed,
+                self.evidence.readers,
+            )?;
+            for _ in 0..count {
+                let (index, row) = self.pending.pop_first().expect("replayed pending row");
+                debug_assert_eq!(index, self.next_index);
+                match row {
+                    PendingRow::Buffered(encoded) => self.pending_bytes -= encoded.capacity(),
+                    PendingRow::Checked(_) => self.checked_pending -= 1,
+                    PendingRow::Spilled(_) => {}
+                }
+                self.next_index += 1;
+            }
+        }
         while let Some(pending) = self.pending.remove(&self.next_index) {
             match pending {
                 PendingRow::Buffered(encoded) => {
@@ -1150,8 +1358,9 @@ pub(super) struct FreshText {
     body: Option<Vec<u8>>,
     // Release credit after dropping the body.
     wide: Option<WideText>,
-    // When present, body holds a complete TSV row for this sweep status.
-    assembled: Option<SweepResultStatus>,
+    // The worker hashes the completed row while it is still hot. The
+    // publisher can spill it unchanged, and replay verifies the bytes read.
+    assembled: Option<(SweepResultStatus, [u8; 32])>,
     library_types: Option<crate::decompile::library_types::TypeCounts>,
     return_value: Option<DroppedReturn>,
 }
@@ -1216,7 +1425,9 @@ impl FreshText {
         matches!(
             result.status,
             SweepResultStatus::Complete | SweepResultStatus::Partial
-        ) && self.assembled.is_none_or(|status| status == result.status)
+        ) && self
+            .assembled
+            .is_none_or(|(status, _)| status == result.status)
             && Some(self.artifact_id.as_str()) == result.decompilation_artifact_id.as_deref()
             && Some(self.graph_artifact_id.as_str()) == result.graph_artifact_id.as_deref()
             && Some(self.status) == result.decompilation_status
@@ -1259,8 +1470,8 @@ impl FreshText {
             Ok(self.details(pin))
         });
         if assembled.is_ok() && !full && encoded.capacity() <= MAX_FRESH_TEXT_BYTES {
+            self.assembled = Some((result.status, Sha256::digest(&encoded)));
             self.body = Some(encoded);
-            self.assembled = Some(result.status);
         }
     }
 
@@ -1473,14 +1684,14 @@ impl Chunk {
 // result, rather than waiting forever for a missing slot on a shared channel.
 type Job = (Chunk, mpsc::SyncSender<Result<Chunk>>);
 
-fn guarded_decode(decode: impl FnOnce() -> Result<Chunk>) -> Result<Chunk> {
+fn guarded_decode<T>(decode: impl FnOnce() -> Result<T>) -> Result<T> {
     std::panic::catch_unwind(std::panic::AssertUnwindSafe(decode))
         .map_err(|_| anyhow::anyhow!("export reader panicked"))?
 }
 
 #[test]
 fn reader_panic_is_an_export_error() {
-    assert!(guarded_decode(|| panic!("injected decoder panic")).is_err());
+    assert!(guarded_decode::<Chunk>(|| panic!("injected decoder panic")).is_err());
 }
 
 #[test]
@@ -2311,6 +2522,69 @@ mod tests {
         Ok(())
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn parallel_spool_stops_at_gap_streams_wide_rows_and_rejects_damage() -> Result<()> {
+        let scratch = Scratch::new("parallel-spool");
+        let output = scratch.0.join("export.tsv");
+        let mut spool = PendingSpool::open(&output)?;
+        let mut pending = BTreeMap::new();
+        let mut expected = Vec::new();
+        // More jobs than slots, in reverse file order. Include a checked
+        // row that exceeds the chunk budget and must restart on the writer.
+        let checked = SweepResult {
+            address: 512,
+            status: SweepResultStatus::Unsupported,
+            graph_status: None,
+            graph_artifact_id: Some("a".repeat(SpoolChunk::LIMIT + 1)),
+            decompilation_status: None,
+            decompilation_artifact_id: None,
+            error: None,
+            assumptions: None,
+        };
+        let committed = Some((scratch.0.as_path(), "test"));
+        for i in (0..1280).rev() {
+            let data = format!("{i}\n").into_bytes();
+            let row = match i {
+                0 => PendingRow::Buffered(data),
+                512 => PendingRow::Checked(Box::new(checked.clone())),
+                _ => PendingRow::Spilled(spool.append_row(&data, Some(Sha256::digest(&data)))?),
+            };
+            pending.insert(i, row);
+        }
+        pending.insert(1281, PendingRow::Buffered(b"past gap".to_vec()));
+        for i in 0..1280 {
+            if i == 512 {
+                write_row(&mut expected, &scratch.0, "test", &checked)?;
+            } else {
+                writeln!(expected, "{i}")?;
+            }
+        }
+        let mut sink = ExportSink::File(ExportFile::open(&output)?);
+        assert_eq!(
+            spool.replay_prefix(&mut sink, &pending, 0, committed, 4)?,
+            1280
+        );
+        let ExportSink::File(file) = sink else {
+            unreachable!()
+        };
+        assert!(file.publish(|| true)?);
+        assert_eq!(fs::read(&output)?, expected);
+
+        // Offset zero belongs to the last spilled row. Earlier output is
+        // still private when that verification fails.
+        spool.file.as_ref().unwrap().write_all_at(b"!", 0)?;
+        let damaged = scratch.0.join("damaged.tsv");
+        let mut sink = ExportSink::File(ExportFile::open(&damaged)?);
+        let error = spool
+            .replay_prefix(&mut sink, &pending, 0, committed, 4)
+            .unwrap_err();
+        assert!(error.to_string().contains("failed SHA-256 verification"));
+        drop(sink);
+        assert!(!damaged.try_exists()?);
+        Ok(())
+    }
+
     #[test]
     fn spool_rejects_changed_row_bytes() -> Result<()> {
         let scratch = Scratch::new("export-spool-integrity");
@@ -2398,7 +2672,7 @@ mod tests {
                 write_fresh_row(&mut expected, &result, &text)?;
                 text.assemble(&result);
                 if expected.len() <= MAX_FRESH_TEXT_BYTES {
-                    assert_eq!(text.assembled, Some(status));
+                    assert_eq!(text.assembled, Some((status, Sha256::digest(&expected))));
                     assert!(text.body.as_ref().unwrap().capacity() <= MAX_FRESH_TEXT_BYTES);
                 } else {
                     assert_eq!(text.assembled, None);
@@ -2465,7 +2739,10 @@ mod tests {
         assert_eq!(prepared.body.as_ref().unwrap().len(), MAX_FRESH_TEXT_BYTES);
         prepared.body = body;
         prepared.assemble(&result);
-        assert_eq!(prepared.assembled, Some(result.status));
+        assert_eq!(
+            prepared.assembled,
+            Some((result.status, Sha256::digest(&written)))
+        );
         let mut direct = Vec::new();
         write_fresh_row(&mut direct, &result, &prepared).unwrap();
         assert_eq!(direct, written);

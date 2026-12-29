@@ -43,15 +43,31 @@ const RETRY_BACKOFF: Duration = Duration::from_millis(100);
 const MAX_RETRY_BACKOFF: Duration = Duration::from_secs(2);
 const PUBLISH_ATTEMPTS: u32 = 3;
 const MIN_CONSECUTIVE_TRANSIENT_ERRORS: usize = 8;
-/// One group being published and one group waiting for the publisher.
-const MAX_QUEUED_PUBLICATIONS: usize = 2;
+/// One group being published and at least one more waiting for it.
+const MIN_PUBLICATION_CREDITS: usize = 2;
+
+/// Serialize independent groups before the one ordered link/sync stage.
+/// Larger pools would otherwise stop dispatching whenever two pack
+/// writers are busy. At most six groups may own publication credits.
+fn publication_lanes(workers: usize) -> usize {
+    match workers {
+        0..=2 => 1,
+        3..=23 => 2,
+        24..=47 => 4,
+        _ => 6,
+    }
+}
+
+fn publication_credits(workers: usize) -> usize {
+    publication_lanes(workers).max(MIN_PUBLICATION_CREDITS)
+}
 /// Bytes of staged packs that rows waiting for a full publication group may
 /// hold. Past it the whole batches among them are published as a smaller
 /// group: a group is bounded by what it holds in memory, not only by its
 /// row count, and is never smaller than one batch.
 ///
 /// This bounds the rows the coordinator has received, and only while it can
-/// publish: not while both publication credits of a pipelined export are in
+/// publish: not while all publication credits of a pipelined export are in
 /// use, and not while a private bulk export collects its whole roster (at
 /// most two full groups, which that producer needs in memory at once).
 /// [`MAX_PENDING_STAGED_BYTES`] bounds what is finished and not yet handed
@@ -390,7 +406,7 @@ fn publication_target(pipelined: bool, workers: usize, budget: usize) -> usize {
     }
     MAX_GROUP_STAGED_BYTES
         .saturating_mul(workers.clamp(1, 4))
-        .min(budget / (MAX_QUEUED_PUBLICATIONS + 2))
+        .min(budget / (publication_credits(workers) + 2))
         .max(MAX_GROUP_STAGED_BYTES)
 }
 
@@ -399,8 +415,14 @@ fn pipelined_publication_groups_respect_memory_and_serial_limits() {
     let base = MAX_GROUP_STAGED_BYTES;
     assert_eq!(publication_target(false, 16, 16 * base), base);
     assert_eq!(publication_target(true, 2, 16 * base), 2 * base);
-    assert_eq!(publication_target(true, 64, 16 * base), 4 * base);
-    assert_eq!(publication_target(true, 64, 8 * base), 2 * base);
+    assert_eq!(publication_target(true, 16, 16 * base), 4 * base);
+    assert_eq!(publication_target(true, 64, 16 * base), 2 * base);
+    assert_eq!(publication_target(true, 64, 8 * base), base);
+    for workers in 1..=MAX_SWEEP_WORKERS {
+        let credits = publication_credits(workers);
+        assert!((2..=6).contains(&credits));
+        assert!(publication_target(true, workers, 16 * base) * (credits + 2) <= 16 * base);
+    }
 }
 
 #[test]
@@ -1173,7 +1195,7 @@ struct PublicationPipeline<'scope, 'run> {
 
 impl PublicationPipeline<'_, '_> {
     fn ready(&self) -> bool {
-        self.queued < MAX_QUEUED_PUBLICATIONS
+        self.queued < self.submit.len().max(MIN_PUBLICATION_CREDITS)
     }
 }
 
@@ -1286,6 +1308,7 @@ impl SweepRunner {
                     plan.clone(),
                     pack_dir,
                     function.parent()?.to_owned(),
+                    options.pool_workers(),
                 )
                 .map_err(|error| {
                     let _ = self.export_lost.set(format!("{error:#}"));
@@ -2156,16 +2179,16 @@ impl SweepRunner {
     ) -> Result<PublicationPipeline<'scope, 'run>> {
         // Each preparer can wait for its pack's durability while the other
         // assembles the next group. Limit this to larger worker pools.
-        let preparers = if workers >= 3 { 2 } else { 1 };
+        let preparers = publication_lanes(workers);
         let mut submit = Vec::with_capacity(preparers);
         let mut staged = Vec::with_capacity(preparers);
         let (done, receipts) = mpsc::channel();
-        // The coordinator still owns just two publication credits across
+        // The coordinator limits outstanding publication credits across
         // all lanes. Separate receivers make a missing early completion
         // observable even when a later preparer is still alive.
         for lane in 0..preparers {
             let input_capacity = if preparers == 1 {
-                MAX_QUEUED_PUBLICATIONS
+                MIN_PUBLICATION_CREDITS
             } else {
                 1
             };
