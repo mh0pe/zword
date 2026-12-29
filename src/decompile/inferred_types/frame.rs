@@ -8,6 +8,23 @@ use super::{BinaryOp, Decl, Inferred, Pass, User};
 use crate::ir::{Effect, Location, Value as IrValue};
 use crate::ssa::Variable;
 
+// Linear search avoids the overhead of binary search on tiny frames.
+const FRAME_INDEX_THRESHOLD: usize = 16;
+
+/// The caller sorts and deduplicates the escaping offsets once. An
+/// aggregate stops at the first offset at or past its end. A scalar
+/// skips its own start. Compare directly to avoid adding one to i64::MAX.
+#[inline]
+fn frame_boundary(offsets: &[i64], target: i64, strict: bool) -> Option<i64> {
+    let before = |at: i64| if strict { at <= target } else { at < target };
+    if offsets.len() < FRAME_INDEX_THRESHOLD {
+        offsets.iter().copied().find(|&at| !before(at))
+    } else {
+        let index = offsets.partition_point(|&at| before(at));
+        offsets.get(index).copied()
+    }
+}
+
 /// A frame slot or a fixed-address global the text names.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Named {
@@ -864,17 +881,11 @@ impl Pass<'_> {
                     // to the next address let go of beyond them: the
                     // parameter may be the first of an array of the
                     // structure (`const struct timespec times[2]`).
-                    (None, Some(end)) => lets_go
-                        .iter()
-                        .copied()
-                        .find(|&other| other >= end)
+                    (None, Some(end)) => frame_boundary(&lets_go, end, false)
                         .unwrap_or(top)
                         .min(top)
                         .max(end),
-                    (None, None) => lets_go
-                        .iter()
-                        .copied()
-                        .find(|&other| other > offset)
+                    (None, None) => frame_boundary(&lets_go, offset, true)
                         .unwrap_or(top)
                         .min(top),
                 }
@@ -2134,5 +2145,32 @@ impl Pass<'_> {
             .filter(|(_, bad)| *bad)
             .map(|(&(offset, _), _)| Place::Frame(offset))
             .collect()
+    }
+}
+
+#[test]
+fn frame_boundaries_match_linear_search_around_the_threshold() {
+    let threshold = FRAME_INDEX_THRESHOLD;
+    for len in [0, 1, threshold - 1, threshold, threshold + 1, 64] {
+        let mut offsets: Vec<i64> = (0..len).map(|i| (i as i64 - 8) * 8).collect();
+        if len > 2 {
+            offsets[0] = i64::MIN;
+            offsets[2] = offsets[1];
+            offsets[len - 1] = i64::MAX;
+        }
+        for target in offsets
+            .iter()
+            .flat_map(|&at| [at.saturating_sub(1), at, at.saturating_add(1)])
+            .chain([i64::MIN, -1, 0, 1, i64::MAX])
+        {
+            assert_eq!(
+                frame_boundary(&offsets, target, false),
+                offsets.iter().copied().find(|&at| at >= target)
+            );
+            assert_eq!(
+                frame_boundary(&offsets, target, true),
+                offsets.iter().copied().find(|&at| at > target)
+            );
+        }
     }
 }
