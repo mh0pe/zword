@@ -16,6 +16,8 @@ The three source projects are [Wiicross 1.01](https://github.com/gameblabla/wiic
 | PS2 | Dungeon Game | 781 | 316 | 40.5% | 5 | 20,480 |
 | Total | 4 builds | 6,376 | 1,955 | 30.7% | 23 | 326,328 |
 
+**Baseline on the 17 complete-routine selections.** The original `zword decompile --emit-c` produced six compilable Xbox files, each marked partial. It emitted no C for the six Nintendo or five PS2 routines. The companion translator compiled and ran all 17 with explicit machine state. These are different C interfaces. The baseline comparison measures object generation only and skips the six inline regions. See [per-entry baseline results](baseline.json).
+
 **What compiled.** Every candidate from the discovery rules below went through strict translation with a 512-node cap, including reachable direct callees. Each accepted translation generated a nonempty object file with GCC 13.3 at `-O0`. There were no compiler rejections after strict translation. The remaining 4,421 entries were rejected before compilation. Unmodeled instructions, unresolved indirect transfers and reaching the node limit can all occur in the same graph. A branch and its EE delay slot count as one node. The compiler can accept loops, functions with no return and dispatch paths that would fail at runtime. The `with_return` field counts compiled candidates with a return seen by the intraprocedural analysis, which stops at calls.
 
 **How candidates were counted.** For Nintendo we used distinct relative branch-and-link destinations in DOL text other than the next address. Xbox used Capstone 5.0.9 linear disassembly and direct call destinations inside executable sections. PS2 used distinct defined, nonempty ELF function symbol addresses. Indirect-only functions can be absent. Embedded data, thunks and internal labels can produce extra candidates. Each population includes library code. Different compilers, symbols and discovery methods make these numbers build-specific. The initial 128-address sample per build is superseded by this census. Per-entry results can be regenerated with `coverage_sample.py`. The digest in the report covers each platform's entries serialized by Python with sorted keys and compact JSON separators.
@@ -81,6 +83,7 @@ python3 benchmarks/console/ps2.py "$ZWORD_CONSOLE" "$fixtures/ps2"
 python3 benchmarks/console/xbox.py "$ZWORD_CONSOLE" "$fixtures/xbox"
 python3 benchmarks/console/power.py --bin "$ZWORD_CONSOLE" --cache "$fixtures/ppc"
 python3 benchmarks/console/conformance.py "$ZWORD_CONSOLE"
+python3 benchmarks/console/baseline.py target/debug/zword "$fixtures"
 python3 benchmarks/console/native_probe.py
 python3 benchmarks/console/lean_native.py
 python3 benchmarks/console/coverage_sample.py "$ZWORD_CONSOLE" "$fixtures" --count 10000

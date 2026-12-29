@@ -130,7 +130,7 @@ pub fn dol(data: &[u8]) -> Res<Image> {
         }
         let p = word(data, 4 * idx)? as usize;
         let va = word(data, 0x48 + 4 * idx)?;
-        if p < 0x100 || (idx < 7 && (va % 4 != 0 || n % 4 != 0)) {
+        if p < 0x100 || (idx < 7 && (!va.is_multiple_of(4) || !n.is_multiple_of(4))) {
             return Err("bad DOL section offset or code alignment".into());
         }
         let bytes = span(data, p, n)?;
@@ -143,7 +143,7 @@ pub fn dol(data: &[u8]) -> Res<Image> {
             found = true
         }
     }
-    if !found || entry % 4 != 0 {
+    if !found || !entry.is_multiple_of(4) {
         return Err("DOL entry outside aligned code".into());
     }
     // A single DOL BSS range may cover initialized small data. Clear its gaps only.
@@ -180,7 +180,7 @@ pub fn rel(data: &[u8], base: u32) -> Res<Image> {
     span(data, 0, header)?;
     let count = word(data, 12)? as usize;
     let table = word(data, 16)? as usize;
-    if id == 0 || !(2..=256).contains(&count) || table < header || table % 4 != 0 {
+    if id == 0 || !(2..=256).contains(&count) || table < header || !table.is_multiple_of(4) {
         return Err("bad REL section table".into());
     }
     span(data, table, count * 8)?;
@@ -194,7 +194,7 @@ pub fn rel(data: &[u8], base: u32) -> Res<Image> {
     } else {
         word(data, 68)?.max(4)
     };
-    if !align.is_power_of_two() || !b_align.is_power_of_two() || base % align != 0 {
+    if !align.is_power_of_two() || !b_align.is_power_of_two() || !base.is_multiple_of(align) {
         return Err("bad REL alignment".into());
     }
     let end = checked_end(base, data.len())?;
@@ -258,7 +258,7 @@ pub fn rel(data: &[u8], base: u32) -> Res<Image> {
         }
         let (a, bytes) = &image.sections[index(s)?];
         let off = word(data, 52 + 4 * i)?;
-        if !code[s as usize] || off % 4 != 0 || off as usize >= bytes.len() {
+        if !code[s as usize] || !off.is_multiple_of(4) || off as usize >= bytes.len() {
             return Err("invalid REL entry".into());
         }
         if i == 0 {
@@ -269,7 +269,7 @@ pub fn rel(data: &[u8], base: u32) -> Res<Image> {
     let imports = word(data, 40)? as usize;
     let bytes = word(data, 44)? as usize;
     let reloc = word(data, 36)? as usize;
-    if bytes % 8 != 0
+    if !bytes.is_multiple_of(8)
         || bytes > 256 * 8
         || (bytes != 0 && (imports < table + 8 * count || reloc < imports + bytes))
     {

@@ -110,12 +110,11 @@ pub fn load(data: &[u8]) -> Res<Image> {
                 if let Some(name) = names
                     .get(w(q)? as usize..)
                     .and_then(|s| s.get(..s.iter().take(1024).position(|c| *c == 0)?))
+                    && !name.is_empty()
                 {
-                    if !name.is_empty() {
-                        symbols
-                            .entry(addr)
-                            .or_insert_with(|| String::from_utf8_lossy(name).into_owned());
-                    }
+                    symbols
+                        .entry(addr)
+                        .or_insert_with(|| String::from_utf8_lossy(name).into_owned());
                 }
             }
         }
@@ -421,7 +420,7 @@ fn cop1(w: u32, dest: u32) -> Res<Step> {
         8 if t < 4 => return Ok(branch(format!("s->ee_cc == {}u", t & 1), dest, t >= 2, 0)),
         20 if f == 0x20 && t == 0 => format!("s->ee_f[{h}]=ee_asu((float)(i32)s->ee_f[{d}]);"),
         16 => match f {
-            0x05 | 0x06 | 0x07 if t == 0 => format!(
+            0x05..=0x07 if t == 0 => format!(
                 "s->ee_f[{h}]=s->ee_f[{d}] {};",
                 ["& 0x7fffffffu", "", "^ 0x80000000u"][(f - 5) as usize]
             ),
