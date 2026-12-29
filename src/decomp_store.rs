@@ -1959,6 +1959,30 @@ pub(crate) fn visit_capsule_lines(
     visit_verified_lines(storage, &manifest, artifact_id, graph_artifact_id, visit)
 }
 
+thread_local! {
+    // One initialized buffer per export thread. Only the freshly read prefix
+    // is ever passed on to verification or decoding.
+    static LINE_SCRATCH: std::cell::Cell<Vec<u8>> = const { std::cell::Cell::new(Vec::new()) };
+}
+
+struct LineScratch(Vec<u8>);
+
+impl LineScratch {
+    fn take() -> Self {
+        // The visitor can reenter export. Own the allocation across callbacks
+        // so a nested visitor gets independent storage.
+        Self(LINE_SCRATCH.take())
+    }
+}
+
+impl Drop for LineScratch {
+    fn drop(&mut self) {
+        if self.0.capacity() <= MAX_CHUNK_BYTES {
+            let _ = LINE_SCRATCH.try_with(|slot| slot.set(std::mem::take(&mut self.0)));
+        }
+    }
+}
+
 fn visit_verified_lines(
     mut storage: BlobStorage,
     manifest: &Manifest,
@@ -1970,14 +1994,14 @@ fn visit_verified_lines(
         graph_artifact_id == Some(manifest.graph_artifact_id.as_str()),
         "decompilation graph does not match the sweep result"
     );
-    let mut scratch = Vec::new();
-    for chunk in &manifest.chunks {
-        if manifest.line_encoding == Some(line_codec::LINE_ENCODING) {
+    if manifest.line_encoding == Some(line_codec::LINE_ENCODING) {
+        let mut scratch = LineScratch::take();
+        for chunk in &manifest.chunks {
             // An export walks each chunk once. Avoid filling the interactive
             // page cache and allocating a SourceLine and token vector per line.
-            storage.read_blob_into(&chunk.blob, &mut scratch)?;
-            verify_chunk(&chunk.blob, &scratch)?;
-            let lines = line_codec::verified_text(&scratch, MAX_DECOMPILATION_PAGE_LINES)?;
+            let bytes = storage.read_blob_into(&chunk.blob, &mut scratch.0)?;
+            verify_chunk(&chunk.blob, bytes)?;
+            let lines = line_codec::verified_text(bytes, MAX_DECOMPILATION_PAGE_LINES)?;
             ensure!(
                 lines.len() == chunk.line_count,
                 "pseudocode chunk has an unexpected line count"
@@ -1985,8 +2009,10 @@ fn visit_verified_lines(
             for text in lines {
                 visit(text)?;
             }
-            continue;
         }
+        return Ok(manifest.summary(artifact_id));
+    }
+    for chunk in &manifest.chunks {
         let decoded = storage.read_line_chunk(&chunk.blob, manifest.line_encoding)?;
         ensure!(
             decoded.len() == chunk.line_count,
@@ -2061,18 +2087,32 @@ impl BlobStorage {
         Ok(bytes)
     }
 
-    fn read_blob_into(&mut self, blob: &SemanticBlob, bytes: &mut Vec<u8>) -> Result<()> {
+    fn read_blob_into<'a>(
+        &mut self,
+        blob: &SemanticBlob,
+        bytes: &'a mut Vec<u8>,
+    ) -> Result<&'a [u8]> {
         // The size comes from the manifest. Memory grows with the bytes
         // actually read, so a manifest that claims 256 MiB over a small
         // file costs what the file holds, not what it claims.
         const FIRST_READ: u64 = 1024 * 1024;
-        bytes.clear();
         if blob.bytes <= FIRST_READ
             && let Self::Batch(reader) = self
         {
-            bytes.resize(blob.bytes as usize, 0);
-            return reader.read_blob_at(blob.pack_offset, bytes);
+            let n = blob.bytes as usize;
+            // read_blob_at fills the entire slice or fails. Keep earlier
+            // initialization even across shorter rows to avoid zeroing it again.
+            if bytes.len() < n {
+                if bytes.capacity() > MAX_CHUNK_BYTES / 2 && n <= MAX_CHUNK_BYTES {
+                    bytes.reserve_exact(n - bytes.len());
+                }
+                bytes.resize(n, 0);
+            }
+            let prefix = &mut bytes[..n];
+            reader.read_blob_at(blob.pack_offset, prefix)?;
+            return Ok(prefix);
         }
+        bytes.clear();
         bytes.reserve_exact(blob.bytes.min(FIRST_READ) as usize);
         self.seek_blob(blob, 0)?
             .take(blob.bytes)
@@ -2081,7 +2121,7 @@ impl BlobStorage {
             bytes.len() as u64 == blob.bytes,
             "semantic blob is shorter than its manifest says"
         );
-        Ok(())
+        Ok(bytes)
     }
 }
 
@@ -15078,6 +15118,77 @@ mod tests {
                 "profile 36 output moved; the artifacts are now:\n{listing}"
             );
         }
+        Ok(())
+    }
+
+    #[test]
+    fn line_scratch_reuses_initialized_bytes_across_reentry_and_unwind() {
+        let mut outer = LineScratch::take();
+        outer.0 = vec![11; 512];
+        let ptr = outer.0.as_ptr();
+        let result = std::panic::catch_unwind(|| {
+            let mut nested = LineScratch::take();
+            assert!(nested.0.is_empty());
+            nested.0.resize(16, 22);
+            panic!("visitor failed");
+        });
+        assert!(result.is_err());
+        let returned = LineScratch::take();
+        assert_eq!(returned.0, [22; 16]);
+        assert_eq!(outer.0, [11; 512]);
+        drop(returned);
+        drop(outer);
+        let mut next = LineScratch::take();
+        assert_eq!(next.0.as_ptr(), ptr);
+        assert_eq!(next.0.len(), 512);
+        next.0.resize(MAX_CHUNK_BYTES + 1, 0);
+        drop(next);
+        assert_eq!(LineScratch::take().0.capacity(), 0);
+    }
+
+    #[test]
+    fn line_scratch_checks_only_fresh_complete_prefixes() -> Result<()> {
+        let root = TestStore::new()?;
+        let data = b"abcdefghij";
+        let mut entry = batch_pack::EntryEncoder::new();
+        entry.write_column(batch_pack::COLUMN_GENERAL, &data[..4])?;
+        entry.write_column(batch_pack::COLUMN_EXTRA, &data[4..])?;
+        let kind = batch_pack::Kind::Semantic;
+        let mut writer = batch_pack::BatchWriter::new(&root.0, BINARY_ID)?;
+        writer.append(entry.finish(ENTRY, kind, b"{}".to_vec())?)?;
+        writer.commit()?;
+        let directory = batch_pack::directory(&root.0, BINARY_ID)?;
+        let located = batch_pack::find(&directory, ENTRY, kind, None)?
+            .pop()
+            .context("expected test entry")?;
+        let (_, reader) = located.open(1024, false)?;
+        let mut storage = BlobStorage::Batch(Box::new(reader));
+        let mut scratch = vec![0xff; 32];
+        let mut blob = SemanticBlob {
+            sha256: String::new(),
+            bytes: 0,
+            page_hashes: Vec::new(),
+            derived: false,
+            pack_offset: 0,
+        };
+        for range in [0..10, 1..3, 2..10, 6..6] {
+            let expected = &data[range.clone()];
+            blob.sha256 = format!("{:x}", Sha256::digest(expected));
+            blob.bytes = expected.len() as u64;
+            blob.pack_offset = range.start as u64;
+            let read = storage.read_blob_into(&blob, &mut scratch)?;
+            assert_eq!(read, expected);
+            verify_chunk(&blob, read)?;
+            assert_eq!(scratch.len(), 32);
+            assert_eq!(scratch[31], 0xff);
+        }
+        blob.bytes = 5;
+        assert!(storage.read_blob_into(&blob, &mut scratch).is_err());
+        blob.bytes = 4;
+        let read = storage.read_blob_into(&blob, &mut scratch)?;
+        assert_eq!(read, b"ghij");
+        assert!(verify_chunk(&blob, read).is_err());
+        assert_eq!(storage.read_blob(&blob)?, b"ghij");
         Ok(())
     }
 

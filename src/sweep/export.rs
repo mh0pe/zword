@@ -1174,27 +1174,32 @@ impl FreshText {
     }
 }
 
-// One active chunk per reader and at most two queued ahead. A large row is streamed by
-// the coordinator with the original verifier, without a new row-size limit.
-const CHUNK_BYTES: usize = 1 << 20;
+// Make a publication batch independently dispatchable. Splitting the old
+// two-batch jobs in half lets a free reader pass a slow batch even when the
+// writer is blocked on the oldest result. Bound the full reorder window by
+// (readers + 2) MiB and (readers + 2) * 64 rows, including completed jobs.
+const CHUNK_BYTES: usize = 512 * 1024;
 const MAX_READERS: usize = 8;
 
-// Keep small rows together by publication batch. Shrink the next jobs when
-// a worker approached the byte ceiling, then grow back only with headroom.
+fn replay_depth(count: usize, readers: usize) -> usize {
+    // Short sweeps already used one batch per job. Keep their old row cap.
+    if count < readers * MAX_SWEEP_PAGE_ENTRIES {
+        readers + 2
+    } else {
+        2 * (readers + 2)
+    }
+}
+
 // Feedback comes from completed chunks in output order, never a racing clock.
 struct ChunkWidth {
     rows: usize,
-    max: usize,
 }
 
 impl ChunkWidth {
-    fn new(count: usize, readers: usize) -> Self {
-        let max = if count < readers * MAX_SWEEP_PAGE_ENTRIES {
-            sweep_results::MAX_BATCH_ROWS
-        } else {
-            2 * sweep_results::MAX_BATCH_ROWS
-        };
-        Self { rows: max, max }
+    fn new() -> Self {
+        Self {
+            rows: sweep_results::MAX_BATCH_ROWS,
+        }
     }
 
     fn observe(&mut self, chunk: &Chunk) {
@@ -1206,13 +1211,18 @@ impl ChunkWidth {
         if chunk.bytes.len() >= CHUNK_BYTES * 3 / 4 || chunk.encoded.iter().any(Option::is_none) {
             self.rows = (self.rows / 2).max(4);
         } else if chunk.bytes.len() <= CHUNK_BYTES / 4 {
-            self.rows = (self.rows * 2).min(self.max);
+            self.rows = (self.rows * 2).min(sweep_results::MAX_BATCH_ROWS);
         }
     }
 
     fn for_page(&self, remaining: usize, readers: usize) -> usize {
-        // Spread the final partial page across the available readers.
-        self.rows.min(remaining.div_ceil(readers).max(4))
+        // Only split the last page. Splitting earlier breaks batch alignment
+        // and can leave a tiny extra job on every penultimate full page.
+        if remaining > MAX_SWEEP_PAGE_ENTRIES {
+            self.rows
+        } else {
+            self.rows.min(remaining.div_ceil(readers).max(4))
+        }
     }
 }
 
@@ -1270,7 +1280,7 @@ impl Chunk {
         self.encoded.clear();
         self.encoded.resize(self.rows.len(), None);
         self.order.sort_unstable();
-        let mut skipped_large = false;
+        let mut skipped_large = 0;
         for &(_, slot) in &self.order {
             let row = &self.rows[slot];
             let start = self.bytes.len();
@@ -1283,11 +1293,11 @@ impl Chunk {
             let answer = write_row(&mut target, root, binary_id, row);
             if full {
                 self.bytes.truncate(start);
-                // An exceptionally large row near the front need not force
-                // all small rows after it onto the publisher. At most one
-                // extra discarded prefix per chunk, even on hostile inputs.
-                if !skipped_large && start < CHUNK_BYTES / 2 {
-                    skipped_large = true;
+                // Stream this row in its original position but keep decoding
+                // small followers even past the halfway mark. Bound discarded
+                // prefixes and stop speculating near the byte ceiling.
+                if skipped_large < 2 && CHUNK_BYTES - start >= CHUNK_BYTES / 16 {
+                    skipped_large += 1;
                     continue;
                 }
                 break;
@@ -1352,24 +1362,26 @@ fn reader_panic_is_an_export_error() {
 
 #[test]
 fn replay_width_follows_byte_pressure_and_ignores_stale_feedback() {
-    let mut width = ChunkWidth::new(4096, 4);
-    assert_eq!(width.rows, 64);
+    let mut width = ChunkWidth::new();
+    assert_eq!(width.rows, 32);
+    assert_eq!(width.for_page(129, 8), 32);
+    assert_eq!(width.for_page(128, 8), 16);
     let mut chunk = Chunk::default();
-    chunk.encoded.resize(64, Some(0..1));
+    chunk.encoded.resize(32, Some(0..1));
     chunk.bytes.resize(CHUNK_BYTES * 3 / 4, 0);
     width.observe(&chunk);
-    assert_eq!(width.rows, 32);
-    width.observe(&chunk);
-    assert_eq!(width.rows, 32);
-    chunk.encoded.truncate(32);
-    chunk.bytes.clear();
-    chunk.encoded[0] = None;
+    assert_eq!(width.rows, 16);
     width.observe(&chunk);
     assert_eq!(width.rows, 16);
     chunk.encoded.truncate(16);
+    chunk.bytes.clear();
+    chunk.encoded[0] = None;
+    width.observe(&chunk);
+    assert_eq!(width.rows, 8);
+    chunk.encoded.truncate(8);
     chunk.encoded[0] = Some(0..1);
     width.observe(&chunk);
-    assert_eq!(width.rows, 32);
+    assert_eq!(width.rows, 16);
     assert_eq!(width.for_page(33, 4), 9);
     assert_eq!(width.for_page(3, 8), 4);
 }
@@ -1441,6 +1453,52 @@ fn pack_order_keeps_addresses_and_streaming_holes_in_output_order() -> Result<()
     chunk.emit(&mut output, root, "")?;
     assert_eq!(output, expected);
     assert!(chunk.rows.is_empty() && chunk.order.is_empty());
+    Ok(())
+}
+
+#[test]
+fn replay_lookahead_preserves_total_buffer_budget() {
+    for readers in 2..=MAX_READERS {
+        let depth = replay_depth(4096, readers);
+        assert!(depth >= 2 * readers);
+        assert!(depth * CHUNK_BYTES <= (readers + 2) * (1 << 20));
+        assert!(depth * ChunkWidth::new().rows <= (readers + 2) * 64);
+        assert_eq!(replay_depth(128, readers), readers + 2);
+    }
+}
+
+#[test]
+fn oversized_rows_leave_small_followers_parallel_and_ordered() -> Result<()> {
+    let root = Path::new(".");
+    let mut chunk = Chunk::default();
+    let mut expected = Vec::new();
+    // Arbitrary metadata lengths exercise the byte limit without a store.
+    for (slot, bytes) in [CHUNK_BYTES / 2, CHUNK_BYTES, CHUNK_BYTES, 1]
+        .into_iter()
+        .enumerate()
+    {
+        let row = SweepResult {
+            address: slot as u64,
+            status: SweepResultStatus::Unsupported,
+            graph_status: None,
+            graph_artifact_id: Some("f".repeat(bytes)),
+            decompilation_status: None,
+            decompilation_artifact_id: None,
+            error: None,
+            assumptions: None,
+        };
+        write_row(&mut expected, root, "", &row)?;
+        chunk.push(slot, row);
+    }
+    let mut chunk = chunk.decode(root, "")?;
+    assert!(matches!(
+        chunk.encoded.as_slice(),
+        [Some(_), None, None, Some(_)]
+    ));
+    assert!(chunk.bytes.capacity() <= CHUNK_BYTES);
+    let mut output = Vec::new();
+    chunk.emit(&mut output, root, "")?;
+    assert_eq!(output, expected);
     Ok(())
 }
 
@@ -1598,7 +1656,7 @@ fn write_sweep(
     // The coordinator validates every page in order, then consumes results
     // in dispatch order with bounded lookahead. Only it writes the output.
     std::thread::scope(|scope| -> Result<()> {
-        let (send, jobs) = mpsc::sync_channel::<Job>(readers + 2);
+        let (send, jobs) = mpsc::sync_channel::<Job>(replay_depth(count, readers));
         let jobs = Arc::new(Mutex::new(jobs));
         let mut started = 0;
         if readers > 1 {
@@ -1644,8 +1702,8 @@ fn write_sweep(
         } else {
             None
         };
-        let depth = started + 2;
-        let mut width = ChunkWidth::new(count, readers);
+        let depth = replay_depth(count, started);
+        let mut width = ChunkWidth::new();
         let mut pending = VecDeque::with_capacity(depth);
         let mut written = 0;
         let mut chunk = Chunk::default();

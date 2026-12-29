@@ -2991,29 +2991,75 @@ static SEGMENTS: Mutex<VecDeque<Arc<CachedSegment>>> = Mutex::new(VecDeque::new(
 
 // Keep decoded sections alive across worker handoffs, even after the
 // originating worker has moved on or exited. Each export owns its cache.
-// A shard serializes cold inflation, never file access or admission. The
-// count limit bounds metadata even for many tiny sections. At most 8 MiB
-// of segment buffers are retained here, plus each reader's local window.
+// Strong shards retain at most 8 MiB of segment buffers in total, plus
+// each reader's local window. More numerous fill locks keep expensive
+// verification and decompression outside the shared eviction queues.
 const EXPORT_SHARDS: usize = 64;
+const EXPORT_FILLS: usize = 1024;
 const SHARD_BYTES: usize = 2 * SEGMENT_BYTES;
 const EXPORT_WINDOW_BYTES: usize = 2 << 20;
 
 pub(crate) struct ExportCache {
     shards: [Mutex<SegmentWindow>; EXPORT_SHARDS],
+    fills: Box<[Mutex<std::sync::Weak<CachedSegment>>]>,
+}
+
+// Lock order is always fill, then shard. No reader waits for a fill while
+// holding a shard. Dropping this reservation on a read error or unwind
+// lets the next reader retry without publishing any unverified bytes.
+struct ExportFill<'a> {
+    slot: std::sync::MutexGuard<'a, std::sync::Weak<CachedSegment>>,
+    shard: &'a Mutex<SegmentWindow>,
 }
 
 impl ExportCache {
     pub(crate) fn new() -> Arc<Self> {
         Arc::new(Self {
             shards: std::array::from_fn(|_| Mutex::default()),
+            fills: (0..EXPORT_FILLS).map(|_| Mutex::default()).collect(),
         })
     }
 
-    fn shard(&self, digest: &[u8; 32], segment: usize) -> std::sync::MutexGuard<'_, SegmentWindow> {
+    fn fill(&self, digest: &[u8; 32], segment: usize) -> ExportFill<'_> {
         let tag = usize::from(u16::from_le_bytes([digest[0], digest[1]]));
-        self.shards[(tag ^ segment) % EXPORT_SHARDS]
+        // Spread consecutive locks across cache lines. An odd multiplier
+        // permutes the low bits for each power-of-two table.
+        let key = tag ^ segment.wrapping_mul(433);
+        ExportFill {
+            slot: self.fills[key % EXPORT_FILLS]
+                .lock()
+                .unwrap_or_else(|error| error.into_inner()),
+            shard: &self.shards[key % EXPORT_SHARDS],
+        }
+    }
+}
+
+impl ExportFill<'_> {
+    fn candidate(&mut self, same: impl Fn(&CachedSegment) -> bool) -> Option<Arc<CachedSegment>> {
+        // A competing fill in the same shard may already have evicted the
+        // row, but its original reader may still have it locally. This
+        // shortcut never adds a strong owner to the cache.
+        if let Some(row) = self.slot.upgrade()
+            && same(&row)
+        {
+            return Some(row);
+        }
+        let row = self
+            .shard
             .lock()
             .unwrap_or_else(|error| error.into_inner())
+            .hit(same)
+            .cloned()?;
+        *self.slot = Arc::downgrade(&row);
+        Some(row)
+    }
+
+    fn publish(mut self, row: &Arc<CachedSegment>, arena: &mut WorkerArena) {
+        *self.slot = Arc::downgrade(row);
+        self.shard
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .remember(Arc::clone(row), SHARD_BYTES, arena);
     }
 }
 
@@ -3411,9 +3457,13 @@ impl SegmentReader {
             Some(Ok(raw)) => Some(raw),
             Some(Err(owner)) => {
                 cache = owner;
-                let mut shard = cache.shard(&self.index.digest, segment);
-                if let Some(row) = shard.hit(&matches).cloned() {
-                    drop(shard);
+                let mut fill = cache.fill(&self.index.digest, segment);
+                // Candidate selection only checks the key. Compare the
+                // fresh bytes and the decoded boundary outside the shard.
+                if let Some(row) = fill.candidate(&same)
+                    && row.matches(section, raw_len, stored, target)
+                {
+                    drop(fill);
                     let raw = Arc::clone(&row.raw);
                     EXPORT_WINDOW.with_borrow_mut(|slot| {
                         if let Some(window) = slot {
@@ -3424,7 +3474,7 @@ impl SegmentReader {
                     });
                     Some(raw)
                 } else {
-                    shared = Some(shard);
+                    shared = Some(fill);
                     None
                 }
             }
@@ -3488,11 +3538,10 @@ impl SegmentReader {
                     stored: checked,
                     raw: Arc::clone(&self.raw),
                 });
-                if let Some(mut shard) = shared {
+                if let Some(fill) = shared {
                     EXPORT_WINDOW.with_borrow_mut(|slot| {
                         if let Some(window) = slot {
-                            shard.remember(Arc::clone(&entry), SHARD_BYTES, &mut window.arena);
-                            drop(shard);
+                            fill.publish(&entry, &mut window.arena);
                             window
                                 .local
                                 .remember(entry, EXPORT_WINDOW_BYTES, &mut window.arena);
@@ -5028,6 +5077,79 @@ mod tests {
         assert_eq!(restored.as_ptr(), table);
         assert!(restored.iter().all(Option::is_none));
         assert_eq!(Arc::strong_count(&held), 1);
+    }
+
+    #[test]
+    fn export_fill_does_not_lock_its_shard_or_keep_evicted_payloads_alive() {
+        let cache = ExportCache::new();
+        let digest = [0; 32];
+        let mut arena = WorkerArena::default();
+        let mut first = cache.fill(&digest, 0);
+        assert!(first.candidate(|_| true).is_none());
+        // A reader computing a miss owns just its fill slot. A second
+        // segment using the same eviction queue can publish meanwhile.
+        assert!(cache.fills[0].try_lock().is_err());
+        assert!(first.shard.try_lock().is_ok());
+        let mut second = cache.fill(&digest, EXPORT_SHARDS);
+        assert!(std::ptr::eq(first.shard, second.shard));
+        assert!(second.candidate(|_| true).is_none());
+        let make_row = |segment| {
+            let stored = vec![2; SEGMENT_BYTES];
+            Arc::new(CachedSegment {
+                container: PathBuf::from("test"),
+                segment,
+                section: Section::raw(&stored, SectionDigest::writing()),
+                raw_len: SEGMENT_BYTES,
+                raw: Arc::new(stored.clone()),
+                stored,
+            })
+        };
+        let row = make_row(EXPORT_SHARDS);
+        second.publish(&row, &mut arena);
+        first.publish(&make_row(0), &mut arena);
+        let mut lookup = cache.fill(&digest, EXPORT_SHARDS);
+        assert_eq!(lookup.shard.lock().unwrap().bytes, SHARD_BYTES);
+        let hit = lookup.candidate(|r| r.segment == EXPORT_SHARDS).unwrap();
+        assert!(Arc::ptr_eq(&row, &hit));
+        drop(hit);
+        drop(row);
+        assert!(lookup.candidate(|r| r.segment == EXPORT_SHARDS).is_none());
+        drop(lookup);
+        // Even an exact slot collision cannot return a different segment.
+        let mut collision = cache.fill(&digest, EXPORT_FILLS);
+        assert!(collision.candidate(|r| r.segment == EXPORT_FILLS).is_none());
+    }
+
+    #[test]
+    fn simultaneous_export_misses_share_one_verified_segment() -> Result<()> {
+        let scratch = Scratch::new("parallel-export-fill");
+        let payload = text(SEGMENT_BYTES);
+        let path = publish(
+            &scratch.0,
+            &[(1, Kind::Graph, b"{}".to_vec(), payload.clone())],
+        );
+        let index = Arc::new(ContainerIndex::load(&path)?);
+        let id = index.segment_at(COLUMN_GENERAL, 0)?;
+        let cache = ExportCache::new();
+        let ready = std::sync::Barrier::new(4);
+        std::thread::scope(|scope| {
+            let handles: Vec<_> = (0..4)
+                .map(|_| {
+                    scope.spawn(|| {
+                        start_export_window(Arc::clone(&cache));
+                        ready.wait();
+                        let mut reader = SegmentReader::open(&index, true).unwrap();
+                        reader.load(id, SEGMENT_BYTES).unwrap();
+                        Arc::clone(&reader.raw)
+                    })
+                })
+                .collect();
+            let mut rows = handles.into_iter().map(|handle| handle.join().unwrap());
+            let first = rows.next().unwrap();
+            assert_eq!(first.as_slice(), payload);
+            assert!(rows.all(|row| Arc::ptr_eq(&first, &row)));
+        });
+        Ok(())
     }
 
     #[test]
