@@ -76,6 +76,76 @@ fn run(ir: &FunctionIr, names: &Names) -> pipeline::Output {
 }
 
 #[test]
+fn retained_lift_keeps_the_recorded_gap_and_recounts_refused_tails() {
+    use crate::analysis::AnalysisStatus;
+
+    for gap in [LiftStatus::Partial, LiftStatus::Opaque] {
+        let mut ir = jump_to_named_start();
+        ir.status = AnalysisStatus::Partial;
+        ir.blocks[1].instructions[0].status = gap;
+        let names = names(&[(0x100, "g")]);
+        let mut body = ir.clone();
+        assert_eq!(trim(&mut body, &names), vec![0x100]);
+        assert_eq!(body.status, AnalysisStatus::Partial);
+        assert_eq!(
+            (body.exact_count, body.partial_count, body.opaque_count),
+            (3, 0, 0)
+        );
+        assert!(RetainedLift::count(&body.blocks).all_exact());
+
+        // The pipeline retries from the untrimmed source. If this target
+        // cannot be left out, the gap becomes visible in the body again.
+        assert!(trim_except(&mut ir, &names, &[0x100], None).is_empty());
+        assert_eq!(ir.blocks.len(), 2);
+        assert!(!RetainedLift::count(&ir.blocks).all_exact());
+        assert_eq!(ir.status, AnalysisStatus::Partial);
+
+        // The same gap in a retained block must never vanish with its target.
+        let mut caller = jump_to_named_start();
+        caller.status = AnalysisStatus::Partial;
+        caller.blocks[0].instructions[0].status = gap;
+        trim(&mut caller, &names);
+        assert_eq!(caller.exact_count, 2);
+        assert_eq!(
+            caller.partial_count,
+            usize::from(gap == LiftStatus::Partial)
+        );
+        assert_eq!(caller.opaque_count, usize::from(gap == LiftStatus::Opaque));
+        assert!(!RetainedLift::count(&caller.blocks).all_exact());
+    }
+}
+
+#[test]
+fn retained_lift_requires_a_nonempty_consistent_partition() {
+    use crate::decompile::Coverage;
+
+    let mut c = Coverage {
+        blocks: 1,
+        recorded_instructions: 3,
+        rendered_instructions: 3,
+        rendered_exact: 3,
+        ..Coverage::default()
+    };
+    assert!(RetainedLift::from_coverage(&c).unwrap().all_exact());
+    c.rendered_partial = 1;
+    assert!(RetainedLift::from_coverage(&c).is_none());
+    c.rendered_exact = 2;
+    assert!(!RetainedLift::from_coverage(&c).unwrap().all_exact());
+    c.output_limited = true;
+    assert!(RetainedLift::from_coverage(&c).is_none());
+    c.output_limited = false;
+    c.recorded_instructions = 4;
+    assert!(RetainedLift::from_coverage(&c).is_none());
+    c.recorded_instructions = 3;
+    c.rendered_instructions = 2;
+    assert!(RetainedLift::from_coverage(&c).is_none());
+    c.rendered_instructions = 3;
+    c.rendered_exact = usize::MAX;
+    assert!(RetainedLift::from_coverage(&c).is_none());
+    assert!(RetainedLift::from_coverage(&Coverage::default()).is_none());
+}
+
+#[test]
 fn a_jump_to_a_named_function_start_is_a_tail_call() {
     let ir = jump_to_named_start();
     let mut trimmed = ir.clone();

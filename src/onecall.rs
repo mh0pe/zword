@@ -7437,6 +7437,8 @@ fn decompile_function(
         "next_offset": next_offset,
         "complete_text": next_offset.is_none() && options.offset == 0,
     });
+    result["decompilation"]["retained_lift"] =
+        retained_lift(&artifact.coverage, artifact.ir_status);
     // Relocation sites of this function that the layout of a relocatable
     // object did not apply: the reply names the reason the graph is partial.
     if let Some(reason) = &quick.graph.unapplied_relocations {
@@ -7460,6 +7462,28 @@ fn decompile_function(
                 "This status describes pseudocode coverage. Some calls use an inferred calling convention or argument count."
             );
         }
+    }
+    // An observation of the recorded Thumb caller, separate from typing
+    // any callee. Never enlarge a compact or byte-budgeted page for it.
+    if options.with_evidence
+        && !options.compact_evidence
+        && options.offset == 0
+        && session.reply_bytes.is_none()
+        && let Ok((graph, _)) = store::load_function_graph(
+            session.root,
+            session.binary_id,
+            entry,
+            Some(&quick.graph.artifact_id),
+            8192,
+            1024,
+        )
+        && let Some(evidence) = crate::decompile::arm_vfp_uses::for_graph(&graph)
+    {
+        result["decompilation"]["arm_vfp_call_results"] = json!({
+            "scope": "Thumb normal continuations in the recorded graph, one bit per S0-S7 lane. A call or return can forward a live value. Each listed store copied the same S0 bits that survive through the indicated return. No callee signature is inferred.",
+            "sites": evidence.sites,
+            "stores_at_returns": evidence.stores_at_returns,
+        });
     }
     // Paths that end at the function's end without proof that the call
     // there does not return (issue #24): the reply names the reason the
@@ -7602,6 +7626,26 @@ fn decompile_function(
              same address to move through the call graph.",
     });
     Ok(result)
+}
+
+/// Keep post-trim instruction coverage separate from the recorded graph.
+/// The full answer already includes graph and body sizes. Their difference
+/// alone is not proof of a tail cut (lifting may also split blocks).
+fn retained_lift(c: &crate::decompile::Coverage, ir: crate::analysis::AnalysisStatus) -> Value {
+    let Some(lift) = crate::decompile::tailcall::RetainedLift::from_coverage(c) else {
+        return json!({"status": "unavailable", "recorded_ir_status": ir});
+    };
+    json!({
+        "status": if lift.all_exact() { "exact" } else { "inexact" },
+        "blocks": c.blocks,
+        "instructions": c.recorded_instructions,
+        "exact": lift.exact,
+        "partial": lift.partial,
+        "opaque": lift.opaque,
+        "recorded_ir_status": ir,
+        "partial_ir_with_exact_body": lift.all_exact()
+            && ir == crate::analysis::AnalysisStatus::Partial,
+    })
 }
 
 /// The worst completeness state across the inferred native pipeline. A
@@ -9848,6 +9892,8 @@ mod tests {
         assert_eq!(full["status"], "complete", "{full}");
         assert_eq!(full["analysis_status"], "partial", "{full}");
         assert_eq!(metadata["ir_status"], "partial");
+        assert_eq!(metadata["retained_lift"]["status"], "inexact");
+        assert_eq!(metadata["retained_lift"]["partial"], 1);
         let pin = metadata["artifact_id"].as_str().unwrap();
         let saved =
             decomp_store::read_decompilation_page(root, &binary_id, 0x400100, pin, 0, 1).unwrap();
@@ -9880,6 +9926,39 @@ mod tests {
             0
         );
         assert!(helper["decompilation"].get("note").is_none());
+    }
+
+    #[test]
+    fn retained_lift_cannot_promote_a_partial_graph_or_ir() {
+        use crate::analysis::AnalysisStatus;
+        use crate::decompile::{Coverage, DecompilationStatus};
+        use crate::ssa::SsaStatus;
+
+        let c = Coverage {
+            blocks: 1,
+            recorded_instructions: 4,
+            rendered_instructions: 4,
+            rendered_exact: 4,
+            ..Coverage::default()
+        };
+        let local = retained_lift(&c, AnalysisStatus::Partial);
+        assert_eq!(local["status"], "exact");
+        assert_eq!(local["partial_ir_with_exact_body"], true);
+        assert_eq!(local["recorded_ir_status"], "partial");
+        for graph in ["complete", "partial"] {
+            assert_eq!(
+                combined_analysis_status(
+                    DecompilationStatus::Complete,
+                    AnalysisStatus::Partial,
+                    SsaStatus::Complete,
+                    &json!(graph),
+                ),
+                "partial",
+            );
+        }
+        let absent = retained_lift(&Coverage::default(), AnalysisStatus::Partial);
+        assert_eq!(absent["status"], "unavailable");
+        assert!(absent.get("partial_ir_with_exact_body").is_none());
     }
 
     #[test]

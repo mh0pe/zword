@@ -435,17 +435,64 @@ pub fn leave_out(ir: &mut FunctionIr, starts: &[u64]) {
         position += 1;
         kept
     });
-    let (mut exact, mut partial, mut opaque) = (0, 0, 0);
-    for instruction in ir.blocks.iter().flat_map(|block| &block.instructions) {
-        match instruction.status {
-            LiftStatus::Exact => exact += 1,
-            LiftStatus::Partial => partial += 1,
-            LiftStatus::Opaque => opaque += 1,
+    // Recount on each trim, including a retry that reinstates a target.
+    // FunctionIr::status still describes the recorded graph. A missing
+    // edge or an uncertain effect in a tail target remains relevant there.
+    let lift = RetainedLift::count(&ir.blocks);
+    ir.exact_count = lift.exact;
+    ir.partial_count = lift.partial;
+    ir.opaque_count = lift.opaque;
+}
+
+/// Instruction effects in the retained body only. In particular an exact
+/// branch to a tail target does not certify the effects of that target.
+/// These counts must never replace FunctionIr::status in the aggregate.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct RetainedLift {
+    pub exact: usize,
+    pub partial: usize,
+    pub opaque: usize,
+}
+
+impl RetainedLift {
+    fn count(blocks: &[IrBlock]) -> Self {
+        let mut lift = Self::default();
+        for instruction in blocks.iter().flat_map(|block| &block.instructions) {
+            match instruction.status {
+                LiftStatus::Exact => lift.exact += 1,
+                LiftStatus::Partial => lift.partial += 1,
+                LiftStatus::Opaque => lift.opaque += 1,
+            }
         }
+        lift
     }
-    ir.exact_count = exact;
-    ir.partial_count = partial;
-    ir.opaque_count = opaque;
+
+    /// The native emitter counts each retained instruction by lift status.
+    /// Check the partition and both denominators before reusing the recorded
+    /// counts. A missing, truncated or empty listing cannot establish this.
+    pub(crate) fn from_coverage(c: &super::Coverage) -> Option<Self> {
+        let total = c
+            .rendered_exact
+            .checked_add(c.rendered_partial)?
+            .checked_add(c.rendered_opaque)?;
+        if c.output_limited
+            || c.blocks == 0
+            || total == 0
+            || total != c.rendered_instructions
+            || total != c.recorded_instructions
+        {
+            return None;
+        }
+        Some(Self {
+            exact: c.rendered_exact,
+            partial: c.rendered_partial,
+            opaque: c.rendered_opaque,
+        })
+    }
+
+    pub(crate) fn all_exact(self) -> bool {
+        self.exact != 0 && self.partial == 0 && self.opaque == 0
+    }
 }
 
 #[cfg(test)]

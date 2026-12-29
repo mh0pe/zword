@@ -15,6 +15,9 @@ use crate::analysis::{
     AnalysisStatus, BoundaryConfidence, FunctionGraph, InstructionRecord, TAIL_JUMP_WARNING_PREFIX,
 };
 use crate::arm32::ArmMode;
+
+#[path = "thumb_leaf.rs"]
+mod thumb_leaf;
 use crate::ir::{CallConvention, Effect, FunctionIr, LiftStatus, lift_function_for_profile};
 use crate::jump_table::JumpTableEvidence;
 use crate::power;
@@ -682,7 +685,7 @@ pub fn run_with(graph: &FunctionGraph, context: &Context, callees: &dyn CalleeSo
             Some(spelled) => spelled,
             None => callees,
         };
-        let ir = lift_function_for_profile(graph, profile);
+        let ir = thumb_leaf::lift(graph, profile, callees);
         let mut side = GraphSideInfo::for_semantics(graph, profile, callees);
         let expected =
             profile::has_go_recovery_profile(profile.id) && profile::graph_has_go_recovery(graph);
@@ -845,7 +848,7 @@ fn with_unwind_parts(
                             } else {
                                 profile
                             };
-                            let ir = lift_function_for_profile(&graph, profile);
+                            let ir = thumb_leaf::lift(&graph, profile, callees);
                             let mut side = GraphSideInfo::for_semantics(&graph, profile, callees);
                             if let Some(side) = &mut side {
                                 side.in_unwind_report = true;
@@ -920,7 +923,7 @@ pub fn run_owned_with(
             Some(spelled) => spelled,
             None => callees,
         };
-        let ir = lift_function_for_profile(&graph, profile);
+        let ir = thumb_leaf::lift(&graph, profile, callees);
         let mut side = GraphSideInfo::for_semantics(&graph, profile, callees);
         let expected =
             profile::has_go_recovery_profile(profile.id) && profile::graph_has_go_recovery(&graph);
@@ -1104,7 +1107,7 @@ pub(crate) fn run_owned_selected_with_signature(
             Some(spelled) => spelled,
             None => callees,
         };
-        let ir = lift_function_for_profile(&graph, profile);
+        let ir = thumb_leaf::lift(&graph, profile, callees);
         let mut side = GraphSideInfo::for_semantics(&graph, profile, callees);
         let expected =
             profile::has_go_recovery_profile(profile.id) && profile::graph_has_go_recovery(&graph);
@@ -1293,7 +1296,7 @@ pub(crate) fn read_signature(
             only: true,
             answer: None,
         };
-        let ir = lift_function_for_profile(&graph, profile);
+        let ir = thumb_leaf::lift(&graph, profile, callees);
         let side = GraphSideInfo::for_semantics(&graph, profile, callees);
         drop(graph);
         drop(run_lifted_forked(
@@ -1444,7 +1447,7 @@ fn with_exception_continuations(
             pe_catch::Kind::LandingPad => profile::with_precise_noreturn_for_graph(profile, &graph),
             pe_catch::Kind::Continuation => profile,
         };
-        let ir = lift_function_for_profile(&graph, profile);
+        let ir = thumb_leaf::lift(&graph, profile, callees);
         let mut side = GraphSideInfo::for_semantics(&graph, profile, callees);
         if let Some(side) = &mut side {
             side.landing_pad = true;

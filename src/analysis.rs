@@ -1466,6 +1466,23 @@ mod pe_seh;
 mod slot_targets;
 mod sparc_delay;
 mod thumb_adr;
+mod thumb_control;
+
+/// A fixed, data-backed Thumb BLX target. This answers the destination
+/// question only. It does not establish the callee's effects.
+#[cfg(test)]
+pub(crate) fn thumb_static_call(image: &Image, graph: &FunctionGraph, site: u64) -> Option<u64> {
+    if graph.arm_mode != Some(ArmMode::Thumb) || graph.architecture != "arm" {
+        return None;
+    }
+    let block = graph
+        .blocks
+        .iter()
+        .find(|b| b.instructions.iter().any(|r| r.address == site))?;
+    let i = block.instructions.iter().position(|r| r.address == site)?;
+    let target = thumb_control::literal_call(image, &block.instructions[..=i])?;
+    (graph.call_targets.contains(&target) && !graph.call_targets.contains(&site)).then_some(target)
+}
 pub(crate) use go_recovery::MAX_INSTRUCTIONS as MAX_GO_RECOVERY_INSTRUCTIONS;
 pub(crate) use macho_cleanup::MAX_CLEANUP_ROWS;
 pub(crate) use macho_cleanup::supported_personality as supported_macho_lsda_personality;
@@ -2320,6 +2337,10 @@ trait CodeSource {
         None
     }
 
+    fn fixed_thumb_bytes(&self, _address: u64, _bytes: &mut [u8]) -> bool {
+        false
+    }
+
     fn static_thumb_word(&self, _address: u64) -> Option<u32> {
         None
     }
@@ -2398,6 +2419,17 @@ impl CodeSource for Image {
     fn ppu_symbol_end(&self, entry: u64) -> Option<u64> {
         // The PPU ELF profile has no other source of sized function ranges.
         self.function_extents().get(&entry).copied().flatten()
+    }
+
+    fn fixed_thumb_bytes(&self, address: u64, bytes: &mut [u8]) -> bool {
+        address
+            .checked_add(bytes.len() as u64)
+            .is_some_and(|end| self.arm32_code_is_final(address, end))
+            && self
+                .arm32_symbol_mode(address)
+                .is_none_or(|mode| mode == ArmMode::Thumb)
+            && !self.arm32_weak_function(address)
+            && self.read_static_arm32_dispatch(address, bytes).is_some()
     }
 
     fn static_thumb_word(&self, address: u64) -> Option<u32> {
@@ -5713,6 +5745,7 @@ fn refine(
         } else {
             infer_dispatches(
                 image,
+                isa,
                 &graph,
                 analysis_profile,
                 go.is_some(),
@@ -5792,6 +5825,7 @@ fn refine(
         }
         let current = infer_dispatches(
             image,
+            isa,
             &graph,
             analysis_profile,
             go.is_some(),
@@ -6471,8 +6505,10 @@ fn x86_stack_offsets(
     offsets
 }
 
+#[allow(clippy::too_many_arguments)]
 fn infer_dispatches(
     image: &Image,
+    isa: InstructionSet,
     graph: &FunctionGraph,
     profile: AnalysisProfile,
     has_go_table: bool,
@@ -6530,6 +6566,11 @@ fn infer_dispatches(
         }
         ("elf", crate::riscv::RV64_ARCHITECTURE | crate::riscv::RV32_ARCHITECTURE) => {
             crate::riscv_jump_table::infer_all(image, graph)
+        }
+        ("elf", "arm")
+            if profile == AnalysisProfile::Current && isa.arm_mode() == Some(ArmMode::Thumb) =>
+        {
+            thumb_control::tables(image, graph)
         }
         (crate::gba::FORMAT, _) => crate::gba_flow::infer_all(image, graph),
         ("elf" | "pe", "i386") if i386_table_scope::active() => {
@@ -8664,6 +8705,7 @@ fn analyze_seeded_with_text<const RENDER_TEXT: bool, const DEFER_TEXT: bool>(
                 go,
                 profile,
                 early_stack_failure,
+                &BTreeMap::new(),
             )?;
             if !crate::gba_flow::take_shared() || round == ROUNDS {
                 return Ok(graph);
@@ -8671,18 +8713,43 @@ fn analyze_seeded_with_text<const RENDER_TEXT: bool, const DEFER_TEXT: bool>(
             round += 1;
         }
     } else {
-        seeded_graph::<RENDER_TEXT, DEFER_TEXT, false>(
-            source,
-            entry,
-            extra_entries,
-            limits,
-            isa,
-            tables,
-            noreturn,
-            go,
-            profile,
-            early_stack_failure,
-        )
+        let walk = |edges: &BTreeMap<u64, u64>| {
+            seeded_graph::<RENDER_TEXT, DEFER_TEXT, false>(
+                source,
+                entry,
+                extra_entries,
+                limits,
+                isa,
+                tables,
+                noreturn,
+                go,
+                profile,
+                early_stack_failure,
+                edges,
+            )
+        };
+        let first = walk(&BTreeMap::new())?;
+        if RENDER_TEXT
+            && profile == AnalysisProfile::Current
+            && isa.arm_mode() == Some(ArmMode::Thumb)
+        {
+            // Follow a concrete target as a branch, not a presumed function
+            // boundary. A new path may bypass its materialization. In that
+            // case discard the speculative traversal, including all edges
+            // that might depend on it.
+            let edges = thumb_control::resolved(source, &first);
+            if !edges.is_empty() {
+                let candidate = walk(&edges)?;
+                let confirmed = thumb_control::resolved(source, &candidate);
+                if edges
+                    .iter()
+                    .all(|(site, target)| confirmed.get(site) == Some(target))
+                {
+                    return Ok(candidate);
+                }
+            }
+        }
+        Ok(first)
     }
 }
 
@@ -8701,6 +8768,7 @@ fn seeded_graph<const RENDER_TEXT: bool, const DEFER_TEXT: bool, const GBA: bool
     go: Option<&GoImageFunctions>,
     profile: AnalysisProfile,
     early_stack_failure: Option<&BTreeMap<u64, u64>>,
+    thumb_edges: &BTreeMap<u64, u64>,
 ) -> Result<FunctionGraph> {
     if limits.max_instructions == 0 || limits.max_blocks == 0 {
         bail!("analysis limits must be positive");
@@ -9213,11 +9281,15 @@ fn seeded_graph<const RENDER_TEXT: bool, const DEFER_TEXT: bool, const GBA: bool
                             "call"
                         }
                         FlowControl::IndirectCall => {
-                            partial = true;
-                            push_warning(
-                                &mut warnings,
-                                format!("unresolved indirect call at 0x{current:x}"),
-                            );
+                            if let Some(&target) = thumb_edges.get(&current) {
+                                calls.insert(current, target);
+                            } else {
+                                partial = true;
+                                push_warning(
+                                    &mut warnings,
+                                    format!("unresolved indirect call at 0x{current:x}"),
+                                );
+                            }
                             if let Some(evidence) = noreturn.get(&current) {
                                 push_warning(&mut warnings, evidence.clone());
                                 stop = true;
@@ -9313,6 +9385,8 @@ fn seeded_graph<const RENDER_TEXT: bool, const DEFER_TEXT: bool, const GBA: bool
                                 successors.sort_unstable();
                                 successors.dedup();
                                 jump_table = Some(Box::new(dispatch.evidence.clone()));
+                            } else if let Some(&target) = thumb_edges.get(&current) {
+                                successors.push(target);
                             } else if let Some(target) =
                                 register_branches::target::<RENDER_TEXT>(current)
                             {

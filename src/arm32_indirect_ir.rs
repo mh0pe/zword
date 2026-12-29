@@ -140,11 +140,11 @@ pub(super) fn lift(
             if !indirect_branch(record, decoded) {
                 return None;
             }
-            // The Thumb graph resolves a single target only when a
-            // dominating T16 literal load names a mapped Thumb function.
-            // Dynamic BX, table branches and unresolved modes stay open.
+            // A dominating T16 literal load to a low register or an
+            // immutable MOVW/MOVT veneer using IP supplied this sole
+            // successor. Dynamic BX and unresolved modes stay open.
             if mode == ArmMode::Thumb
-                && rm < 8
+                && (rm < 8 || rm == 12)
                 && record.thumb_it.is_none()
                 && record.jump_table.is_none()
                 && let [address] = &record.successors[..]
