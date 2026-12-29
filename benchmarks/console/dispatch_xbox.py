@@ -123,3 +123,21 @@ def kernels(image: Path, graph: dict) -> list[tuple[int, str, int, int]]:
         # Excludes the 4-byte return PC popped separately by RET.
         rows.append((pc, name, slot, cleanup))
     return rows
+
+
+def imports(image: Path, graph: dict):
+    """Check the observed slot load independently and bind real XBE tokens."""
+    xbe = Xbe(image)
+    for key, (load, slot, token, name) in graph.get("guarded_imports",{}).items():
+        pc = int(key)
+        i = xbe.transfer(pc)
+        mov = next(xbe.decoder.disasm(xbe.read(load,15,True),load,1))
+        assert mov.id == x86.X86_INS_MOV and mov.operands[1].type == x86.X86_OP_MEM
+        assert mov.operands[0].reg == i.operands[0].reg
+        assert mov.operands[1].mem.disp & MASK == slot
+        assert struct.unpack("<I",xbe.read(slot,4))[0] == token
+        assert token == 0x80000000 | int(name.split(":")[0].split("!")[1])
+        _,abi,n = name.split(":")[1:]
+        amount = 0 if abi == "cdecl" else int(n)
+        cleanup = max(0,amount-8) if abi == "fastcall" else amount
+        yield pc,name,slot,cleanup,GPR[i.operands[0].reg],token

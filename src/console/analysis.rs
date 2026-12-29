@@ -18,6 +18,7 @@ pub struct Layout {
     pub fixed: BTreeMap<u32, u32>,
     pub candidates: BTreeMap<u32, Vec<u32>>,
     pub services: BTreeMap<u32, String>,
+    pub guarded_imports: BTreeMap<u32, (u32, u32, u32, String)>,
     pub known_branches: BTreeMap<u32, bool>,
     pub callbacks: BTreeMap<u32, (u32, u32, i32)>,
     pub stops: BTreeSet<u32>,
@@ -246,6 +247,18 @@ pub fn analyze(
     fixed.retain(|p, _| reachable.contains(p));
     candidates.retain(|p, _| reachable.contains(p));
     known_branches.retain(|p, _| reachable.contains(p));
+    let mut guarded_imports = BTreeMap::new();
+    if arch == Target::Xbox {
+        for &pc in &sites {
+            if fixed.contains_key(&pc) {
+                continue;
+            }
+            if let Some((alias, guard)) = resolve::register_import(img, tables, &code, pc) {
+                code.get_mut(&pc).unwrap().step.c.push_str(&guard);
+                guarded_imports.insert(pc, alias);
+            }
+        }
+    }
     let indirect = sites
         .into_iter()
         .filter(|p| !fixed.contains_key(p))
@@ -262,6 +275,7 @@ pub fn analyze(
         services,
         callbacks,
         known_branches,
+        guarded_imports,
     })
 }
 fn regs(bits: u32) -> Vec<u32> {
@@ -322,7 +336,7 @@ impl Layout {
         let slots = self.code.values().filter(|x| x.slot.is_some()).count();
         json!({"entry":self.entry,"symbol":img.symbols.get(&self.entry),"architecture":format!("{:?}",self.arch),
    "instruction_nodes":self.code.len(),"delay_slots":slots,"gaps":self.gaps,"indirect_sites":self.indirect,"block_exits":self.stops,
-   "constant_branches":self.known_branches,"fixed_targets":self.fixed,"guarded_targets":self.candidates,"callback_loads":self.callbacks,"services":self.services,
+   "guarded_imports":self.guarded_imports,"constant_branches":self.known_branches,"fixed_targets":self.fixed,"guarded_targets":self.candidates,"callback_loads":self.callbacks,"services":self.services,
    "coverage":if self.gaps.is_empty()&&self.indirect.is_empty()&&self.services.is_empty(){"static"}else{"partial"},
    "abi":{"profile":abi,"live_in_gprs":regs(inputs),"possible_integer_arguments":regs(inputs&args),
    "return_sites":rets,"closed_leaf":closed,
@@ -345,7 +359,8 @@ impl Layout {
             *flags.entry(p).or_default() |= 2;
         }
         for (&p, node) in &self.code {
-            if self.services.contains_key(&p)
+            if self.guarded_imports.contains_key(&p)
+                || self.services.contains_key(&p)
                 || node.slot.is_some() && self.services.contains_key(&(p + 4))
             {
                 *flags.entry(p).or_default() |= 4;
@@ -376,7 +391,7 @@ impl Layout {
             .map(|&pc| (pc, flags.get(&pc).copied().unwrap_or(0)))
             .collect();
         json!({"flags":{"gap":1,"dynamic":2,"service":4},"entries":rows,"instruction_nodes":self.code.len(),
-            "gaps":self.gaps,"indirect_sites":self.indirect,"constant_branches":self.known_branches,"fixed_targets":self.fixed,"guarded_targets":self.candidates,
+            "gaps":self.gaps,"indirect_sites":self.indirect,"guarded_imports":self.guarded_imports,"constant_branches":self.known_branches,"fixed_targets":self.fixed,"guarded_targets":self.candidates,
             "callback_loads":self.callbacks,"services":self.services})
     }
 }

@@ -159,3 +159,72 @@ pub(super) fn branch(arch: Target, img: &Image, pc: u32, path: &[u32]) -> Option
         _ => None,
     }
 }
+
+/// Detect a pointer fetched from a verified kernel import. Even a perfectly
+/// contiguous load sequence can have a second entry in the middle (a loop),
+/// so this only enables a guarded runtime alternative. Never substitute the
+/// name simply because the immediate happens to resemble a kernel ordinal.
+pub(super) fn register_import(
+    img: &Image,
+    tables: &Image,
+    code: &BTreeMap<u32, analysis::Node>,
+    pc: u32,
+) -> Option<((u32, u32, u32, String), String)> {
+    let call = decode(img, pc)?;
+    if call.mnemonic() != Mnemonic::Call || call.op0_kind() != OpKind::Register {
+        return None;
+    }
+    let reg = call.op0_register();
+    if reg == Register::ESP || gpr(reg).is_none() {
+        return None;
+    }
+    let mut at = pc;
+    for (&p, n) in code.range(..pc).rev().take(16) {
+        if n.next != at || !matches!(n.step.flow, Flow::Next) {
+            return None;
+        }
+        at = p;
+        let ins = decode(img, p)?;
+        if matches!(ins.mnemonic(), Mnemonic::Push | Mnemonic::Nop) {
+            continue;
+        }
+        if ins.mnemonic() != Mnemonic::Mov
+            || ins.op0_register() != reg
+            || ins.op1_kind() != OpKind::Memory
+            || ins.memory_base() != Register::None
+            || ins.memory_index() != Register::None
+            || matches!(ins.segment_prefix(), Register::FS | Register::GS)
+        {
+            return None;
+        }
+        let slot = ins.memory_displacement32();
+        let token = u32::from_le_bytes(tables.bytes(slot)?.get(..4)?.try_into().ok()?);
+        let mut handler = Step {
+            len: call.len() as u32,
+            c: String::new(),
+            flow: Flow::Next,
+            reads: 0,
+            writes: 0,
+        };
+        xbox::annotate_slot(img, slot, false, &mut handler);
+        let Flow::Service(name) = handler.flow else {
+            return None;
+        };
+        let ordinal = name
+            .strip_prefix("xboxkrnl!")?
+            .split_once(':')?
+            .0
+            .parse::<u32>()
+            .ok()?;
+        if token != (0x80000000 | ordinal) {
+            return None;
+        }
+        let next = code[&pc].next;
+        let guard = format!(
+            "if(zdst=={token}u && rd32(s,{slot}u)==zdst){{ {} s->pc={next}u;break; }}",
+            handler.c
+        );
+        return Some(((p, slot, token, name), guard));
+    }
+    None
+}

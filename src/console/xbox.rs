@@ -64,6 +64,10 @@ pub fn annotate(image: &Image, bytes: &[u8], step: &mut Step) {
         return;
     };
     let slot = u32::from_le_bytes([*a, *b, *c, *d]);
+    annotate_slot(image, slot, *op == 0x25, step);
+}
+
+pub(super) fn annotate_slot(image: &Image, slot: u32, tail: bool, step: &mut Step) {
     let Some(name) = image.symbols.get(&slot) else {
         return;
     };
@@ -92,7 +96,7 @@ pub fn annotate(image: &Image, bytes: &[u8], step: &mut Step) {
         ("cdecl", _) => 0,
         _ => return, // data slots aren't callable
     };
-    let tail = *op == 0x25;
+
     let frame = if tail {
         "u32 sp=(u32)s->r[4],resume=rd32(s,sp);".to_string()
     } else {

@@ -60,9 +60,10 @@ static void transfer(CPU *s,u32 pc,u32 dst){
     ++count;
     free(s->mem);
 }
-static void kernel(CPU *s,u32 pc,const char *name,u32 a,u32 n){
+static void kernel(CPU *s,u32 pc,const char *name,u32 a,u32 n,int reg,u32 token){
     for(unsigned test=0;test<3;++test){
         start(s);
+        if(reg>=0){s->r[reg]=token;wr32(s,a,token);}
         seen=0; slot=a; expect=name; cleanup=n+(test==2?4:0);
         if(test)s->service=handler;
         int rc=zrun_at(s,pc,1);
@@ -89,6 +90,7 @@ def replay(kind, image, graph, module):
     sites = list(build(image, graph))
     assert [pc for pc, _ in sites] == graph["indirect_sites"]
     services = dispatch_xbox.kernels(image, graph) if kind == "xbox" else []
+    aliases = list(dispatch_xbox.imports(image, graph)) if kind=="xbox" else []
     entries = sorted(int(k) for k, v in graph["entries"].items() if v == 0 and int(k) % 4 == 0)
     assert len(entries) >= 2
     targets = [entries[0], entries[-1]]
@@ -97,8 +99,13 @@ def replay(kind, image, graph, module):
     for pc, setup in sites:
         c.append(f"start(s);{setup}transfer(s,{pc}u,dst);")
     c.append("}")
+    for pc, name, slot, cleanup, reg, token in aliases:
+        c.append(f'kernel(s,{pc}u,"{name}",{slot}u,{cleanup}u,{reg},{token}u);')
+        # Slot was patched after the load. A register with an ordinal-like
+        # value must follow guest dispatch, never the service handler.
+        c.append(f'start(s); s->service=handler;s->r[{reg}]={token}u;transfer(s,{pc}u,{token}u);')
     for pc, name, slot, cleanup in services:
-        c.append(f'kernel(s,{pc}u,"{name}",{slot}u,{cleanup}u);')
+        c.append(f'kernel(s,{pc}u,"{name}",{slot}u,{cleanup}u,-1,0);')
     c.append(FOOTER)
     with tempfile.TemporaryDirectory() as td:
         src = Path(td) / "test.c"
@@ -108,10 +115,11 @@ def replay(kind, image, graph, module):
                         src, module/"guest.so", "-lm", "-o", exe], check=True)
         p = subprocess.run([exe], stdout=subprocess.PIPE, text=True, timeout=120, check=True)
         total, failed = map(int, p.stdout.split())
-        assert not failed and total == len(sites)*2 + 3*len(services)
+        assert not failed and total == len(sites)*2 + 3*len(services) + 4*len(aliases)
     return dict(sites=len(sites), targets=list(map(hex,targets)),
                 injected_transfers=2*len(sites), kernel_sites=len(services),
-                kernel_protocol_checks=3*len(services), failures=failed)
+                kernel_protocol_checks=3*(len(services)+len(aliases)),
+                guarded_imports=len(aliases), patched_slots=len(aliases), failures=failed)
 
 
 if __name__ == "__main__":

@@ -58,6 +58,7 @@ def reconcile(before, after, corpus, strict, output):
             previously_rejected_now_static=recovered, largest_static_graph=maximum,
             extra_roots=extra, module_nodes=graph["instruction_nodes"],
             constant_branches=len(graph["constant_branches"]),
+            guarded_imports=graph.get("guarded_imports",{}),
             service_sites=len(graph["services"]),services=dict(Counter(graph["services"].values())),
             constant_indirect_targets=len(graph["fixed_targets"]),
             guarded_sites=len(graph["guarded_targets"]),
@@ -72,7 +73,8 @@ def reconcile(before, after, corpus, strict, output):
                 load = graph["callback_loads"].get(str(pc))
                 info = [hex(load[0]),*load[1:]] if load else ["","",""]
                 targets = " ".join(map(hex,graph["guarded_targets"].get(str(pc),[])))
-                writer.writerow([hex(pc),"dynamic","",*info,targets])
+                name = graph.get("guarded_imports",{}).get(str(pc),[None,None,None,""])[3]
+                writer.writerow([hex(pc),"dynamic",name,*info,targets])
             for pc,name in graph["services"].items():
                 writer.writerow([hex(int(pc)),"service",name,"","","",""])
     if tail:
