@@ -94,6 +94,14 @@ pub(crate) fn rematerialize(
     read_once: bool,
     budget: &mut Budget,
 ) -> Result<(), LimitHit> {
+    // In ARM32 code a global may be volatile, including ordinary SRAM
+    // shared with an interrupt. A register copy can give a single sample
+    // two different input names before a call is composed. Decide from
+    // the readers of the load itself, after those copies are resolved.
+    let keep_global_samples = read_once
+        && function.vars.iter().any(|v| {
+            matches!(&v.variable, crate::ssa::Variable::Register { root } if root.starts_with("arm_r"))
+        });
     let count = function.values.len();
     // Each store's address with each instruction it cites: a load that
     // shares both is the read half of a read-modify-write instruction.
@@ -380,6 +388,10 @@ pub(crate) fn rematerialize(
         let Op::Load { addr, .. } = function.value(id).op else {
             continue;
         };
+        if keep_global_samples && list.len() > 1 && matches!(function.value(addr).op, Op::Const(_))
+        {
+            continue;
+        }
         if flat_only[candidate] && !flat(function, kind, var_of, vars, addr) {
             continue;
         }

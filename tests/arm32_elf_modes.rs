@@ -624,5 +624,42 @@ fn aapcs32_calls_show_their_arguments_and_keep_the_stack_pointer() {
     let text = pseudocode(&reply);
     assert!(!text.contains("sub_8000038("), "{text}");
     assert!(text.contains("sub_8000040(g_20000000, 5)"), "{text}");
+    assert_eq!(
+        text.lines()
+            .filter(|line| !line.contains("extern "))
+            .map(|line| line.matches("g_20000000").count())
+            .sum::<usize>(),
+        3,
+        "{text}"
+    );
+
+    // Two argument registers can still be one volatile sample.
+    // MOV.W r4,#0x20000000; LDR r0,[r4]; MOV r1,r0; NOP.
+    // The helper now adds r0 and r1 shifted left by one.
+    let mut alias = CORTEX_M.to_vec();
+    patch(
+        &mut alias,
+        &[0x40, 0xf2, 0, 4, 0xc2, 0xf2, 0, 4, 0x20, 0x68],
+        &[0x4f, 0xf0, 0, 0x54, 0x20, 0x68, 1, 0x46, 0, 0xbf],
+    );
+    patch(
+        &mut alias,
+        &[0, 0xeb, 0x40, 0, 7, 0x30, 0x70, 0x47],
+        &[0, 0xeb, 0x41, 0],
+    );
+    let input = write(&root, "alias.elf", &alias);
+    let reply = decompile(&root, &input, "0x08000010", false);
+    assert_eq!(reply["status"], "complete", "{reply}");
+    let text = pseudocode(&reply);
+    assert_eq!(
+        text.lines()
+            .filter(|line| !line.contains("extern "))
+            .map(|line| line.matches("g_20000000").count())
+            .sum::<usize>(),
+        4,
+        "{text}"
+    );
+    assert!(text.contains("<< 1") && text.contains("+ 7"), "{text}");
+    assert!(text.contains("sub_8000040(g_20000000, 5)"), "{text}");
     fs::remove_dir_all(root).unwrap();
 }
