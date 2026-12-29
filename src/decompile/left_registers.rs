@@ -997,6 +997,36 @@ fn other_half_unwritten(function: &Function, var: VarId, value: ValueId) -> bool
     false
 }
 
+/// Values demonstrably used to form the data of a store in this block.
+/// Follow only pure scalar computation, never the memory input of a load,
+/// an address, the operands of a call, a join or the old bits of an insert.
+/// Budget exhaustion can only lose evidence.
+fn stored_data(function: &Function, body: &[ValueId]) -> BTreeSet<ValueId> {
+    let mut seen = BTreeSet::new();
+    let mut work = Vec::new();
+    for &id in body {
+        if let Op::Store { v, .. } = function.value(id).op {
+            work.push(v);
+            if work.len() == MAX_FOLLOWED {
+                break;
+            }
+        }
+    }
+    for _ in 0..MAX_FOLLOWED {
+        let Some(id) = work.pop() else { break };
+        if !seen.insert(id) {
+            continue;
+        }
+        match &function.value(id).op {
+            Op::Intrinsic { args, .. } if args.len() <= 4 => work.extend_from_slice(args),
+            Op::Bin(_, a, b) => work.extend([*a, *b]),
+            Op::Ext { v, .. } | Op::Neg(v) | Op::Not(v) => work.push(*v),
+            _ => {}
+        }
+    }
+    seen
+}
+
 fn show_stored_vfp(function: &mut Function) {
     let missing = IssueKind::FloatReturnNotRendered;
     if !function.has_issue(missing) {
@@ -1022,8 +1052,10 @@ fn show_stored_vfp(function: &mut Function) {
         else {
             continue;
         };
+        let data = stored_data(function, &block.body);
         let mut shown = Vec::new();
         let mut all = true;
+        let mut steps = result_addresses::MAX_STEPS;
         for (place, &(loc, value)) in values.iter().enumerate() {
             let RetLoc::Live(var) = loc else { continue };
             if !matches!(
@@ -1039,10 +1071,8 @@ fn show_stored_vfp(function: &mut Function) {
             };
             // Only a store on this exit path counts. A different store
             // of the same register before its last write proves nothing.
-            let stored = block
-                .body
-                .iter()
-                .any(|&id| matches!(function.value(id).op, Op::Store { v, .. } if v == operand));
+            let stored = data.contains(&operand)
+                && result_addresses::is_known(function, operand, &mut steps);
             if stored {
                 shown.push((place, var));
             }
@@ -1056,10 +1086,10 @@ fn show_stored_vfp(function: &mut Function) {
                 values[place].0 = RetLoc::Left(var);
             }
         }
-        // Keep the exit partial. Only when every candidate has an
-        // expression is the uncertainty solely about its role.
+        // No type decision follows from store dataflow. Require a separate
+        // printer witness before considering this exit fully rendered.
         if all {
-            function.issues[issue].kind = IssueKind::UsedResultNotProven;
+            function.issues[issue].kind = IssueKind::ArmVfpExitState;
             changed = true;
         }
     }

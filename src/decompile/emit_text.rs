@@ -614,6 +614,8 @@ fn inverted(pred: Pred) -> Pred {
 }
 
 struct Printer<'a> {
+    /// Every printed occurrence of a particular exit must carry all lanes.
+    vfp_exits: std::collections::BTreeMap<u64, bool>,
     ir: &'a FunctionIr,
     function: &'a Function,
     calls: &'a CallTable,
@@ -5791,6 +5793,74 @@ impl Printer<'_> {
         }
     }
 
+    /// A register observation at a return, never a call or a source type.
+    /// Use normal operands so liveness, formatting and provenance agree.
+    fn arm_vfp_exit(
+        &mut self,
+        line: &mut Line,
+        block: BlockId,
+        values: &[(RetLoc, ValueId)],
+    ) -> bool {
+        let function = self.function;
+        if !values.iter().any(|(loc, _)| matches!(loc, RetLoc::Left(_))) {
+            return false;
+        }
+        let b = &function.blocks[block as usize];
+        let Some(pc) = b
+            .insn_count
+            .checked_sub(1)
+            .and_then(|offset| function.insns.get((b.first_insn + offset) as usize))
+            .map(|insn| insn.address)
+        else {
+            return false;
+        };
+        if !function
+            .issues
+            .iter()
+            .any(|issue| issue.kind == IssueKind::ArmVfpExitState && issue.address == Some(pc))
+        {
+            return false;
+        }
+        let mut lanes = Vec::new();
+        for &(loc, value) in values {
+            if let RetLoc::Left(var) = loc {
+                let Some(pair) = super::left_registers::stored_vfp_lane(function, var, value)
+                else {
+                    self.vfp_exits.insert(pc, false);
+                    return false;
+                };
+                lanes.push(pair);
+            }
+        }
+        let mut name = String::from("__arm32_exit");
+        for &(lane, _) in &lanes {
+            name.push('_');
+            name.push_str(lane.strip_prefix("arm_").unwrap_or(lane));
+        }
+        line.text.push_str("{ ");
+        self.token(
+            line,
+            &name,
+            TokenKind::Intrinsic,
+            self.end_origin(block),
+            Basis::Derived,
+        );
+        line.text.push('(');
+        let mut ok = !lanes.is_empty();
+        for (n, &(_, value)) in lanes.iter().enumerate() {
+            if n > 0 {
+                line.text.push_str(", ");
+            }
+            let start = line.text.len();
+            self.operand(line, value, TERNARY + 1);
+            let text = &line.text[start..];
+            ok &= !text.is_empty() && !text.contains("__invalid_operand");
+        }
+        line.text.push_str("); ");
+        *self.vfp_exits.entry(pc).or_insert(true) &= ok;
+        true
+    }
+
     /// What a return or a tail call leaves for the caller in registers of no
     /// result, behind the statement: those of the 68000 family that hold a
     /// value the function wrote (`m68k_results`), and those that this function
@@ -6126,6 +6196,9 @@ impl Printer<'_> {
         match &function.blocks[block as usize].term {
             Terminator::Return { target, values, .. } => {
                 let target = emit::pac_lr_return_target(function, *target);
+                // Keep an exit and its register observations together, even
+                // in an unbraced conditional or a duplicated return.
+                let state = self.arm_vfp_exit(line, block, values);
                 // One return can be laid out at several places, each with the
                 // value of its own path.
                 let here = returned.and_then(|returned| {
@@ -6324,7 +6397,12 @@ impl Printer<'_> {
                         " /* {register} = {shown}: may be the second half of the result */"
                     ));
                 }
-                self.left_for_the_caller(line, values);
+                if state {
+                    line.text
+                        .push_str(" } /* VFP exit values, caller use unknown */");
+                } else {
+                    self.left_for_the_caller(line, values);
+                }
             }
             Terminator::TailCall { site, values, .. } => {
                 // In a `void` function (readable-declarations layer) the
@@ -11453,6 +11531,7 @@ fn emit_with(
         #[cfg(test)]
         PRINTINGS.set((PRINTINGS.get().0, PRINTINGS.get().1 + 1));
         let mut printer = Printer {
+            vfp_exits: Default::default(),
             ir,
             function,
             calls,
@@ -11684,6 +11763,7 @@ fn emit_with(
     }
     let Printer {
         mut lines,
+        vfp_exits,
         scalar_inputs,
         limited,
         cited,
@@ -12013,6 +12093,16 @@ fn emit_with(
         library_types,
     };
     for issue in &function.issues {
+        // Require a concrete printed operand at this exit, not just a
+        // candidate in the HIR. An omitted or invalid exit stays partial.
+        if issue.kind == IssueKind::ArmVfpExitState
+            && !limited
+            && issue
+                .address
+                .is_some_and(|pc| vfp_exits.get(&pc) == Some(&true))
+        {
+            continue;
+        }
         // An assumed convention is an assumption, counted on its own axis.
         if issue.kind != IssueKind::InferredCallAbi {
             match issue.kind {

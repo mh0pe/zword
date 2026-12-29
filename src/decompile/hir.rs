@@ -235,6 +235,9 @@ pub enum IssueKind {
     /// Nothing says in which registers the function gets its parameters and
     /// returns its result (`no_convention`).
     ConventionNotKnown,
+    /// ARM VFP live-outs have explicit machine expressions. Their role in
+    /// the source signature is still undecided, even with full rendering.
+    ArmVfpExitState,
 }
 
 impl IssueKind {

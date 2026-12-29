@@ -732,16 +732,17 @@ fn thumb_stored_vfp_lanes_are_shown_once_and_stay_undecided() {
     let output = decompile(Cpu::Thumb, &code);
     let result = &output.decompilation;
     let text = result.text();
-    assert_eq!(result.status, DecompilationStatus::Partial, "{text}");
-    assert!(
-        result
-            .unknowns
-            .iter()
-            .any(|item| item.reason == issue_reason(IssueKind::UsedResultNotProven)),
-        "{result:?}"
-    );
-    assert!(text.contains("arm_s0 (VFP at exit) = "), "{text}");
-    assert!(text.contains("arm_s2 (VFP at exit) = "), "{text}");
+    assert_eq!(result.status, DecompilationStatus::Complete, "{result:?}");
+    assert!(result.confidence.as_ref().unwrap().undecided_result);
+    let hir = output.ssa.hir().unwrap();
+    assert!(hir.has_issue(IssueKind::ArmVfpExitState));
+    assert_eq!(hir.status, super::hir::Status::Partial);
+    assert!(text.contains("__arm32_exit_s0_s2("), "{text}");
+    assert!(text.contains("caller use unknown"), "{text}");
+    if let Some(signature) = super::callee_reads::signature_of_output(&output, START, "elf", "arm")
+    {
+        assert_eq!(signature.returns, super::library_types::BodyReturn::Unknown);
+    }
     assert!(
         !text.contains("arm_s1") && !text.contains("__invalid_operand"),
         "{text}"
@@ -767,11 +768,49 @@ fn thumb_overwritten_vfp_store_is_not_a_result() {
     let output = decompile(Cpu::Thumb, &code);
     let result = &output.decompilation;
     assert!(!result.text().contains("VFP at exit"), "{result:?}");
+    assert!(!result.text().contains("__arm32_exit_"), "{result:?}");
     assert!(
         result
             .unknowns
             .iter()
             .any(|item| item.reason == issue_reason(IssueKind::FloatReturnNotRendered)),
         "{result:?}"
+    );
+}
+
+/// The second lane is not stored verbatim. The store reads the sum,
+/// which in turn reads S2. Both exact lanes must be shown at this exit.
+#[test]
+fn thumb_vfp_store_also_accounts_for_the_other_addend() {
+    let code = [
+        0x90, 0xed, 0x00, 0x0a, // vldr s0, [r0]
+        0x90, 0xed, 0x01, 0x1a, // vldr s2, [r0, #4]
+        0x30, 0xee, 0x01, 0x0a, // vadd.f32 s0, s0, s2
+        0x80, 0xed, 0x02, 0x0a, // vstr s0, [r0, #8]
+        0x70, 0x47,
+    ];
+    let output = super::shared_returns_tests::decompile(Cpu::Thumb, &code);
+    let result = &output.decompilation;
+    let text = result.text();
+    assert_eq!(
+        result.status,
+        super::DecompilationStatus::Complete,
+        "{result:?}"
+    );
+    assert_eq!(text.matches("__arm32_exit_s0_s2(").count(), 1, "{text}");
+    assert_eq!(
+        text.matches("__arm32_float_bits32_add_32(").count(),
+        1,
+        "{text}"
+    );
+    assert!(result.confidence.as_ref().unwrap().undecided_result);
+    assert!(!text.contains("__invalid_operand"));
+    // The exact same instructions without the data store prove no such use.
+    let no_store = [&code[..12], &code[16..]].concat();
+    let other = super::shared_returns_tests::decompile(Cpu::Thumb, &no_store);
+    assert!(!other.decompilation.text().contains("__arm32_exit_"));
+    assert_eq!(
+        other.decompilation.status,
+        super::DecompilationStatus::Partial
     );
 }
