@@ -448,7 +448,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("command", choices=["plan", "run", "collect"])
     parser.add_argument("manifest", type=Path)
-    parser.add_argument("--zword", type=Path, required=True)
+    parser.add_argument("--zword", type=Path,
+                        help="Override the repository's cargo native-cli executable")
     parser.add_argument("--cache", type=Path)
     parser.add_argument("--jobs", type=int, default=1, help="Concurrent groups on this host")
     parser.add_argument("--workers", type=int, default=1, help="Threads per native sweep")
@@ -464,6 +465,10 @@ def main():
         parser.error("--shard requires --expect-plan")
     if args.command != "run" and (args.shard or args.delta):
         parser.error("--shard and --delta are run options")
+    if args.zword is None:
+        args.zword = Path(__file__).resolve().parents[2] / "target/native-cli/release/zword"
+        if not args.zword.is_file() or not os.access(args.zword, os.X_OK):
+            parser.error("run 'cargo native-cli' at the repository root or pass --zword PATH")
     try:
         print(encode(run(args)).decode())
     except (ValueError, OSError, KeyError, TypeError, zipfile.BadZipFile, zlib.error,

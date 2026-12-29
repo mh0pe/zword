@@ -6,6 +6,14 @@ checks the bytes, and starts a fresh Zword store for each build and round.
 The host page cache stays in place. Run a pilot first to warm the input files
 and catch unsupported formats.
 
+## Native CLI
+
+Run `cargo native-cli` and set `CANDIDATE="$PWD/target/native-cli/release/zword"`
+for the fast export build. Use `cargo native-standard` for its system allocator
+control. See [first export](FIRST_EXPORT.md) for the matched commands and
+peak memory tradeoff. The PGO and SHA-256 experiments below have their
+own build settings.
+
 ## Input and output
 
 Create a JSON array. Each object must have a unique short `label`, a `path`

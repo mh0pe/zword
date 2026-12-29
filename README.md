@@ -35,6 +35,11 @@ Downgrade to 03 before reopening a 04 project in Zword 0.2.6.
 
 **Performance fork** · [Native changes and compatibility](docs/native-performance.md) · [Incremental and distributed jobs](tools/zword_fleet/README.md) · [Reproduce benchmarks](benchmarks/native-fork/README.md)
 
+**Native export build** · Run `cargo native-cli` from this checkout to build
+`target/native-cli/release/zword` with mimalloc and native SHA-256.
+The [fleet runner](tools/zword_fleet/README.md) uses this executable by default.
+For lower peak memory, use the [system allocator build](benchmarks/native-fork/FIRST_EXPORT.md).
+
 Zword reads executables, libraries, firmware and app packages. It finds their functions, follows every reference and decompiles machine code to clean, typed C. Point your agent at a binary and ask what it does. You get the function, its callers, its pseudocode and the evidence behind each answer, all in one call.
 
 The engine ships with `zword` for the terminal and scripts, and `zword-mcp`, an MCP server that many agents can share at once. The optional [desktop preview](#desktop-preview) uses the same server.

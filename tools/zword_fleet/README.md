@@ -4,6 +4,16 @@
 
 ## Run
 
+Run `cargo native-cli` from the repository root before the first run.
+The runner locates `target/native-cli/release/zword` relative to its own
+checkout, even when started elsewhere. This build uses mimalloc and
+native SHA-256. To use the system allocator, run `cargo native-standard`
+and pass `--zword target/native-standard/release/zword` consistently to
+`plan`, `run` and `collect`. An explicit path always takes precedence.
+
+Generate a new plan after switching builds or updating the runner.
+Cached entries stay on disk and are keyed by both executable and runner bytes.
+
 Keep this manifest and all inputs under one private directory. Every path is resolved relative to the manifest. IDs such as `math` are stable labels across releases. The example uses four independent native inputs and one dependency.
 
 ```json
@@ -26,11 +36,10 @@ For an APK use a single literal member name in the array. An XAPK uses one APK n
 ```sh
 umask 077
 F=tools/zword_fleet/fleet.py
-Z=target/release/zword
 M=/private/project/manifest.json
 CACHE=/private/project/cache
-python3 "$F" plan "$M" --zword "$Z" --workers 2
-python3 "$F" run "$M" --zword "$Z" --cache "$CACHE" --workers 2 --jobs 2
+python3 "$F" plan "$M" --workers 2
+python3 "$F" run "$M" --cache "$CACHE" --workers 2 --jobs 2
 ```
 
 The JSON report lists the requested and actual input SHA-256, output path relative to the cache, content digest, engine status and counts for each group. `seconds` is the original group's compute and publication time, including any wait inside the engine. Time the entire command separately for end-to-end comparisons. A sweep stores Zword's original TSV with provenance pins. Discovery or result status may be partial. Failed, unsupported, incomplete and inconsistent exports stop the run. The output includes the pins, but the temporary Zword store is discarded. Keep a separate persistent engine store when you need to query its underlying artifacts later.
@@ -69,9 +78,9 @@ Run `plan` first and use its `plan` value as `--expect-plan` on all hosts. Each 
 
 ```sh
 # Example with two offline workers. Use 1/2 on the other worker.
-python3 "$F" run "$M" --zword "$Z" --cache "$CACHE" --workers 2 --expect-plan "$PLAN" --shard 0/2
+python3 "$F" run "$M" --cache "$CACHE" --workers 2 --expect-plan "$PLAN" --shard 0/2
 # After combining results, check exact coverage without running the engine.
-python3 "$F" collect "$M" --zword "$Z" --cache "$CACHE" --workers 2 --expect-plan "$PLAN"
+python3 "$F" collect "$M" --cache "$CACHE" --workers 2 --expect-plan "$PLAN"
 ```
 
 All peers and cache writers must be trusted. Unkeyed checksums detect corruption but cannot authenticate another writer. Keep private data, plans, outputs and receipts outside the repository. An interrupted publish can leave unreferenced files. A completed receipt with a broken binding or corrupt payload fails closed. Recover from a trusted backup or start a fresh cache.
@@ -80,7 +89,7 @@ All peers and cache writers must be trusted. Unkeyed checksums detect corruption
 
 ```sh
 python3 -m unittest discover -s tools/zword_fleet -v
-ZWORD=target/release/zword python3 -m unittest discover -s tools/zword_fleet -v
+ZWORD="$PWD/target/native-cli/release/zword" python3 -m unittest discover -s tools/zword_fleet -v
 ```
 
 The second command includes a Linux x86-64 GCC fixture for stock or forked Zword. It changes a single immediate and checks exact, provisional and refreshed counts. Other tests use an isolated CLI double and cover nested archives, dependency cycles, long chains, partial answers, corruption, competing processes and static shards.

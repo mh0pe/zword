@@ -89,6 +89,32 @@ class TestFleet(unittest.TestCase):
         self.assertEqual(groups[0], (["8000"], []))
         self.assertEqual(groups[-1], (["0"], ["1"]))
 
+    def test_checkout_default_and_override(self):
+        # Resolve the executable from the script, independent of the launch directory.
+        script = self.root / "checkout/tools/zword_fleet/fleet.py"
+        script.parent.mkdir(parents=True)
+        shutil.copyfile(fleet.__file__, script)
+        cmd = [sys.executable, script, "plan", self.config]
+        missing = subprocess.run(cmd, cwd=self.root, capture_output=True, text=True)
+        self.assertEqual(missing.returncode, 2)
+        self.assertIn("cargo native-cli", missing.stderr)
+
+        def plan(*args):
+            return json.loads(subprocess.check_output([*cmd, *args], cwd=self.root))["plan"]
+
+        override = plan("--zword", self.engine)
+        native = self.root / "checkout/target/native-cli/release/zword"
+        native.parent.mkdir(parents=True)
+        native.write_text(STUB + "# Native build\n")
+        native.chmod(0o700)
+        self.assertEqual(plan(), plan("--zword", native))
+        self.assertNotEqual(plan(), override)
+        self.assertEqual(plan("--zword", self.engine), override)
+        run = [sys.executable, script, "run", self.config, "--cache", self.cache]
+        subprocess.check_output(run, cwd=self.root)
+        self.assertTrue(native.with_suffix(".calls").is_file())
+        self.assertFalse(self.engine.with_suffix(".calls").exists())
+
     def test_exact_reuse_and_dependency_invalidation(self):
         other = self.root / "other"
         other.write_bytes(b"tail")

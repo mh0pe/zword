@@ -30,7 +30,8 @@ For sufficiently large unranked sweeps, workers take a job from their own queue 
 Use a dedicated host. Record the VM topology and compare one executable at a time. See [the benchmark guide](README.md) for the manifest format. Place the manifest in a private inputs directory with a writable parent for temporary stores. Use Python 3.11 or later with assertions enabled. Linux cgroup v2 must expose `cpu.max`.
 
 ```sh
-cargo build --locked --release --features native-sha256 --bin zword
+cargo native-cli
+AFTER="$PWD/target/native-cli/release/zword"
 python3 -B "$BENCH/replay.py" "$STOCK" "$MANIFEST" "$REFERENCE" --workers 4
 python3 -B "$BENCH/scale.py" "$BEFORE" "$MANIFEST" "$REFERENCE/observations.jsonl" "$OUT/before" --workers 4 2 1
 python3 -B "$BENCH/scale.py" "$AFTER" "$MANIFEST" "$REFERENCE/observations.jsonl" "$OUT/after" --workers 1 2 4 --reverse

@@ -1,10 +1,17 @@
 # Native performance fork
 
 This fork targets the upstream [v0.2.6](https://github.com/sai2fast/zword/tree/v0.2.6)
-analysis profiles. Build the CLI from this checkout with
-`cargo build --release --locked --bin zword`. Use a dedicated private store
-per build for comparisons. A release downloaded from upstream will run its
-own implementation.
+analysis profiles. From the checkout root, run `cargo native-cli`.
+The [fleet runner](../tools/zword_fleet/README.md) uses the resulting
+`target/native-cli/release/zword` by default. This locked release build
+uses mimalloc, native SHA-256 on supported targets and the usual BLAKE3
+section format. It uses no profile-guided optimization.
+
+For lower peak memory, run `cargo native-standard` and pass
+`--zword target/native-standard/release/zword` to the runner. Both builds
+can coexist. Use a separate private store per build for
+[matched comparisons](../benchmarks/native-fork/FIRST_EXPORT.md).
+The Cargo package defaults, MCP server and distribution builds are unchanged.
 
 ## Six changes
 
@@ -40,7 +47,9 @@ Run the library tests, then check the runner against the built CLI.
 
 ```sh
 cargo test --lib --locked
-ZWORD=target/release/zword python3 -B -m unittest discover -s tools/zword_fleet
+cargo native-cli
+export ZWORD="$PWD/target/native-cli/release/zword"
+python3 -B -m unittest discover -s tools/zword_fleet
 python3 -B -m unittest discover -s benchmarks/native-fork
 ```
 
@@ -171,7 +180,7 @@ version, pack framing version and hash scheme are separate. The scheme and
 backend report live outside the hashed bytes. Old stores therefore need no
 rewriting. Existing versioned checksum formats retain their original readers.
 
-The default bulk path uses RustCrypto. The optional `native-sha256`
+Both native CLI commands enable `native-sha256`. Plain Cargo builds use RustCrypto. The `native-sha256`
 feature uses ring on the little-endian targets below for SHA-256 section checks,
 result batches, spools and page hashing. It also covers streaming and
 whole-buffer calls in these paths. Other targets keep RustCrypto. APIs
