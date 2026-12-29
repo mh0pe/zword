@@ -1332,7 +1332,11 @@ pub fn lift(bytes: &[u8], pc: u32) -> Res<Step> {
             } else {
                 // Do not report fabricated exception state or apply the
                 // host rounding mode for a non-default guest configuration.
-                c = format!("if(s->ppc_fpscr&255u) s->fault=1; else {{s->ppc_fp_dirty=1; {body}}}");
+                // fctiwz always truncates. With NI enabled the smallest
+                // magnitudes can flush to zero, which still gives zero
+                // after integer truncation. Exception enables still fault.
+                let mask = if op == 63 && x == 15 { 0xf8 } else { 0xff };
+                c = format!("if(s->ppc_fpscr&{mask}u) s->fault=1; else {{s->ppc_fp_dirty=1; {body}}}");
             }
         }
         7 => assign!(d, mask(a), format!("{ra}*{si}u"), false),
@@ -1732,6 +1736,8 @@ mod tests {
         assert!(decode(0xfc00048e).c.contains("ppc_fp_dirty"));
         assert!(decode(0xfdfe058e).c.contains("ppc_fp_dirty=0"));
         assert!(decode(0x1022182a).c.contains("ppc_fp_dirty=1"));
+        assert!(decode(0xfc00001e).c.contains("ppc_fpscr&248u")); // fctiwz
+        assert!(decode(0xfc00001c).c.contains("ppc_fpscr&255u")); // fctiw
         assert!(decode(0xffa0004c).c.contains("ppc_fpscr|4u"));
         assert!(decode(0xffa0008c).c.contains("ppc_fpscr&~4u"));
         assert!(decode(0x7c73faa6).c.contains("ppc_hid4"));

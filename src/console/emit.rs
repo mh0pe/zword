@@ -136,6 +136,30 @@ fn emit_case(c: &mut String, layout: &Layout, pc: u32, n: &analysis::Node) {
     c.push_str("break;}\n");
 }
 
+// Dense text images can index directly into the first shard overlapping a
+// 1 KiB PC bucket. The shard still checks every PC, including holes. Avoid
+// expanding the table for sparse images or tiny modules.
+fn part_index(ends: &[u32], start: u32) -> Option<String> {
+    let first = start >> 10;
+    let last = *ends.last()? >> 10;
+    if ends.len() < 8 || last - first >= 16384 {
+        return None;
+    }
+    let mut c = format!("#define Z_FIRST_BUCKET {first}u\nstatic const unsigned zfirst[]={{\n");
+    let mut i = 0;
+    for bucket in first..=last {
+        while ends[i] >> 10 < bucket {
+            i += 1;
+        }
+        write!(c, "{i},").unwrap();
+        if (bucket - first) % 16 == 15 {
+            c.push('\n');
+        }
+    }
+    c.push_str("\n};\n");
+    Some(c)
+}
+
 /// Each unit sees the same guest state. An indirect transfer selects a
 /// compiled PC, never a host function supplied by the guest. Unmapped PCs
 /// fault even if they fall between two cases in the same shard.
@@ -200,18 +224,30 @@ int zrun_at(CPU *,u32 entry,u32 budget);
     driver
         .push_str("static const struct {u32 end;int (*run)(CPU *,unsigned *,u32 *);} parts[]={\n");
     driver.push_str(&cases);
+    driver.push_str("};\n");
+    let ends: Vec<_> = rows.chunks(768).map(|c| *c.last().unwrap().0).collect();
+    if let Some(index) = part_index(&ends, *rows[0].0) {
+        driver.push_str(&index);
+    }
     driver.push_str(
-        r#"};
+        r#"
 /* -1 is reserved for a missing PC. A miss must have no side effects. */
 static int zstep(CPU *s,unsigned *depth,u32 *remaining){
 #ifdef Z_MEM1_PHYSICAL
     if (s->ppc_msr & 0x20u) return -1; /* IR enabled, do not alias fetches */
 #endif
+#ifdef Z_FIRST_BUCKET
+    u32 bucket=(s->pc>>10)-Z_FIRST_BUCKET;
+    if(bucket>=sizeof(zfirst)/sizeof(*zfirst))return -1;
+    unsigned lo=zfirst[bucket];
+    while(lo<sizeof(parts)/sizeof(*parts) && s->pc>parts[lo].end)++lo;
+#else
     unsigned lo=0, hi=sizeof(parts)/sizeof(*parts);
     while(lo<hi){
         unsigned m=lo+(hi-lo)/2;
         if(s->pc>parts[m].end)lo=m+1;else hi=m;
     }
+#endif
     if(lo==sizeof(parts)/sizeof(*parts))return -1;
     return parts[lo].run(s,depth,remaining);
 }
@@ -247,4 +283,21 @@ int zrun_at(CPU *s,u32 entry,u32 budget){
 "#,
     );
     write("dispatch.c", driver)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn dispatch_buckets() {
+        let ends = [1023, 1024, 1033, 2051, 3055, 5119, 5120, 8192];
+        let index = part_index(&ends, 100).unwrap();
+        assert!(index.contains("0,1,3,5,5,6,7,7,7,"));
+        assert!(part_index(&[], 0).is_none());
+        assert!(part_index(&ends[..4], 0).is_none());
+        assert!(part_index(&[u32::MAX; 8], 0).is_none());
+        let top = part_index(&[u32::MAX; 8], u32::MAX - 1024).unwrap();
+        assert!(top.contains("0,0,"));
+    }
 }
