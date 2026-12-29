@@ -1,0 +1,132 @@
+{
+  "ps2": [
+    {
+      "name": "TextureAtlas::fit",
+      "entry": "0x102430",
+      "linked": true,
+      "cases": 4096,
+      "mismatches": 0,
+      "faults": 0
+    },
+    {
+      "name": "GamePad::isActuatorOn",
+      "entry": "0x118f20",
+      "linked": true,
+      "cases": 4096,
+      "mismatches": 0,
+      "faults": 0
+    },
+    {
+      "name": "RenderEntity::translateLightShadow",
+      "entry": "0x11f1b8",
+      "linked": true,
+      "cases": 4096,
+      "mismatches": 0,
+      "faults": 0
+    },
+    {
+      "name": "EnemyEntity::playerInRange",
+      "entry": "0x1215c8",
+      "linked": true,
+      "cases": 4096,
+      "mismatches": 0,
+      "faults": 0
+    },
+    {
+      "name": "ps2math::mod",
+      "entry": "0x100228",
+      "linked": true,
+      "cases": 4096,
+      "mismatches": 0,
+      "faults": 0
+    }
+  ],
+  "power": [
+    {
+      "entry": "0x800032a0",
+      "linked": true,
+      "passed": 131072,
+      "platform": "gamecube",
+      "routine": "CvtRGB"
+    },
+    {
+      "entry": "0x80010658",
+      "linked": true,
+      "passed": 8192,
+      "platform": "gamecube",
+      "routine": "u8array_to_u32"
+    },
+    {
+      "entry": "0x80010688",
+      "linked": true,
+      "passed": 8192,
+      "platform": "gamecube",
+      "routine": "u32_to_u8array"
+    },
+    {
+      "entry": "0x800041a0",
+      "linked": true,
+      "passed": 131072,
+      "platform": "wii",
+      "routine": "CvtRGB"
+    },
+    {
+      "entry": "0x80012cf8",
+      "linked": true,
+      "passed": 8192,
+      "platform": "wii",
+      "routine": "u8array_to_u32"
+    },
+    {
+      "entry": "0x80012d28",
+      "linked": true,
+      "passed": 8192,
+      "platform": "wii",
+      "routine": "u32_to_u8array"
+    }
+  ],
+  "xbox": [
+    {
+      "function": "m_cpy",
+      "pc": "0x13bd0",
+      "cases": 64,
+      "linked": true,
+      "outputs_sha256": "46e6b8601a95552e0fca3f5d6868f3f1c44eb1438254661b8856c26bf8e0aa47"
+    },
+    {
+      "function": "m_xps",
+      "pc": "0x13ce0",
+      "cases": 64,
+      "linked": true,
+      "outputs_sha256": "a65e781880b088704672775070d46446eafc9e6df9232fe8cc6955fa162de943"
+    },
+    {
+      "function": "m_ident",
+      "pc": "0x14010",
+      "cases": 64,
+      "linked": true,
+      "outputs_sha256": "38dbcec641a28fa2f7a419a5ddc43f5ac8da570fcc381c55bc71baef34593f62"
+    },
+    {
+      "function": "m_basis",
+      "pc": "0x140e0",
+      "cases": 64,
+      "linked": true,
+      "outputs_sha256": "c64f0474e2c172fcd786623df846c8de7ba772f4463b53e72420d35efa752aca"
+    },
+    {
+      "function": "m_xlt",
+      "pc": "0x141d0",
+      "cases": 64,
+      "linked": true,
+      "outputs_sha256": "0ab7c343bc882d6ababcb423a576d0e8bd13a92258cfd44a44d28bf67c1a8de2"
+    },
+    {
+      "function": "m_scl",
+      "pc": "0x142b0",
+      "cases": 64,
+      "linked": true,
+      "outputs_sha256": "63caacd673c45202eb6f47450c35f2033c81311e8fbf909ce4e34114031d4960"
+    }
+  ]
+}

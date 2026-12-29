@@ -1,10 +1,10 @@
 # Console C translation and validation
 
-`zword-console` is an experimental companion CLI. It translates one routine or bounded code region to C11 with explicit guest registers, memory and control flow. It emits a separate JSON diagnostic report. Existing Zword decompilation, saved sweeps, MCP replies and `--emit-c` retain their current behavior.
+`zword-console` translates a guest routine or shared code graph into C11 with explicit CPU state. [The current coverage report](coverage/README.md) includes the four-platform rerun, caller requirements, per-address results and the replay procedure. The companion CLI does not change the interface to `zword decompile --emit-c`.
 
-[Measured results](results.json) · [Implementation](../../src/console) · [Command line](../../src/bin/zword-console.rs)
+[Translator](../../src/console) · [Command line](../../src/bin/zword-console.rs) · [Current comparisons](coverage/comparisons.json) · [Original baseline](results.json)
 
-## Results on four release binaries
+## Original results before shared dispatch
 
 The three source projects are [Wiicross 1.01](https://github.com/gameblabla/wiicross/releases/tag/1.01), [Neverball for nxdk](https://github.com/ZacharyLeahan/neverball-nxdk/releases/tag/v0.2.0-alpha.2) and [Dungeon Game](https://github.com/glampert/ps2-homebrew/tree/602441a6877a3136709d6320664340d52e3027a1/source/demos/dungeon_game). Scripts check input hashes. This repository includes no game images or generated game source.
 
@@ -18,7 +18,7 @@ The three source projects are [Wiicross 1.01](https://github.com/gameblabla/wiic
 
 **Baseline on the 17 complete-routine selections.** The original `zword decompile --emit-c` produced six compilable Xbox files, each marked partial. It emitted no C for the six Nintendo or five PS2 routines. The companion translator compiled and ran all 17 with explicit machine state. These are different C interfaces. The baseline comparison measures object generation only and skips the six inline regions. See [per-entry baseline results](baseline.json).
 
-**What compiled.** Every candidate from the discovery rules below went through strict translation with a 512-node cap, including reachable direct callees. Each accepted translation generated a nonempty object file with GCC 13.3 at `-O0`. There were no compiler rejections after strict translation. The remaining 4,421 entries were rejected before compilation. Unmodeled instructions, unresolved indirect transfers and reaching the node limit can all occur in the same graph. A branch and its EE delay slot count as one node. The compiler can accept loops, functions with no return and dispatch paths that would fail at runtime. The `with_return` field counts compiled candidates with a return seen by the intraprocedural analysis, which stops at calls.
+**What compiled.** Every candidate from the discovery rules below went through strict translation with a 512-node cap, including reachable direct callees. Each accepted translation generated a nonempty object file with GCC 13.3 at `-O0`. There were no compiler rejections after strict translation. At the original revision 4,421 entries were rejected before compilation. See [the rerun](coverage/README.md) for the current breakdown. Unmodeled instructions, unresolved indirect transfers and reaching the node limit can all occur in the same graph. A branch and its EE delay slot count as one node. The compiler can accept loops, functions with no return and dispatch paths that would fail at runtime. The `with_return` field counts compiled candidates with a return seen by the intraprocedural analysis, which stops at calls.
 
 **How candidates were counted.** For Nintendo we used distinct relative branch-and-link destinations in DOL text other than the next address. Xbox used Capstone 5.0.9 linear disassembly and direct call destinations inside executable sections. PS2 used distinct defined, nonempty ELF function symbol addresses. Indirect-only functions can be absent. Embedded data, thunks and internal labels can produce extra candidates. Each population includes library code. Different compilers, symbols and discovery methods make these numbers build-specific. The initial 128-address sample per build is superseded by this census. Per-entry results can be regenerated with `coverage_sample.py`. The digest in the report covers each platform's entries serialized by Python with sorted keys and compact JSON separators.
 
@@ -42,10 +42,16 @@ cc -std=c11 -O2 -ffp-contract=off -c color.c -o color.o
 
 The generated function is `int zrun(CPU *s, u32 budget)`. Initialize a zeroed CPU, set its live input registers and provide a writable guest memory interval through `mem`, `base` and `size`. Populate any globals and stack slots the routine reads. Image bytes are used to translate code and resolve evidence. The generated file embeds no automatic runtime memory image. `zrun` starts at the selected address and stops on a top-level return or an explicitly supplied exit PC. Treat any fault as a failed comparison and discard the partial state. Budget exhaustion returns 2 and unmapped dispatch returns 3. A memory span outside the guest window raises fault 1. Architecture-specific helpers may also report faults.
 
-- `--inspect` prints diagnostics only. Normal translation writes C to stdout and JSON to stderr. Check the exit status. `--strict` refuses unknown reachable operations, truncation and indirect control flow, even with possible targets. Without it, execution of a missing case faults. An unsupported entry never emits C.
+- `--inspect` prints diagnostics only. Normal translation writes C to stdout and JSON to stderr. Check the exit status. `--strict` rejects gaps, truncation, required platform services and transfers without a proven destination. Speculative table entries remain dynamic. Without it, execution of a missing case faults. An unsupported entry never emits C.
 - `--target` includes an additional dispatch destination. `--vtable` takes a guest address point at slot zero. The translator recognizes adjacent object, slot and call patterns, validates each candidate against the image and retains dynamic guest dispatch. Supply actual object and table bytes at runtime. Only observed slots are considered.
 - `--stop-at` declares a successful exit before the PC executes. It is repeatable. This is useful for a source expression inlined into a larger routine. `--raw-base` selects a raw code fragment. `--rel-base` gives a Nintendo REL a load address.
 - The C includes helpers for its architecture. Compile each translation separately. Link math support with `-lm`. Use an isolated build and execution environment for unfamiliar inputs.
+
+### Shared guest dispatch
+
+Pass `--entries pcs.txt --module-dir fresh-directory` for a shared module. Supply one decimal or hexadecimal guest PC per line. The CLI writes a JSON census to stdout and creates C units, a dispatcher and a shared header. Each translation unit covers a subset of guest PCs. Link the units together and call `zrun_at(CPU *,entry,budget)`. This mode has a separate 2,000,000-node ceiling. An over-limit graph is rejected. The per-routine `--limit` option applies to individual translations.
+
+Each entry has a bit mask. Bit 1 denotes a missing operation or address, bit 2 a dynamic transfer and bit 4 a platform service. Zero means the graph can be built statically under the current CPU model. The mask propagates through direct and proven edges. A dynamic edge can reach more code or services at execution time. The `fixed_targets` map records constant destinations, `guarded_targets` records possible file-backed targets and `callback_loads` records a load PC, base register and byte displacement. The actual register or memory operand always wins. See [service behavior and replay limitations](coverage/README.md).
 
 ## Scope of the eight changes
 

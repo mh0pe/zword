@@ -1,0 +1,494 @@
+{
+  "gamecube": {
+    "sha256": "ea9d0577523c1b476bcd3be98dcb4e1612c5d689e7617ecd27cd69cc042c2e30",
+    "population": 918,
+    "old512": {
+      "partial": 607,
+      "compiled": 268,
+      "unsupported_entry": 43
+    },
+    "new512": {
+      "partial": 559,
+      "compiled": 359
+    },
+    "requirements": {
+      "dynamic": 105,
+      "both": 298,
+      "service": 139,
+      "static": 376
+    },
+    "previously_rejected_now_static": 108,
+    "largest_static_graph": 2914,
+    "extra_roots": [
+      "0x800134ec",
+      "0x80026524",
+      "0x80054ae0",
+      "0x8006525c",
+      "0x80068d6c",
+      "0x8006ada0",
+      "0x8006b184",
+      "0x8006b594",
+      "0x80073650"
+    ],
+    "module_nodes": 101093,
+    "constant_branches": 10,
+    "guarded_imports": {},
+    "service_sites": 27,
+    "services": {
+      "ppc.mtspr.1008": 5,
+      "ppc.sc": 3,
+      "ppc.icbi": 1,
+      "ppc.mtspr.1017": 6,
+      "ppc.mtspr.920": 3,
+      "ppc.mtspr.952": 1,
+      "ppc.mtspr.956": 1,
+      "ppc.mtspr.953": 1,
+      "ppc.mtspr.954": 1,
+      "ppc.mtspr.957": 1,
+      "ppc.mtspr.958": 1,
+      "ppc.mtspr.22": 3
+    },
+    "constant_indirect_targets": 0,
+    "guarded_sites": 10,
+    "guarded_edges": 72,
+    "callback_loads": 93,
+    "gaps": {},
+    "replay": {
+      "sites": 180,
+      "targets": [
+        "0x80003180",
+        "0x8007d114"
+      ],
+      "injected_transfers": 360,
+      "kernel_sites": 0,
+      "kernel_protocol_checks": 0,
+      "guarded_imports": 0,
+      "patched_slots": 0,
+      "failures": 0
+    },
+    "probe": {
+      "1": 609,
+      "0": 288,
+      "10": 16,
+      "3": 3,
+      "2": 2
+    },
+    "previously_rejected_probe": {
+      "1": 439,
+      "0": 190,
+      "10": 16,
+      "3": 3,
+      "2": 2
+    }
+  },
+  "wii": {
+    "sha256": "c1787aa5410f0a66d03bd2eee3e20375d4eb5d755267ec05ebc97d5a18d8c57b",
+    "population": 1183,
+    "old512": {
+      "compiled": 325,
+      "unsupported_entry": 50,
+      "partial": 808
+    },
+    "new512": {
+      "compiled": 450,
+      "partial": 733
+    },
+    "requirements": {
+      "static": 490,
+      "dynamic": 121,
+      "service": 251,
+      "both": 321
+    },
+    "previously_rejected_now_static": 165,
+    "largest_static_graph": 6532,
+    "extra_roots": [
+      "0x80015b8c",
+      "0x8003c920",
+      "0x8005b820",
+      "0x8006d1b4",
+      "0x80080b68",
+      "0x80084880",
+      "0x80086de0",
+      "0x800871c4",
+      "0x800875d4",
+      "0x8008f6e8"
+    ],
+    "module_nodes": 123398,
+    "constant_branches": 10,
+    "guarded_imports": {},
+    "service_sites": 28,
+    "services": {
+      "ppc.mtspr.1008": 4,
+      "ppc.sc": 4,
+      "ppc.icbi": 1,
+      "ppc.mtspr.1017": 6,
+      "ppc.mtspr.920": 3,
+      "ppc.mtspr.952": 1,
+      "ppc.mtspr.956": 1,
+      "ppc.mtspr.953": 1,
+      "ppc.mtspr.954": 1,
+      "ppc.mtspr.957": 1,
+      "ppc.mtspr.958": 1,
+      "ppc.mtspr.1011": 1,
+      "ppc.mtspr.22": 3
+    },
+    "constant_indirect_targets": 0,
+    "guarded_sites": 12,
+    "guarded_edges": 83,
+    "callback_loads": 89,
+    "gaps": {},
+    "replay": {
+      "sites": 185,
+      "targets": [
+        "0x80004080",
+        "0x80098a78"
+      ],
+      "injected_transfers": 370,
+      "kernel_sites": 0,
+      "kernel_protocol_checks": 0,
+      "guarded_imports": 0,
+      "patched_slots": 0,
+      "failures": 0
+    },
+    "probe": {
+      "1": 815,
+      "0": 344,
+      "3": 3,
+      "2": 5,
+      "10": 16
+    },
+    "previously_rejected_probe": {
+      "1": 614,
+      "0": 220,
+      "3": 3,
+      "2": 5,
+      "10": 16
+    }
+  },
+  "ps2": {
+    "sha256": "25faee2f98483f7f86d0dd7043e7b506c998728989347c8a38ae8af49c0a1af4",
+    "population": 781,
+    "old512": {
+      "compiled": 316,
+      "partial": 463,
+      "unsupported_entry": 2
+    },
+    "new512": {
+      "compiled": 344,
+      "partial": 437
+    },
+    "requirements": {
+      "static": 393,
+      "both": 143,
+      "service": 208,
+      "dynamic": 37
+    },
+    "previously_rejected_now_static": 77,
+    "largest_static_graph": 899,
+    "extra_roots": [
+      "0x11b2e8",
+      "0x11b368",
+      "0x11b378",
+      "0x11b388",
+      "0x12e9c4",
+      "0x135dbc"
+    ],
+    "module_nodes": 45405,
+    "constant_branches": 1278,
+    "guarded_imports": {},
+    "service_sites": 61,
+    "services": {
+      "ee.syscall": 43,
+      "ee.vu_status": 5,
+      "ee.cache": 13
+    },
+    "constant_indirect_targets": 0,
+    "guarded_sites": 10,
+    "guarded_edges": 31,
+    "callback_loads": 100,
+    "gaps": {},
+    "replay": {
+      "sites": 141,
+      "targets": [
+        "0x100228",
+        "0x135bd8"
+      ],
+      "injected_transfers": 282,
+      "kernel_sites": 0,
+      "kernel_protocol_checks": 0,
+      "guarded_imports": 0,
+      "patched_slots": 0,
+      "failures": 0
+    },
+    "probe": {
+      "0": 489,
+      "2": 20,
+      "1": 67,
+      "10": 195,
+      "9": 7,
+      "3": 3
+    },
+    "previously_rejected_probe": {
+      "2": 18,
+      "10": 195,
+      "1": 38,
+      "0": 204,
+      "9": 7,
+      "3": 3
+    }
+  },
+  "xbox": {
+    "sha256": "10c7c715239ce10daca8679cd693af8e4f6867a40ab729269a05ff5cef50ab47",
+    "population": 3494,
+    "old512": {
+      "partial": 2447,
+      "compiled": 1046,
+      "unsupported_entry": 1
+    },
+    "new512": {
+      "partial": 2319,
+      "compiled": 1175
+    },
+    "requirements": {
+      "both": 1824,
+      "static": 1249,
+      "dynamic": 358,
+      "service": 63
+    },
+    "previously_rejected_now_static": 203,
+    "largest_static_graph": 3820,
+    "extra_roots": [
+      "0x12730",
+      "0x27648",
+      "0x2780f",
+      "0x2785c",
+      "0x27921",
+      "0x3057a",
+      "0x4bab0",
+      "0x4babb",
+      "0x4bac6",
+      "0x4bad1",
+      "0x5a280",
+      "0x5b3f0",
+      "0x5d490",
+      "0x5d820",
+      "0x62cc0",
+      "0x638f6",
+      "0x659a0",
+      "0x65c60",
+      "0x66200",
+      "0x7305d",
+      "0x7ce84",
+      "0x81190",
+      "0x88620",
+      "0xb9185",
+      "0xb9190",
+      "0xb919b",
+      "0xb91a6",
+      "0xc2de0",
+      "0xc2e0d",
+      "0xc7c81",
+      "0xc7cc0",
+      "0xc7cff",
+      "0xc7d3e",
+      "0xd7e10",
+      "0x1101f9",
+      "0x1179c0",
+      "0x1dd2e0"
+    ],
+    "module_nodes": 342432,
+    "constant_branches": 0,
+    "guarded_imports": {
+      "1097104": [
+        1097085,
+        2160672,
+        2147483814,
+        "xboxkrnl!166:MmAllocateContiguousMemoryEx:stdcall:20"
+      ],
+      "1525443": [
+        1525432,
+        2160684,
+        2147483821,
+        "xboxkrnl!173:MmGetPhysicalAddress:stdcall:4"
+      ],
+      "1946437": [
+        1946412,
+        2160612,
+        2147483747,
+        "xboxkrnl!99:KeDelayExecutionThread:stdcall:12"
+      ],
+      "1954648": [
+        1954631,
+        2160888,
+        2147483984,
+        "xboxkrnl!336:XcSHAUpdate:stdcall:12"
+      ],
+      "1954763": [
+        1954749,
+        2160888,
+        2147483984,
+        "xboxkrnl!336:XcSHAUpdate:stdcall:12"
+      ],
+      "527294": [
+        527289,
+        2160700,
+        2147483829,
+        "xboxkrnl!181:MmQueryStatistics:stdcall:4"
+      ],
+      "770908": [
+        770903,
+        2160572,
+        2147483656,
+        "xboxkrnl!8:DbgPrint:cdecl:-"
+      ],
+      "797060": [
+        797055,
+        2160640,
+        2147483774,
+        "xboxkrnl!126:KeQueryPerformanceCounter:stdcall:0"
+      ],
+      "797123": [
+        797118,
+        2160640,
+        2147483774,
+        "xboxkrnl!126:KeQueryPerformanceCounter:stdcall:0"
+      ],
+      "797144": [
+        797139,
+        2160644,
+        2147483775,
+        "xboxkrnl!127:KeQueryPerformanceFrequency:stdcall:0"
+      ],
+      "878469": [
+        878450,
+        2160612,
+        2147483747,
+        "xboxkrnl!99:KeDelayExecutionThread:stdcall:12"
+      ],
+      "878647": [
+        878634,
+        2160812,
+        2147483882,
+        "xboxkrnl!234:NtWaitForSingleObjectEx:stdcall:16"
+      ],
+      "884079": [
+        884071,
+        2160844,
+        2147483937,
+        "xboxkrnl!289:RtlInitAnsiString:stdcall:8"
+      ]
+    },
+    "service_sites": 236,
+    "services": {
+      "xboxkrnl!205:NtPulseEvent:stdcall:8": 3,
+      "xboxkrnl!233:NtWaitForSingleObject:stdcall:12": 4,
+      "xboxkrnl!47:HalRegisterShutdownNotification:stdcall:8": 2,
+      "xboxkrnl!100:KeDisconnectInterrupt:stdcall:4": 2,
+      "xboxkrnl!137:KeRemoveQueueDpc:stdcall:4": 2,
+      "xboxkrnl!171:MmFreeContiguousMemory:stdcall:4": 20,
+      "xboxkrnl!1:AvGetSavedDataAddress:stdcall:0": 2,
+      "xboxkrnl!2:AvSendTVEncoderOption:stdcall:16": 6,
+      "xboxkrnl!187:NtClose:stdcall:4": 14,
+      "xboxkrnl!166:MmAllocateContiguousMemoryEx:stdcall:20": 11,
+      "xboxkrnl!189:NtCreateEvent:stdcall:16": 1,
+      "xboxkrnl!44:HalGetInterruptVector:stdcall:8": 3,
+      "xboxkrnl!107:KeInitializeDpc:stdcall:12": 3,
+      "xboxkrnl!109:KeInitializeInterrupt:stdcall:28": 3,
+      "xboxkrnl!98:KeConnectInterrupt:stdcall:4": 3,
+      "xboxkrnl!168:MmClaimGpuInstanceMemory:stdcall:8": 1,
+      "xboxkrnl!46:HalReadWritePCISpace:stdcall:24": 1,
+      "xbox.wbinvd": 1,
+      "xboxkrnl!173:MmGetPhysicalAddress:stdcall:4": 7,
+      "xboxkrnl!103:KeGetCurrentIrql:stdcall:0": 1,
+      "xboxkrnl!184:NtAllocateVirtualMemory:stdcall:20": 1,
+      "xboxkrnl!301:RtlNtStatusToDosError:stdcall:4": 27,
+      "xboxkrnl!199:NtFreeVirtualMemory:stdcall:12": 1,
+      "xboxkrnl!217:NtQueryVirtualMemory:stdcall:8": 1,
+      "xboxkrnl!221:NtReleaseMutant:stdcall:8": 1,
+      "xboxkrnl!192:NtCreateMutant:stdcall:12": 1,
+      "xboxkrnl!289:RtlInitAnsiString:stdcall:8": 12,
+      "xboxkrnl!190:NtCreateFile:stdcall:36": 2,
+      "xboxkrnl!219:NtReadFile:stdcall:32": 2,
+      "xboxkrnl!236:NtWriteFile:stdcall:32": 2,
+      "xboxkrnl!211:NtQueryInformationFile:stdcall:20": 2,
+      "xboxkrnl!226:NtSetInformationFile:stdcall:20": 4,
+      "xboxkrnl!104:KeGetCurrentThread:stdcall:0": 2,
+      "xbox.cpuid": 6,
+      "xbox.rdtsc": 1,
+      "xboxkrnl!49:HalReturnToFirmware:stdcall:4": 3,
+      "xboxkrnl!302:RtlRaiseException:stdcall:4": 1,
+      "xboxkrnl!52:InterlockedDecrement:fastcall:4": 3,
+      "xboxkrnl!53:InterlockedIncrement:fastcall:4": 1,
+      "xboxkrnl!175:MmLockUnlockBufferPages:stdcall:12": 1,
+      "xboxkrnl!99:KeDelayExecutionThread:stdcall:12": 1,
+      "xboxkrnl!335:XcSHAInit:stdcall:4": 1,
+      "xboxkrnl!24:ExQueryNonVolatileSetting:stdcall:20": 9,
+      "xboxkrnl!337:XcSHAFinal:stdcall:8": 1,
+      "xboxkrnl!202:NtOpenFile:stdcall:24": 5,
+      "xboxkrnl!50:HalWriteSMBusValue:stdcall:16": 1,
+      "xboxkrnl!238:NtYieldExecution:stdcall:0": 4,
+      "xbox.hlt": 1,
+      "xboxkrnl!54:InterlockedExchange:fastcall:8": 19,
+      "xboxkrnl!128:KeQuerySystemTime:stdcall:4": 3,
+      "xboxkrnl!210:NtQueryFullAttributesFile:stdcall:8": 2,
+      "xboxkrnl!201:NtOpenDirectoryObject:stdcall:8": 1,
+      "xboxkrnl!255:PsCreateSystemThreadEx:stdcall:40": 2,
+      "xboxkrnl!246:ObReferenceObjectByHandle:stdcall:12": 1,
+      "xboxkrnl!143:KeSetBasePriorityThread:stdcall:8": 1,
+      "xboxkrnl!250:ObfDereferenceObject:fastcall:4": 1,
+      "xboxkrnl!207:NtQueryDirectoryFile:stdcall:40": 2,
+      "xboxkrnl!291:RtlInitializeCriticalSection:stdcall:4": 2,
+      "xboxkrnl!277:RtlEnterCriticalSection:stdcall:4": 1,
+      "xboxkrnl!306:RtlTryEnterCriticalSection:stdcall:4": 1,
+      "xboxkrnl!294:RtlLeaveCriticalSection:stdcall:4": 1,
+      "xboxkrnl!193:NtCreateSemaphore:stdcall:16": 1,
+      "xboxkrnl!222:NtReleaseSemaphore:stdcall:12": 1,
+      "xboxkrnl!305:RtlTimeToTimeFields:stdcall:8": 1,
+      "xboxkrnl!304:RtlTimeFieldsToTime:stdcall:8": 1,
+      "xboxkrnl!165:MmAllocateContiguousMemory:stdcall:4": 2,
+      "xboxkrnl!178:MmPersistContiguousMemory:stdcall:12": 2,
+      "xboxkrnl!180:MmQueryAllocationSize:stdcall:4": 1,
+      "xboxkrnl!4:AvSetSavedDataAddress:stdcall:4": 1,
+      "xboxkrnl!203:NtOpenSymbolicLinkObject:stdcall:8": 1,
+      "xboxkrnl!67:IoCreateSymbolicLink:stdcall:8": 1
+    },
+    "constant_indirect_targets": 0,
+    "guarded_sites": 115,
+    "guarded_edges": 1215,
+    "callback_loads": 0,
+    "gaps": {},
+    "replay": {
+      "sites": 1149,
+      "targets": [
+        "0x11000",
+        "0x1dcef0"
+      ],
+      "injected_transfers": 2298,
+      "kernel_sites": 227,
+      "kernel_protocol_checks": 720,
+      "guarded_imports": 13,
+      "patched_slots": 13,
+      "failures": 0
+    },
+    "probe": {
+      "0": 2367,
+      "10": 701,
+      "8": 34,
+      "1": 145,
+      "2": 125,
+      "3": 110,
+      "9": 6,
+      "12": 6
+    },
+    "previously_rejected_probe": {
+      "0": 1388,
+      "10": 701,
+      "1": 114,
+      "2": 101,
+      "3": 110,
+      "8": 22,
+      "9": 6,
+      "12": 6
+    }
+  }
+}
