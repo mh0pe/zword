@@ -3733,7 +3733,11 @@ impl CalleeNames {
     /// The argument registers of `convention` that the import the stub at
     /// `stub` reaches may read, by its declaration. What an import takes behind
     /// its named parameters is not known.
-    fn import_reads(&self, stub: u64, convention: crate::ir::CallConvention) -> Option<u32> {
+    pub(super) fn import_reads(
+        &self,
+        stub: u64,
+        convention: crate::ir::CallConvention,
+    ) -> Option<u32> {
         let Some(prototype) = self.prototype(&self.stub_callee(stub)) else {
             return self.integer_parameters(stub, convention);
         };
@@ -4716,10 +4720,7 @@ impl CalleeSource for CalleeNames {
         address: u64,
         convention: crate::ir::CallConvention,
     ) -> Option<u32> {
-        let import_reads = |stub| self.import_reads(stub, convention);
-        self.reads
-            .as_ref()?
-            .argument_reads_at_most(address, convention, import_reads)
+        super::callee_reads::StoredReads::named_argument_reads_at_most(self, address, convention)
     }
 
     fn closed_argument_reads(

@@ -12,11 +12,14 @@ pub(crate) struct Recent<K, V> {
     parts: Mutex<Parts<K, V>>,
 }
 
+type Generation<K, V> = HashMap<K, (Arc<V>, usize)>;
+type Retired<K, V> = (Option<Generation<K, V>>, Option<Arc<V>>);
+
 /// New values go to `young`. When it is full it becomes `old`, and what was
 /// not used since the last time goes.
 struct Parts<K, V> {
-    young: HashMap<K, (Arc<V>, usize)>,
-    old: HashMap<K, (Arc<V>, usize)>,
+    young: Generation<K, V>,
+    old: Generation<K, V>,
     /// The bytes in `young`.
     held: usize,
 }
@@ -44,34 +47,83 @@ impl<K: Eq + Hash, V> Recent<K, V> {
             return Some(value.clone());
         }
         let (key, (value, bytes)) = parts.old.remove_entry(key)?;
-        parts.put(self.half, key, value.clone(), bytes);
+        let retired = parts.put(self.half, key, value.clone(), bytes);
+        drop(parts);
+        drop(retired);
         Some(value)
     }
 
     /// Keeps `value`, which takes `bytes`, unless it is larger than a part.
     pub(crate) fn insert(&self, key: K, value: Arc<V>, bytes: usize) {
         if bytes <= self.half {
-            self.parts().put(self.half, key, value, bytes);
+            let retired = self.parts().put(self.half, key, value, bytes);
+            drop(retired);
         }
     }
 }
 
 impl<K: Eq + Hash, V> Parts<K, V> {
-    fn put(&mut self, half: usize, key: K, value: Arc<V>, bytes: usize) {
-        if self.held + bytes > half {
-            self.old = std::mem::take(&mut self.young);
+    // Return the displaced values so a graph and all of its IR nodes
+    // are freed after releasing this part's lock, including on promotion.
+    fn put(&mut self, half: usize, key: K, value: Arc<V>, bytes: usize) -> Retired<K, V> {
+        let retired = if self.held + bytes > half {
             self.held = 0;
-        }
+            Some(std::mem::replace(
+                &mut self.old,
+                std::mem::take(&mut self.young),
+            ))
+        } else {
+            None
+        };
         // Two threads can have worked out the same value.
         let before = self.young.insert(key, (value, bytes));
         self.held += bytes;
-        self.held -= before.map_or(0, |(_, bytes)| bytes);
+        self.held -= before.as_ref().map_or(0, |(_, bytes)| *bytes);
+        (retired, before.map(|(value, _)| value))
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn replacement_and_generation_eviction_drop_outside_the_lock() {
+        use std::sync::Weak;
+        use std::sync::atomic::{AtomicUsize, Ordering};
+
+        struct Probe(Weak<Recent<u32, Probe>>, Arc<AtomicUsize>);
+        impl Drop for Probe {
+            fn drop(&mut self) {
+                if let Some(cache) = self.0.upgrade() {
+                    assert!(cache.parts.try_lock().is_ok());
+                    self.1.fetch_add(1, Ordering::Relaxed);
+                }
+            }
+        }
+
+        let cache = Arc::new(Recent::new(100));
+        let count = Arc::new(AtomicUsize::new(0));
+        let add = |n| {
+            cache.insert(
+                n,
+                Arc::new(Probe(Arc::downgrade(&cache), count.clone())),
+                25,
+            )
+        };
+        add(1);
+        add(1);
+        assert_eq!(count.load(Ordering::Relaxed), 1);
+        add(2);
+        add(3);
+        add(4);
+        // Promoting key 1 discards key 2 and retires the old generation.
+        assert!(cache.get(&1).is_some());
+        assert_eq!(count.load(Ordering::Relaxed), 2);
+        add(5);
+        add(6);
+        assert_eq!(count.load(Ordering::Relaxed), 4);
+    }
 
     #[test]
     fn what_was_used_last_stays_within_the_bytes() {

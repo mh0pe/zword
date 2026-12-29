@@ -138,6 +138,28 @@ impl ImageInput {
         }
     }
 
+    /// Positional access to a verified capture never changes a cursor.
+    /// Paged reads still check the original digests and share failure state.
+    pub(super) fn read_verified_at(&self, offset: u64, bytes: &mut [u8]) -> io::Result<()> {
+        match self {
+            Self::Owned(_) if bytes.is_empty() => Ok(()),
+            Self::Owned(cursor) => {
+                let source = usize::try_from(offset)
+                    .ok()
+                    .and_then(|start| start.checked_add(bytes.len()).map(|end| start..end))
+                    .and_then(|range| cursor.get_ref().get(range))
+                    .ok_or_else(unexpected_eof)?;
+                bytes.copy_from_slice(source);
+                Ok(())
+            }
+            Self::Paged(snapshot, _) => snapshot.read_exact_at(offset, bytes),
+            Self::File(..) | Self::Sparse(..) => Err(io::Error::new(
+                ErrorKind::InvalidInput,
+                "expected a verified capture",
+            )),
+        }
+    }
+
     pub(crate) fn read_exact_at(&mut self, offset: u64, bytes: &mut [u8]) -> io::Result<()> {
         match self {
             Self::File(file, Some(buffer)) => buffer.read(file, offset, bytes),
@@ -153,17 +175,7 @@ impl ImageInput {
                     file.read_exact(bytes)
                 }
             }
-            Self::Owned(_) if bytes.is_empty() => Ok(()),
-            Self::Owned(cursor) => {
-                let source = usize::try_from(offset)
-                    .ok()
-                    .and_then(|start| start.checked_add(bytes.len()).map(|end| start..end))
-                    .and_then(|range| cursor.get_ref().get(range))
-                    .ok_or_else(unexpected_eof)?;
-                bytes.copy_from_slice(source);
-                Ok(())
-            }
-            Self::Paged(snapshot, _) => snapshot.read_exact_at(offset, bytes),
+            Self::Owned(_) | Self::Paged(..) => self.read_verified_at(offset, bytes),
             Self::Sparse(_, _) if bytes.is_empty() => Ok(()),
             Self::Sparse(source, _) => source
                 .read_exact_at(offset, bytes)

@@ -19,16 +19,31 @@ use std::sync::{Arc, Mutex, OnceLock};
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct CancelId(u64);
 
-fn registry() -> &'static Mutex<HashMap<u64, Arc<AtomicBool>>> {
-    static REGISTRY: OnceLock<Mutex<HashMap<u64, Arc<AtomicBool>>>> = OnceLock::new();
-    REGISTRY.get_or_init(Default::default)
+// Sweep jobs allocate monotonically increasing IDs. Their stage checks
+// need only the shard for that ID, even when a worker is abandoned.
+// Keep full IDs as keys so a dropped token never observes a newer job.
+const SHARDS: usize = 64;
+type Flags = Mutex<HashMap<u64, Arc<AtomicBool>>>;
+#[cfg(test)]
+thread_local! {
+    static LOOKUPS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+fn registry(id: u64) -> &'static Flags {
+    static REGISTRY: OnceLock<[Flags; SHARDS]> = OnceLock::new();
+    #[cfg(test)]
+    LOOKUPS.set(LOOKUPS.get() + 1);
+    let flags = REGISTRY.get_or_init(|| std::array::from_fn(|_| Flags::default()));
+    &flags[id as usize % SHARDS]
 }
 
 impl CancelId {
     /// True once the token was cancelled or dropped. A dropped token has no
     /// owner left to use the output, so the run may stop.
     pub fn is_cancelled(self) -> bool {
-        let registry = registry().lock().unwrap_or_else(|error| error.into_inner());
+        let registry = registry(self.0)
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
         registry
             .get(&self.0)
             .is_none_or(|flag| flag.load(Ordering::SeqCst))
@@ -52,7 +67,7 @@ impl CancelToken {
     pub fn with_flag(flag: Arc<AtomicBool>) -> Self {
         static NEXT: AtomicU64 = AtomicU64::new(0);
         let id = NEXT.fetch_add(1, Ordering::Relaxed);
-        registry()
+        registry(id)
             .lock()
             .unwrap_or_else(|error| error.into_inner())
             .insert(id, Arc::clone(&flag));
@@ -80,7 +95,7 @@ impl Default for CancelToken {
 
 impl Drop for CancelToken {
     fn drop(&mut self) {
-        registry()
+        registry(self.id)
             .lock()
             .unwrap_or_else(|error| error.into_inner())
             .remove(&self.id);
@@ -146,6 +161,41 @@ pub fn ambient_cancelled() -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn absent_tokens_skip_registry_access() {
+        with_ambient(None, || {
+            scoped(None, || {
+                let before = LOOKUPS.get();
+                assert!(!requested());
+                assert!(!ambient_cancelled());
+                assert_eq!(LOOKUPS.get(), before);
+            })
+        });
+    }
+
+    #[test]
+    fn cancellation_and_drop_are_independent_across_colliding_ids() {
+        let tokens: Vec<_> = (0..=SHARDS).map(|_| CancelToken::new()).collect();
+        let ids: Vec<_> = tokens.iter().map(CancelToken::id).collect();
+        std::thread::scope(|scope| {
+            for chunk in tokens.chunks(8) {
+                scope.spawn(move || {
+                    for token in chunk {
+                        if token.id().0 % 3 == 0 {
+                            token.cancel();
+                        }
+                        assert_eq!(token.id().is_cancelled(), token.is_cancelled());
+                    }
+                });
+            }
+        });
+        for id in &ids {
+            assert_eq!(id.is_cancelled(), id.0 % 3 == 0);
+        }
+        drop(tokens);
+        assert!(ids.into_iter().all(CancelId::is_cancelled));
+    }
 
     #[test]
     fn a_token_is_seen_by_its_scope_only() {

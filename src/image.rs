@@ -466,6 +466,9 @@ pub struct Image {
     pub info: ImageInfo,
     path: PathBuf,
     file: Mutex<ImageInput>,
+    /// Independent cursor on the same immutable primary capture. No bytes
+    /// are copied. Only seeks and ordinary inputs need the file mutex.
+    direct: Option<ImageInput>,
     elf_metadata: ElfMetadata,
     function_evidence: FunctionEvidence,
     /// What opening the image left unread, and why.
@@ -1196,13 +1199,18 @@ impl Image {
     }
 
     pub(crate) fn has_owned_snapshot(&self) -> bool {
-        self.file
-            .lock()
-            .is_ok_and(|source| source.is_verified_capture())
+        !self.file.is_poisoned()
+            && self
+                .direct
+                .as_ref()
+                .is_some_and(ImageInput::is_verified_capture)
     }
 
     pub(crate) fn owned_snapshot(&self) -> Option<OwnedSnapshot> {
-        let source = self.file.lock().ok()?;
+        if self.file.is_poisoned() {
+            return None;
+        }
+        let source = self.direct.as_ref()?;
         Some(OwnedSnapshot {
             path: self.path.clone(),
             capture: source.verified_capture()?,
@@ -1214,7 +1222,10 @@ impl Image {
     /// reads one: handles with one identity read identical bytes for as long
     /// as the process lives.
     pub(crate) fn verified_capture_id(&self) -> Option<u64> {
-        self.file.lock().ok()?.capture_id()
+        if self.file.is_poisoned() {
+            return None;
+        }
+        self.direct.as_ref()?.capture_id()
     }
 
     /// Why the paged verified capture behind this handle can no longer be
@@ -1233,10 +1244,7 @@ impl Image {
         if self.macho_slice.is_some() {
             return None;
         }
-        self.file
-            .lock()
-            .unwrap_or_else(|error| error.into_inner())
-            .capture_reader()
+        self.direct.as_ref()?.capture_reader()
     }
 
     pub(crate) fn capture_failure(&self) -> Option<String> {
@@ -1451,6 +1459,7 @@ impl Image {
         Ok(Self {
             info,
             path: path.to_path_buf(),
+            direct: source.verified_capture(),
             file: Mutex::new(source),
             elf_metadata,
             function_evidence,
@@ -1678,6 +1687,7 @@ impl Image {
             Self {
                 info,
                 path: path.to_path_buf(),
+                direct: None,
                 file: Mutex::new(source.into()),
                 elf_metadata: ElfMetadata::default(),
                 function_evidence: FunctionEvidence::default(),
@@ -1797,6 +1807,7 @@ impl Image {
                 ),
             },
             path: path.to_path_buf(),
+            direct: None,
             file: Mutex::new(source.into()),
             elf_metadata: ElfMetadata::default(),
             function_evidence: FunctionEvidence::default(),
@@ -1868,6 +1879,7 @@ impl Image {
                 encryption: None,
             },
             path: path.to_path_buf(),
+            direct: None,
             file: Mutex::new(source.into()),
             elf_metadata: ElfMetadata {
                 arm32,
@@ -2100,6 +2112,7 @@ impl Image {
                 ),
             },
             path: path.to_path_buf(),
+            direct: None,
             file: Mutex::new(opened.primary),
             elf_metadata: ElfMetadata::default(),
             function_evidence: FunctionEvidence::default(),
@@ -8022,6 +8035,15 @@ impl Image {
                     .is_none_or(|end| end > slice.end))
         {
             bail!("read extends beyond the selected Mach-O slice");
+        }
+        if source_index == 0
+            && let Some(capture) = &self.direct
+        {
+            if self.file.is_poisoned() {
+                bail!("file lock poisoned");
+            }
+            capture.read_verified_at(offset, bytes)?;
+            return Ok(());
         }
         let source = self.source_file(source_index)?;
         let mut file = source.lock().map_err(|_| anyhow!("file lock poisoned"))?;
@@ -14108,6 +14130,41 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn verified_positional_reads_share_bytes_and_preserve_bounds() -> Result<()> {
+        use sha2::{Digest, Sha256};
+        let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures/macho_fixups/lld-arm64-chained.dylib");
+        let bytes = std::fs::read(&path)?;
+        let digest = format!("{:x}", Sha256::digest(&bytes));
+        let snapshot =
+            input::PagedSnapshot::capture(File::open(&path)?, bytes.len() as u64, &digest, 2)?;
+        for mut image in [
+            Image::open_paged_snapshot(&path, snapshot)?,
+            Image::open_snapshot_bytes(&path, Arc::from(bytes.as_slice()))?,
+        ] {
+            assert!(image.has_owned_snapshot());
+            let mut out = [0; 8];
+            image.read_source(0, 4092, &mut out)?;
+            assert_eq!(&out, &bytes[4092..4100]);
+            assert!(image.read_source(1, 0, &mut out).is_err());
+            assert!(image.read_source(0, u64::MAX, &mut out).is_err());
+            assert!(
+                image
+                    .read_source(0, bytes.len() as u64 - 7, &mut out)
+                    .is_err()
+            );
+            assert_eq!(&out, &bytes[4092..4100]);
+            image.macho_slice = Some(4..12);
+            image.read_source(0, 4, &mut out)?;
+            assert_eq!(&out, &bytes[4..12]);
+            assert!(image.read_source(0, 3, &mut out).is_err());
+            assert!(image.read_source(0, 5, &mut out).is_err());
+            assert!(image.code_capture().is_none());
+        }
+        Ok(())
     }
 
     #[test]

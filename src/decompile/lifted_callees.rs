@@ -6,6 +6,7 @@
 //! function, one after the other. Each reads the graph the plan's analyzer
 //! makes and the lift the function's own text has.
 
+use std::hash::{BuildHasher, RandomState};
 use std::sync::Arc;
 
 use super::profile::SemanticProfile;
@@ -18,8 +19,13 @@ use crate::arm32::ArmMode;
 use crate::image::Image;
 use crate::ir::{Effect, FunctionIr, InstructionIr, IrBlock, Value};
 
-/// The bytes held for the next question.
-const MAX_BYTES: usize = 1 << 20;
+// Retain 1 MiB per reader, or 16 MiB in a sweep's shared reader.
+// Each shard keeps the same 512 KiB entry ceiling. These are estimates
+// of live values, excluding active borrowers that outlive eviction.
+const SWEEP_SHARDS: usize = 16;
+const SHARD_BYTES: usize = 1 << 20;
+type Key = (Function, Option<Limits>);
+type Shard = Recent<Key, Lifted>;
 
 /// A function, the instruction set it is read in where the caller names it,
 /// and the analyzer.
@@ -96,18 +102,38 @@ impl Lifted {
 pub(crate) struct LiftedCallees {
     /// By the limits, or without them where every traversal ended before it
     /// came to them.
-    recent: Recent<(Function, Option<Limits>), Lifted>,
+    recent: Box<[Shard]>,
+    placement: RandomState,
 }
 
 impl Default for LiftedCallees {
     fn default() -> Self {
-        Self {
-            recent: Recent::new(MAX_BYTES),
-        }
+        Self::with_shards::<1>()
     }
 }
 
 impl LiftedCallees {
+    pub(super) fn for_shared_sweep() -> Self {
+        Self::with_shards::<SWEEP_SHARDS>()
+    }
+
+    fn with_shards<const N: usize>() -> Self {
+        let shards: [Shard; N] = std::array::from_fn(|_| Recent::new(SHARD_BYTES));
+        Self {
+            recent: Box::new(shards),
+            placement: RandomState::new(),
+        }
+    }
+
+    // Use the full key for placement as well as for lookup. A reusable
+    // graph and one clipped under specific limits may live in different shards.
+    fn shard(&self, key: &Key) -> &Shard {
+        if self.recent.len() == 1 {
+            return &self.recent[0];
+        }
+        &self.recent[self.placement.hash_one(key) as usize % self.recent.len()]
+    }
+
     /// The function at `entry` as `analysis` reads it within `limits`. `None`
     /// where it cannot be read.
     pub(super) fn read(
@@ -119,21 +145,75 @@ impl LiftedCallees {
         analysis: AnalysisProfile,
     ) -> Option<Arc<Lifted>> {
         let function = (entry, mode, analysis);
-        let ended = self.recent.get(&(function, None));
+        let reusable = (function, None);
+        let ended = self.shard(&reusable).get(&reusable);
         if let Some(known) = ended.filter(|known| known.used.same_under(limits)) {
             return Some(known);
         }
-        if let Some(known) = self.recent.get(&(function, Some(limits))) {
+        let bounded = (function, Some(limits));
+        if let Some(known) = self.shard(&bounded).get(&bounded) {
             return Some(known);
         }
         let read = Arc::new(Lifted::new(image, function, limits)?);
         // What a failed read of the file or a cancellation cut short is not
         // kept.
         if image.capture_failure().is_none() && !super::cancel::requested() {
-            let bound = (!read.used.same_under(limits) || read.stopped()).then_some(limits);
-            self.recent
-                .insert((function, bound), read.clone(), read.bytes());
+            let key = if read.used.same_under(limits) && !read.stopped() {
+                reusable
+            } else {
+                bounded
+            };
+            self.shard(&key).insert(key, read.clone(), read.bytes());
         }
         Some(read)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_shared_sweeps_expand_the_cache_budget() {
+        assert_eq!(LiftedCallees::default().recent.len() * SHARD_BYTES, 1 << 20);
+        assert_eq!(
+            LiftedCallees::for_shared_sweep().recent.len() * SHARD_BYTES,
+            16 << 20
+        );
+    }
+
+    #[test]
+    fn shared_lifts_keep_limit_and_profile_boundaries() {
+        use crate::strings::{fixtures, import_fixture};
+        let scratch = fixtures::Scratch::new("lifted-callee-shards");
+        let binary_id = import_fixture(&scratch.0, &fixtures::elf64_code(&[0x90, 0x90, 0xc3]));
+        let snapshot = crate::store::open_snapshot(&scratch.0, &binary_id).unwrap();
+        let image = Image::open(&snapshot).unwrap();
+        let cache = LiftedCallees::for_shared_sweep();
+        let full = Limits {
+            max_instructions: 64,
+            max_blocks: 16,
+        };
+        let short = Limits {
+            max_instructions: 1,
+            ..full
+        };
+        let read = |limits, profile| cache.read(&image, 0x1000, None, limits, profile).unwrap();
+        let known = read(full, AnalysisProfile::Current);
+        let clipped = read(short, AnalysisProfile::Current);
+        assert_eq!(known.graph().instruction_count, 3);
+        assert_eq!(clipped.graph().instruction_count, 1);
+        assert!(!Arc::ptr_eq(&known, &read(full, AnalysisProfile::Direct)));
+        std::thread::scope(|scope| {
+            for _ in 0..8 {
+                scope.spawn(|| {
+                    assert!(Arc::ptr_eq(&known, &read(full, AnalysisProfile::Current)));
+                    assert!(Arc::ptr_eq(
+                        &clipped,
+                        &read(short, AnalysisProfile::Current)
+                    ));
+                });
+            }
+        });
     }
 }

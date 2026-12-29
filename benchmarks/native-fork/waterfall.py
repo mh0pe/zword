@@ -5,6 +5,8 @@ Each parallel lane receives its own physical core set, one active sweep,
 one pending import and one verifier. Items are striped in manifest order
 after optional reversal. Assign the most expensive images to the first
 lanes and specify their respective worker counts with --worker-split.
+Each lane runs a separate CLI and can use up to 64 physical cores.
+The total can exceed 64 if enough distinct physical cores are available.
 Verification defaults to a full decode. Use --verify trusted only with a
 trusted, previously validated reference containing whole-file hashes.
 For new inputs, --verify native uses the standalone Rust verifier. Build
@@ -27,6 +29,9 @@ import tempfile
 import time
 
 from compare_native import digest, export_digest, validate_inputs
+
+# Each lane owns its own native worker pool and occupancy bitset.
+MAX_WORKERS_PER_LANE = 64
 
 
 def schedule(items, prepare, sweep, verify, serial):
@@ -74,9 +79,9 @@ def allocations(workers, parallel_images, worker_split):
         base, extra = divmod(workers, parallel_images)
         worker_split = [base + (i < extra) for i in range(parallel_images)]
     if (len(worker_split) != parallel_images
-            or not all(type(n) is int and n > 0 for n in worker_split)
+            or not all(type(n) is int and 1 <= n <= MAX_WORKERS_PER_LANE for n in worker_split)
             or sum(worker_split) != workers):
-        raise ValueError("worker split must assign all workers to positive, distinct lanes")
+        raise ValueError("worker split must assign all workers, with 1 to 64 per lane")
     cpus = physical_cpus()
     if len(cpus) < workers:
         raise ValueError(f"requested {workers} workers but only {len(cpus)} physical cores available")
@@ -150,7 +155,8 @@ def native_fingerprint(path, verifier, timeout, env):
 def run(binary, manifest, output, *, workers=4, reference=None, serial=False, reverse=False,
         timeout=1800, parallel_images=1, worker_split=None, verify="full", verifier=None, costs=None, estimate_costs=False):
     start = time.perf_counter()
-    if not 1 <= workers <= 64 or not math.isfinite(timeout) or timeout <= 0:
+    if (not 1 <= workers <= MAX_WORKERS_PER_LANE * parallel_images
+            or not math.isfinite(timeout) or timeout <= 0):
         raise ValueError("invalid worker count or timeout")
     if not 1 <= parallel_images <= workers or serial and parallel_images > 1:
         raise ValueError("parallel images require a worker per image and non-serial execution")
@@ -314,7 +320,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for key in ("binary", "manifest", "output"):
         parser.add_argument(key, type=Path)
-    parser.add_argument("--workers", type=int, default=4)
+    parser.add_argument("--workers", type=int, default=4,
+                        help="total analysis workers across images, up to 64 per lane")
     parser.add_argument("--reference", type=Path)
     parser.add_argument("--verify", choices=("full", "trusted", "native"), default="full",
                         help="decode in Python, compare known hashes or validate fresh TSVs in Rust")

@@ -434,6 +434,60 @@ fn pe_zeroed_arguments_prove_all_entry_uses_and_keep_the_shared_lower_bound() {
 }
 
 #[test]
+fn aapcs64_plain_read_also_publishes_the_closed_answer() {
+    let bytes = include_bytes!("../../tests/fixtures/noreturn/cycles-clang-O1.a64");
+    let image =
+        || Image::open_snapshot_bytes("cycles.a64".as_ref(), bytes.as_slice().into()).unwrap();
+    let abi = CallConvention::Aapcs64;
+    // The two exported leave functions in the fixture.
+    for entry in [0x108b4, 0x108e0] {
+        let reader = StoredReads::of_image(image());
+        let plain = analyze(&image(), entry, abi);
+        let expected = analyze_pair(&image(), entry, abi, false);
+        assert_eq!(reader.cached_body(entry, abi), plain);
+        assert_eq!(reader.closed.lock().unwrap().len(), 1);
+        assert_eq!(reader.closed_body(entry, abi, false), expected.1);
+        assert_eq!(reader.cached_body(entry, abi), expected.0);
+    }
+}
+
+#[test]
+fn complete_forwarding_walks_share_only_the_same_root_view() {
+    use crate::analysis::AnalysisProfile;
+    use crate::decompile::cancel;
+    let image = Image::open_snapshot_bytes(
+        "fixture.elf".as_ref(),
+        crate::strings::fixtures::elf32().into(),
+    )
+    .unwrap();
+    let mut reader = StoredReads::new(PathBuf::new(), String::new());
+    reader.use_owned_snapshot(image.owned_snapshot().unwrap());
+    assert!(reader.image().is_some());
+    let abi = CallConvention::Aapcs64;
+    let ask = |entry, result: Option<u32>| {
+        reader.root_answer(&reader.possible_arguments, entry, abi, || result)
+    };
+    // No evidence and a proof of zero are different answers.
+    assert_eq!(ask(7, None), None);
+    assert_eq!(ask(7, Some(1)), None);
+    assert_eq!(ask(8, Some(0)), Some(0));
+    assert_eq!(ask(8, Some(1)), Some(0));
+    {
+        let _taken = taken_reads(true);
+        assert_eq!(ask(7, Some(2)), Some(2));
+    }
+    {
+        let _plan = plan_analysis(AnalysisProfile::PreOutputs026);
+        assert_eq!(ask(7, Some(3)), Some(3));
+    }
+    assert_eq!(ask(7, Some(1)), None);
+    let token = cancel::CancelToken::new();
+    token.cancel();
+    assert_eq!(cancel::scoped(Some(token.id()), || ask(9, None)), None);
+    assert_eq!(ask(9, Some(4)), Some(4));
+}
+
+#[test]
 fn one_reading_of_a_body_answers_whichever_is_asked_first() {
     use crate::strings::fixtures;
     let codes: [&[u8]; 5] = [
@@ -858,6 +912,8 @@ fn a_body_read_while_the_capture_failed_is_not_remembered() {
     let cause = handle.capture_failure().expect("the capture is marked");
     assert!(cause.contains("injected page read failure"), "{cause}");
     assert!(!remembered(&reads));
+    assert!(reads.used_reads(0x1000, convention).is_none());
+    assert!(reads.used_arguments.lock().unwrap().is_empty());
 
     // Reads work again: the body is analyzed and answered, and still not
     // remembered for a capture that failed once.

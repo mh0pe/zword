@@ -201,6 +201,41 @@ class Waterfall(unittest.TestCase):
                     waterfall.run(self.binary, self.manifest, self.dest, **args)
         self.assertFalse(self.dest.exists())
 
+    def test_limit_is_per_lane_and_masks_remain_disjoint(self):
+        cpus = list(range(90))
+        with patch.object(waterfall, "physical_cpus", return_value=cpus):
+            self.assertEqual(waterfall.allocations(90, 2, None), [cpus[:45], cpus[45:]])
+            self.assertEqual(waterfall.allocations(90, 2, [64, 26]), [cpus[:64], cpus[64:]])
+            for args in [dict(workers=65), dict(workers=65, serial=True),
+                         dict(workers=90, parallel_images=2, worker_split=[65, 25]),
+                         dict(workers=90, parallel_images=2, worker_split=[25, 65]),
+                         dict(workers=91, parallel_images=2),
+                         dict(workers=129, parallel_images=2)]:
+                with self.subTest(args=args), self.assertRaises(ValueError):
+                    waterfall.run(self.binary, self.manifest, self.dest, **args)
+        self.assertFalse(self.dest.exists())
+
+    def test_large_total_keeps_cli_limit_and_verified_order(self):
+        # Simulate a large allowed mask without requiring a large test machine.
+        cpus = list(range(90))
+        masks = threading.local()
+        ref, items = self.reference()
+        code = STUB.replace('assert args[1:4] == [bid, "--workers", "4"]',
+                            'assert args[1:3] == [bid, "--workers"] and int(args[3]) in (64, 26)')
+        self.binary.write_text(code.replace("workers=4", "workers=int(args[3])"))
+        with (patch.object(waterfall, "physical_cpus", return_value=cpus),
+              patch.object(os, "sched_getaffinity", create=True,
+                           side_effect=lambda _: getattr(masks, "allowed", set(cpus))),
+              patch.object(os, "sched_setaffinity", create=True,
+                           side_effect=lambda _, mask: setattr(masks, "allowed", set(mask)))):
+            result = waterfall.run(self.binary, self.manifest, self.dest, reference=ref,
+                                   workers=90, parallel_images=2, worker_split=[64, 26])
+        self.assertEqual(result["lanes"], [
+            dict(cpus=cpus[:64], workers=64, labels=["one", "three"]),
+            dict(cpus=cpus[64:], workers=26, labels=["two"])])
+        self.assertEqual([i["output"] for i in result["items"]], [i["output"] for i in items])
+        self.assertEqual(result["workers"], 90)
+
     @unittest.skipUnless(hasattr(os, "sched_setaffinity"), "requires Linux affinity")
     def test_real_lane_affinity_overlap_and_order(self):
         cpus = waterfall.physical_cpus()

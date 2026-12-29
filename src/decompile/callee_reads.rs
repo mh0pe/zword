@@ -2412,6 +2412,10 @@ pub struct StoredReads {
     image: OnceLock<Option<Box<Image>>>,
     bodies: Mutex<HashMap<(u64, Discriminant<CallConvention>), Option<BodyReads>>>,
     argument_masks: Mutex<HashMap<ArgumentQuery, u32>>,
+    /// Full forwarding walks from the root, including a settled lack of
+    /// evidence. The upper bound is only for this reader's own import table.
+    used_arguments: Mutex<HashMap<ArgumentQuery, Option<UsedReads>>>,
+    possible_arguments: Mutex<HashMap<ArgumentQuery, Option<u32>>>,
     /// Callee signatures (the callee-types layer), by entry and profile,
     /// apart for each analyzer they were read under
     /// ([`signature_partition`]).
@@ -2690,6 +2694,8 @@ impl StoredReads {
             image: OnceLock::new(),
             bodies: Mutex::new(HashMap::new()),
             argument_masks: Mutex::default(),
+            used_arguments: Mutex::default(),
+            possible_arguments: Mutex::default(),
             signatures: Mutex::new(Partitions::default()),
             callers: Mutex::new(None),
             unread: Mutex::new(HashMap::new()),
@@ -2739,6 +2745,7 @@ impl StoredReads {
     /// Set the input before publishing this private reader to sweep workers.
     pub(super) fn use_owned_snapshot(&mut self, snapshot: OwnedSnapshot) {
         self.snapshot = Some(snapshot);
+        self.lifted = LiftedCallees::for_shared_sweep();
     }
 
     pub(super) fn image(&self) -> Option<&Image> {
@@ -2776,7 +2783,12 @@ impl StoredReads {
         // The same graph and lift give the closed answer, which the callers
         // that pass nothing ask for. Under Microsoft x64 they ask for it with
         // the zeroing rule, and i386 code can take a second lift.
-        if convention == CallConvention::SysvAmd64 {
+        // AAPCS64 needs only a scan for unmodeled instructions on the
+        // same lift. Keep both even if the plain question came first.
+        if matches!(
+            convention,
+            CallConvention::SysvAmd64 | CallConvention::Aapcs64
+        ) {
             return self.keep_bodies(image, entry, convention, false).0;
         }
         let found = analyze(image, entry, convention);
@@ -4398,6 +4410,34 @@ impl StoredReads {
         Some(mask)
     }
 
+    /// Cache only a whole walk over one immutable snapshot. Nested visits
+    /// must still see their original depth, remaining budget and chain.
+    /// A discriminant alone does not describe the i386 ABI evidence.
+    fn root_answer<T: Copy>(
+        &self,
+        answers: &Mutex<HashMap<ArgumentQuery, Option<T>>>,
+        entry: u64,
+        convention: CallConvention,
+        compute: impl FnOnce() -> Option<T>,
+    ) -> Option<T> {
+        if self.snapshot.is_none() || matches!(convention, CallConvention::I386(_)) {
+            return compute();
+        }
+        let query = ArgumentQuery::new(entry, convention, true);
+        let held = || answers.lock().unwrap_or_else(|error| error.into_inner());
+        if let Some(&answer) = held().get(&query) {
+            return answer;
+        }
+        let answer = compute();
+        if !super::cancel::requested()
+            && let Some(Some(image)) = self.image.get()
+            && image.capture_failure().is_none()
+        {
+            keep(&mut held(), MAX_CACHED / 16, query, answer);
+        }
+        answer
+    }
+
     /// The argument registers of `convention` that the function at `entry`
     /// reads, as a mask over [`argument_registers`]; see
     /// [`resolve_reads`]. Under AAPCS32 (IR schema 61) an empty answer is
@@ -4466,6 +4506,12 @@ impl StoredReads {
     /// tell, as it goes on into the function that the body jumps to. Where that
     /// decides, the body is read as it is known today.
     pub(crate) fn used_reads(&self, entry: u64, convention: CallConvention) -> Option<UsedReads> {
+        self.root_answer(&self.used_arguments, entry, convention, || {
+            self.walk_used_reads(entry, convention)
+        })
+    }
+
+    fn walk_used_reads(&self, entry: u64, convention: CallConvention) -> Option<UsedReads> {
         fn visit(
             entry: u64,
             convention: CallConvention,
@@ -4531,6 +4577,22 @@ impl StoredReads {
         let found = visit(entry, convention, &mut Vec::new(), &mut budget, &body)?;
         let known = found != UsedReads::default() && image.capture_failure().is_none();
         known.then_some(found)
+    }
+
+    /// Only the reader belonging to this name table can reuse the answer.
+    /// Other callers of `argument_reads_at_most` supply their own import
+    /// declarations and must still get a fresh walk.
+    pub(super) fn named_argument_reads_at_most(
+        names: &super::callees::CalleeNames,
+        entry: u64,
+        convention: CallConvention,
+    ) -> Option<u32> {
+        let reads = names.stored_reads()?;
+        reads.root_answer(&reads.possible_arguments, entry, convention, || {
+            reads.argument_reads_at_most(entry, convention, |stub| {
+                names.import_reads(stub, convention)
+            })
+        })
     }
 
     /// The argument registers of `convention` that the function at `entry`
