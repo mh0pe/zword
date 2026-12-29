@@ -494,13 +494,22 @@ fn build_outlined(
         callee_overwrites_preserved,
     );
     builder.float_sites = float_sites;
-    builder.collect().map_err(stop_error)?;
+    {
+        let _pass = crate::wall::enter(crate::wall::Stage::Collect);
+        builder.collect().map_err(stop_error)?;
+    }
     if let Some(cpu) = options.memory_order {
         builder.order_points(cpu);
     }
-    builder.solve().map_err(BuildError::Limit)?;
-    builder.place_phis().map_err(BuildError::Limit)?;
-    builder.rename().map_err(stop_error)?;
+    {
+        let _pass = crate::wall::enter(crate::wall::Stage::Liveness);
+        builder.solve().map_err(BuildError::Limit)?;
+        builder.place_phis().map_err(BuildError::Limit)?;
+    }
+    {
+        let _pass = crate::wall::enter(crate::wall::Stage::Rename);
+        builder.rename().map_err(stop_error)?;
+    }
     builder.finish().map_err(BuildError::Limit)
 }
 
@@ -810,6 +819,7 @@ struct Cfg {
 
 impl Cfg {
     fn build(ir: &FunctionIr, budget: &mut Budget) -> Result<Self, Stop> {
+        let _pass = crate::wall::enter(crate::wall::Stage::Cfg);
         budget.enter(Stage::Cfg);
         if ir.blocks.len() > MAX_BLOCKS {
             return Err(budget.limit().into());
@@ -5604,6 +5614,14 @@ impl<'a> Builder<'a> {
     /// definitions, kept only where the variable is live in.
     fn place_phis(&mut self) -> Result<(), LimitHit> {
         self.budget.enter(Stage::PhiPlacement);
+        // Straight-line leaf functions and wrappers have no joins. The
+        // implicit edge to the entry matters if it also has a back edge.
+        // A frontier walk would charge no work on this path.
+        if self.cfg.predecessors.first().is_some_and(|p| p.is_empty())
+            && self.cfg.predecessors.iter().all(|p| p.len() < 2)
+        {
+            return Ok(());
+        }
         let frontiers: Vec<dom::Edges> =
             dom::frontiers_from(&self.cfg.tree, &self.cfg.predecessors, &mut self.budget)?;
         let blocks = self.cfg.nodes.len();

@@ -2383,6 +2383,7 @@ dependencies = [
  "iced-x86",
  "libc",
  "lzfse_rust",
+ "memchr",
  "mimalloc",
  "nix",
  "object",

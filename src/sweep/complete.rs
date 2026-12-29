@@ -303,6 +303,22 @@ struct Pool {
     inbox_staged: AtomicUsize,
 }
 
+impl Pool {
+    // Claims and per-job state are prepared outside the queue lock. Workers
+    // still take one job at a time, so even a slow worker holds no backlog.
+    fn submit(&self, jobs: impl ExactSizeIterator<Item = Job>) {
+        if jobs.len() == 0 {
+            return;
+        }
+        let mut queue = lock(&self.queue);
+        let wake = queue.push_batch(jobs, self.callee_names.known_call_order());
+        drop(queue);
+        for _ in 0..wake {
+            self.ready.notify_one();
+        }
+    }
+}
+
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(|error| error.into_inner())
 }
@@ -461,6 +477,18 @@ impl JobQueue {
         queue
     }
 
+    fn push_batch(
+        &mut self,
+        jobs: impl ExactSizeIterator<Item = Job>,
+        order: Option<&CallOrder>,
+    ) -> usize {
+        let wake = self.sleepers.min(jobs.len());
+        for job in jobs {
+            self.push(job, order);
+        }
+        wake
+    }
+
     fn push(&mut self, job: Job, order: Option<&CallOrder>) {
         if !self.lanes.is_empty() {
             // A short run by candidate index tends to reuse code pages.
@@ -547,6 +575,36 @@ mod queue_tests {
     }
 
     #[test]
+    fn refills_wake_at_most_one_sleeper_per_job_and_leave_all_jobs_stealable() {
+        let mut q = JobQueue::new(4, 4096);
+        q.sleepers = 3;
+        assert_eq!(q.push_batch((0..2).map(job), None), 2);
+        assert_eq!(q.push_batch((2..6).map(job), None), 3);
+        q.sleepers = 0;
+        assert_eq!(q.push_batch(std::iter::once(job(6)), None), 0);
+        let mut taken = std::iter::from_fn(|| q.take(3, None))
+            .map(|job| {
+                assert!(job.state.started.get().is_none());
+                job.index
+            })
+            .collect::<Vec<_>>();
+        taken.sort_unstable();
+        assert_eq!(taken, (0..7).collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn refills_keep_a_reserve_but_do_not_delay_the_last_jobs() {
+        for workers in 2..=MAX_SWEEP_WORKERS {
+            let low = workers + BACKLOG_FEED;
+            let high = dispatch_target(workers, low, 128, true);
+            assert!(high >= low + 2 && high <= (4 * workers).max(128));
+            assert_eq!(dispatch_target(workers, low + 1, 128, true), low);
+            assert_eq!(dispatch_target(workers, low + 1, 1, true), high);
+            assert_eq!(dispatch_target(workers, 0, 128, false), low);
+        }
+    }
+
+    #[test]
     fn idle_workers_steal_from_the_other_end_and_wrap() {
         let mut q = JobQueue::new(MAX_SWEEP_WORKERS, 4096);
         let high = (MAX_SWEEP_WORKERS - 1) * BACKLOG_FEED;
@@ -565,9 +623,7 @@ mod queue_tests {
         let mut q = JobQueue::new(4, 4096);
         let entries: Vec<u64> = (0..16).map(|i| 0x1000 + i * 16).collect();
         let order = CallOrder::new(&entries, &[], &[(entries[8], entries[0])]);
-        for index in [0, 12, 8] {
-            q.push(job(index), None);
-        }
+        q.push_batch([0, 12, 8].into_iter().map(job), None);
         assert_eq!(q.take(0, Some(&order)).unwrap().index, 8);
         assert!(!order.callers_started(8));
         // Insert a late claim between the two remaining jobs.
@@ -900,6 +956,23 @@ const PUBLICATION_FEED: usize = 4 * MAX_SWEEP_SLICE_CANDIDATES;
 /// Candidates one claim takes at most while the run claims a whole sweep:
 /// claims of a few thousand at a time keep the list of claims taken short.
 const MAX_CLAIM_BATCH: usize = 4096;
+
+/// In a full pipeline, refill in bursts once the remaining claims are all
+/// known. Retain the usual reserve while waiting for a burst, and expose a
+/// short final burst immediately. Bound the extra per-job state and the
+/// number of deadline clocks the coordinator must check on each completion.
+fn dispatch_target(workers: usize, in_flight: usize, backlog: usize, batch: bool) -> usize {
+    let reserve = workers.max(1) + BACKLOG_FEED;
+    if !batch || workers <= 1 {
+        return reserve;
+    }
+    let burst = workers.min(16);
+    if in_flight > reserve && backlog >= burst {
+        reserve
+    } else {
+        reserve + burst
+    }
+}
 
 impl<'a> Backlog<'a> {
     fn new() -> Self {
@@ -1371,11 +1444,14 @@ impl SweepRunner {
         let mut in_flight: HashMap<usize, InFlight<'_>> = HashMap::new();
         // Claimed candidates not handed to a worker yet.
         let mut backlog = Backlog::new();
+        let mut dispatch = Vec::new();
         let mut waiting: Vec<(Instant, usize, Held<'_>)> = Vec::new();
         let mut ready: BTreeMap<usize, ReadyRow<'_>> = BTreeMap::new();
         // Bytes of the packs staged in `ready`.
         let mut ready_bytes = 0_usize;
         let use_pipeline = scope.is_some();
+        let batch_refills =
+            use_pipeline && options.time_budget.is_none() && options.cancel.is_none();
         let group_target = group_staged_bytes(use_pipeline, options, workers);
         // Retained publication requires a complete roster. Keep ordinary
         // publication for every prefix.
@@ -1523,7 +1599,8 @@ impl SweepRunner {
                         continue;
                     }
                     let (_, candidate, held) = waiting.swap_remove(index);
-                    self.dispatch(&pool, &mut in_flight, candidate, held);
+                    let job = self.prepare_job(&mut in_flight, candidate, held);
+                    pool.submit(std::iter::once(job));
                 }
                 let budget_left = options
                     .max_candidates
@@ -1592,7 +1669,12 @@ impl SweepRunner {
                 // the call order is known.
                 let order = pool.callee_names.known_call_order();
                 backlog.sort(order);
-                let mut feed = pool_size.max(1) + BACKLOG_FEED;
+                let mut feed = dispatch_target(
+                    pool_size,
+                    in_flight.len(),
+                    backlog.len(),
+                    batch_refills && nothing_left,
+                );
                 // A full synchronous sweep is about to publish a group by
                 // row count or by size. A pipelined export has its own
                 // publisher and a private bulk export waits for all rows.
@@ -1618,8 +1700,9 @@ impl SweepRunner {
                     && in_flight.len() < feed
                     && let Some((index, held)) = backlog.pop()
                 {
-                    self.dispatch(&pool, &mut in_flight, index, held);
+                    dispatch.push(self.prepare_job(&mut in_flight, index, held));
                 }
+                pool.submit(dispatch.drain(..));
             }
 
             // Record expired deadlines and keep the pool at strength.
@@ -2552,13 +2635,12 @@ impl SweepRunner {
         Ok(())
     }
 
-    fn dispatch<'a>(
+    fn prepare_job<'a>(
         &self,
-        pool: &Pool,
         in_flight: &mut HashMap<usize, InFlight<'a>>,
         index: usize,
         held: Held<'a>,
-    ) {
+    ) -> Job {
         let state = Arc::new(JobState {
             phase: AtomicU8::new(RUNNING),
             started: OnceLock::new(),
@@ -2571,17 +2653,10 @@ impl SweepRunner {
                 state: Arc::clone(&state),
             },
         );
-        let job = Job {
+        Job {
             index,
             candidate: self.addresses[index],
             state,
-        };
-        let mut queue = lock(&pool.queue);
-        queue.push(job, pool.callee_names.known_call_order());
-        let wake = queue.sleepers != 0;
-        drop(queue);
-        if wake {
-            pool.ready.notify_one();
         }
     }
 

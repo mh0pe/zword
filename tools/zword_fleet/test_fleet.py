@@ -130,6 +130,41 @@ class TestFleet(unittest.TestCase):
         self.engine.write_text(STUB + "\n")
         self.assertEqual(self.call()["counts"], {"computed": 3})
 
+    def test_regenerated_maps_keep_equivalent_ranges_and_edges(self):
+        self.mapped()
+        first = self.call()
+        units = json.loads(self.config.read_text())["units"]
+        funcs = units["app"]["functions"]
+        funcs["a"].update(address="0x1", offset="0", size="0x4")
+        funcs["b"]["depends"] = ["c", "a", "c"]
+        funcs["d"]["depends"] = []
+        self.manifest(units)
+        replay = self.call("--expect-plan", first["plan"])
+        self.assertEqual(replay["counts"], {"exact": 3})
+        self.assertEqual([r["sha256"] for r in first["results"]],
+                         [r["sha256"] for r in replay["results"]])
+        self.app.write_bytes(b"11112222OPEN4444ZZ")
+        self.assertEqual(self.call("--delta")["counts"], {"computed": 2, "provisional": 1})
+        funcs["d"]["depends"] = ["c"]
+        self.manifest(units)
+        self.assertEqual(self.call("--delta")["counts"], {"computed": 3})
+
+    def test_only_sweeps_and_their_dependents_bind_worker_count(self):
+        self.mapped()
+        units = json.loads(self.config.read_text())["units"]
+        units["whole"] = {"path": "app"}
+        units["dependent"] = {"path": "app", "depends": ["whole"], "functions": {
+            "one": {"address": 1, "offset": 0, "size": 4}}}
+        self.manifest(units)
+        first = self.call("--workers", "2")
+        self.assertEqual(first["counts"], {"computed": 5})
+        self.assertIn("plan mismatch", self.call("--workers", "3", "--expect-plan",
+                                                 first["plan"], fail=True))
+        second = self.call("--workers", "3")
+        self.assertEqual(second["counts"], {"exact": 3, "computed": 2})
+        self.assertEqual({r["unit"] for r in second["results"] if r["reuse"] == "exact"},
+                         {"app"})
+
     def test_cycles_context_and_provenance(self):
         self.mapped()
         r = self.call("--jobs", "3")

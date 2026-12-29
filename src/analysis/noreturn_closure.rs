@@ -223,12 +223,13 @@ pub(super) fn applies(isa: InstructionSet) -> bool {
 /// Calls in `graph` that evidence says do not return, as
 /// [`super::noreturn_calls`] reports them, with callee proofs taken from
 /// the closure.
-pub(super) fn calls(
+pub(super) fn calls<'a>(
     image: &Image,
-    graph: &FunctionGraph,
+    graph: &'a FunctionGraph,
     isa: InstructionSet,
+    sites: Option<&mut super::FallthroughCalls<'a>>,
 ) -> Vec<(u64, String)> {
-    noreturn_calls_by(image, graph, isa, true, &mut |target, call| {
+    noreturn_calls_by(image, graph, isa, sites, true, &mut |target, call| {
         target_evidence(image, target, isa, call)
     })
     .into_iter()
@@ -552,6 +553,7 @@ impl Search<'_> {
                 image,
                 &graph,
                 isa,
+                None,
                 self.catchable_weak(),
                 &mut |callee, _| named_noreturn_target(image, callee, isa),
             );
@@ -857,6 +859,7 @@ impl Search<'_> {
             image,
             graph,
             isa,
+            None,
             self.catchable_weak(),
             &mut |callee, call| {
                 named_noreturn_target(image, callee, isa).or_else(|| {

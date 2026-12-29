@@ -18,7 +18,7 @@ def cli(work, stage):
     return work / stage / TARGET / "release" / "zword"
 
 
-def build(work, jobs, stage, native_sha256=False):
+def build(work, jobs, stage, native_sha256=False, thin_lto=False):
     if stage == "instrumented":
         flag = "generate=" + str(work / "raw")
     elif stage == "optimized":
@@ -26,10 +26,13 @@ def build(work, jobs, stage, native_sha256=False):
     else:
         raise ValueError(stage)
     features = "mimalloc,native-sha256" if native_sha256 else "mimalloc"
+    env = dict(os.environ, RUSTFLAGS="-Cprofile-" + flag)
+    if thin_lto and stage == "optimized":
+        env["CARGO_PROFILE_RELEASE_LTO"] = "thin"
     subprocess.run(["cargo", "build", "--offline", "--locked", "--release", "--features",
                     features, "--bin", "zword", "--target", TARGET,
                     "--target-dir", work / stage, "--message-format", "short", "-j", str(jobs)],
-                   cwd=ROOT, env=dict(os.environ, RUSTFLAGS="-Cprofile-" + flag), check=True)
+                   cwd=ROOT, env=env, check=True)
 
 
 def train(work, paths, workers):
@@ -70,15 +73,16 @@ def tools():
     return compiler, merger
 
 
-def finish(work, jobs, workers, native_sha256=False):
+def finish(work, jobs, workers, native_sha256=False, thin_lto=False):
     compiler, merger = tools()
     records = train(work, corpus(), workers)
     model = work / "models/sweep.profdata"
     subprocess.run([merger, "merge", "-o", model, work / "raw"], check=True)
     report = dict(compiler=compiler, workers=workers, inputs=records, profile=digest(model))
-    build(work, jobs, "optimized", native_sha256)
+    build(work, jobs, "optimized", native_sha256, thin_lto)
     result = cli(work, "optimized")
     report["build"] = version_info(result)
+    report["release_lto"] = "thin" if thin_lto else os.environ.get("CARGO_PROFILE_RELEASE_LTO", "profile default")
     report["native_sha256"] = native_sha256
     report["hash_info"] = json.loads(subprocess.check_output([result, "hash-info"]))
     (work / "receipt.json").write_text(json.dumps(report, indent=2) + "\n")
@@ -92,6 +96,8 @@ def main():
     parser.add_argument("--workers", type=int, default=4)
     parser.add_argument("--native-sha256", action="store_true",
                         help="enable CPU-dispatched ring SHA-256 for native sweep data")
+    parser.add_argument("--thin-lto", action="store_true",
+                        help="use cross-crate ThinLTO for the profile-use binary")
     args = parser.parse_args()
     work = args.work.resolve()
     if args.jobs < 1 or args.workers < 1 or work.is_relative_to(ROOT):
@@ -107,7 +113,7 @@ def main():
     (work / "raw").mkdir()
     (work / "models").mkdir()
     build(work, args.jobs, "instrumented", args.native_sha256)
-    finish(work, args.jobs, args.workers, args.native_sha256)
+    finish(work, args.jobs, args.workers, args.native_sha256, args.thin_lto)
 
 
 if __name__ == "__main__":

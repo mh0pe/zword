@@ -1153,6 +1153,82 @@ fn post_dominators(
     open_cycles: Option<&[u32]>,
     budget: &mut Budget,
 ) -> Result<Vec<u32>, LimitHit> {
+    // Leaf getters, setters and simple call wrappers usually have one
+    // block or a short straight line. Their reversed CFG is a tree rooted
+    // at the synthetic exit, even when a leaving edge is cut. A sealed
+    // node can add a second parent and needs the general algorithm.
+    let blocks = &function.blocks;
+    if dom.is_none()
+        && !blocks.is_empty()
+        && blocks.last().is_some_and(|b| b.succs.is_empty())
+        && blocks[..blocks.len() - 1].iter().enumerate().all(|(i, b)| {
+            b.succs.as_slice() == [(i + 1) as u32] && !sealed.get(i).copied().unwrap_or(false)
+        })
+    {
+        // n-1 edge checks, n+1 DFS finishes, n DFS edges, 2n
+        // predecessor reads and optionally two n-edge reachability scans.
+        let n = blocks.len() as u64;
+        budget.spend(n * if open_cycles.is_some() { 7 } else { 5 })?;
+        let mut result = Vec::with_capacity(blocks.len());
+        for next in 1..blocks.len() {
+            result.push(if exits.get(next).copied().unwrap_or(false) {
+                NONE
+            } else {
+                next as u32
+            });
+        }
+        result.push(NONE);
+        return Ok(result);
+    }
+    post_dominators_general(function, dom, exits, sealed, open_cycles, budget)
+}
+
+#[test]
+fn wrapper_post_dominators_match_general_even_at_budget_boundaries() {
+    use super::ssa_build::{
+        self,
+        tests::{instruction, straight_line},
+    };
+    let ir = straight_line(vec![instruction(
+        0,
+        crate::ir::LiftStatus::Exact,
+        vec![Effect::Return { stack_pop_bytes: 0 }],
+    )]);
+    let mut f = ssa_build::build(&ir, &Default::default()).unwrap().function;
+    let first = f.blocks[0].clone();
+    for n in [1, 2, 5] {
+        f.blocks = vec![first.clone(); n];
+        for (i, b) in f.blocks.iter_mut().enumerate() {
+            b.succs = if i + 1 == n {
+                vec![]
+            } else {
+                vec![(i + 1) as u32]
+            };
+        }
+        let order: Vec<_> = (0..n as u32).collect();
+        for open in [None, Some(order.as_slice())] {
+            for exits in [&[][..], &[false, true, false, false, true]] {
+                for limit in 0..=7 * n as u64 + 1 {
+                    let mut a = Budget::new(limit);
+                    let mut b = Budget::new(limit);
+                    let fast = post_dominators(&f, None, exits, &[], open, &mut a);
+                    let full = post_dominators_general(&f, None, exits, &[], open, &mut b);
+                    assert_eq!(fast.ok(), full.ok());
+                    assert_eq!(a.remaining(), b.remaining());
+                }
+            }
+        }
+    }
+}
+
+fn post_dominators_general(
+    function: &Function,
+    dom: Option<&DomTree>,
+    exits: &[bool],
+    sealed: &[bool],
+    open_cycles: Option<&[u32]>,
+    budget: &mut Budget,
+) -> Result<Vec<u32>, LimitHit> {
     let count = function.blocks.len();
     let exit = count as u32;
     let mut reversed_succs: Vec<dom::Edges> = vec![dom::Edges::new(); count + 1];
@@ -1361,6 +1437,18 @@ fn irreducible_loops(
 impl Graph {
     fn new(function: &Function, budget: &mut Budget, readable: bool) -> Result<Self, LimitHit> {
         let count = function.blocks.len();
+        if let [block] = function.blocks.as_slice()
+            && block.succs.is_empty()
+            && block.preds.is_empty()
+        {
+            let edges = [&[] as &[u32]];
+            return Ok(Self {
+                dom: dom::dominators_from(&edges, &edges, 0, budget)?,
+                ipdom: Vec::new(),
+                subtree: vec![1],
+                loops: vec![None],
+            });
+        }
         let succs: Vec<&[u32]> = function
             .blocks
             .iter()

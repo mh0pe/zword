@@ -109,6 +109,8 @@ hmac = "0.12"
 # encoder and the gas, intel, nasm and fast formatters are not used.
 iced-x86 = { version = "1.21", default-features = false, features = ["std", "decoder", "encoder", "op_code_info", "instr_info", "masm"] }
 lzfse_rust = "0.2.1"
+# Runtime CPU dispatch for byte scans with a portable fallback.
+memchr = "2.8"
 object = "0.41"
 p256 = { version = "0.14", default-features = false, features = ["arithmetic", "ecdh", "pem", "pkcs8", "std"] }
 quick-xml = "0.41"

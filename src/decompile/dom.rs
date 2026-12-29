@@ -199,9 +199,36 @@ pub(super) fn reverse_postorder_by<'g>(
     }
     // Nearly every node is reachable: the order is made at its size.
     let mut order = Vec::with_capacity(count);
+    // Along a single forward path, discovery order is already reverse
+    // postorder. Store the path in the output until a branch or backedge
+    // requires a stack. Each edge and each finished node still cost one.
+    let mut node = entry;
+    while budget.remaining() != 0 {
+        match successors(node as usize) {
+            [] => {
+                order.push(node);
+                for _ in &order {
+                    budget.spend(1)?;
+                }
+                return Ok(order);
+            }
+            &[next] if next > node && (next as usize) < count => {
+                budget.spend(1)?;
+                order.push(node);
+                node = next;
+            }
+            _ => break,
+        }
+    }
     let mut seen = vec![false; count];
-    let mut stack = vec![(entry, 0usize)];
-    seen[entry as usize] = true;
+    let mut stack = Vec::with_capacity(order.len() + 1);
+    // The prefix consumed its only edges. Resume at the first other node.
+    for parent in order.drain(..) {
+        seen[parent as usize] = true;
+        stack.push((parent, 1usize));
+    }
+    stack.push((node, 0));
+    seen[node as usize] = true;
     while let Some((node, next)) = stack.last_mut() {
         budget.spend(1)?;
         let edges = successors(*node as usize);
@@ -238,6 +265,32 @@ pub(super) fn dominators_from<S: AsRef<[u32]>, P: AsRef<[u32]>>(
 ) -> Result<DomTree, LimitHit> {
     let count = successors.len();
     let rpo = reverse_postorder_by(count, |node| successors[node].as_ref(), entry, budget)?;
+    // SSA numbers reachable blocks in reverse postorder. When each block
+    // has just its immediate predecessor, both the tree and its child
+    // offsets follow that numbering, including the one-block case.
+    if entry == 0
+        && count != 0
+        && rpo.len() == count
+        && MAX_DOMINATOR_PASSES >= 2
+        && (1..count).all(|i| rpo[i] == i as u32 && predecessors[i].as_ref() == [rpo[i - 1]])
+    {
+        // One pass establishes all parents and the second confirms them.
+        for _ in 0..2 {
+            for _ in &rpo[1..] {
+                budget.spend(1)?;
+            }
+        }
+        let mut child_start = Vec::with_capacity(count + 1);
+        child_start.extend_from_slice(&rpo);
+        child_start.push(rpo[count - 1]);
+        return Ok(DomTree {
+            idom: (0..count).map(|i| i.saturating_sub(1) as u32).collect(),
+            rpo_index: rpo.clone(),
+            child_start,
+            child_list: rpo[1..].to_vec(),
+            rpo,
+        });
+    }
     let mut rpo_index = vec![NONE; count];
     for (position, &node) in rpo.iter().enumerate() {
         rpo_index[node as usize] = position as u32;
@@ -527,6 +580,50 @@ pub(crate) mod tests {
                     .collect()
             })
             .collect()
+    }
+
+    #[test]
+    fn straight_paths_charge_each_edge_finish_and_dominator_pass() {
+        for nodes in [1u32, 2, 7, 32] {
+            let successors: Vec<_> = (1..nodes).map(|n| vec![n]).chain([vec![]]).collect();
+            let preds = predecessors(&successors);
+            let dfs = 2 * u64::from(nodes) - 1;
+            let work = dfs + 2 * u64::from(nodes - 1);
+            for steps in 0..=work + 1 {
+                let mut budget = Budget::new(steps);
+                let order = reverse_postorder(&successors, 0, &mut budget);
+                assert_eq!(order.is_ok(), steps >= dfs);
+                assert_eq!(budget.remaining(), steps.saturating_sub(dfs));
+                let mut budget = Budget::new(steps);
+                let result = dominators(&successors, &preds, 0, &mut budget);
+                assert_eq!(result.is_ok(), steps >= work);
+                assert_eq!(budget.remaining(), steps.saturating_sub(work));
+                if let Ok(tree) = result {
+                    assert_eq!(tree.rpo, (0..nodes).collect::<Vec<_>>());
+                    assert_eq!(tree.rpo_index, tree.rpo);
+                    for i in 0..nodes {
+                        assert_eq!(tree.idom[i as usize], i.saturating_sub(1));
+                        let child = (i + 1 < nodes).then_some(i + 1);
+                        assert_eq!(tree.children(i as usize), child.as_slice());
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn forward_prefix_resumes_at_a_branch_without_recharging_edges() {
+        let successors = vec![vec![1], vec![2], vec![3, 4], vec![0], vec![]];
+        for steps in 0..=11 {
+            let mut budget = Budget::new(steps);
+            let order = reverse_postorder(&successors, 0, &mut budget);
+            if steps < 10 {
+                assert!(order.is_err());
+            } else {
+                assert_eq!(order.unwrap(), [0, 1, 2, 4, 3]);
+            }
+            assert_eq!(budget.remaining(), steps.saturating_sub(10));
+        }
     }
 
     #[test]

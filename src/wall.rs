@@ -44,7 +44,21 @@ stages!(
     TextStore,
     ResultPage,
     ResultIndex,
-    Prepare
+    Prepare,
+    Cfg,
+    Collect,
+    Liveness,
+    Rename,
+    CallShapes,
+    Simplify,
+    Propagate,
+    DeadCode,
+    RecoverCalls,
+    ResolveNames,
+    Summary,
+    InferTypes,
+    Layout,
+    Print
 );
 
 struct Sink {

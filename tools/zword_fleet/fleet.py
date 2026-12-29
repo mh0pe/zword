@@ -57,15 +57,19 @@ def unique(pairs):
     return obj
 
 
+def dependencies(spec, nodes):
+    ds = spec.get("depends", [])
+    require(isinstance(ds, list) and all(isinstance(d, str) and d in nodes for d in ds),
+            "unknown dependency or invalid depends list")
+    return sorted(set(ds))
+
+
 def components(nodes):
     """Yield strongly connected groups dependencies-first, without recursion."""
     edges = {}
     inverse = {n: [] for n in nodes}
     for n, spec in nodes.items():
-        ds = spec.get("depends", [])
-        require(isinstance(ds, list) and all(isinstance(d, str) and d in nodes for d in ds),
-                "unknown dependency or invalid depends list")
-        edges[n] = sorted(set(ds))
+        edges[n] = dependencies(spec, nodes)
         for d in edges[n]:
             inverse[d].append(n)
 
@@ -158,11 +162,9 @@ def snapshot(path, target, members):
 
 def ranges(path, funcs):
     """Anything not covered by a declared body invalidates all groups."""
-    require(isinstance(funcs, dict) and funcs, "empty function map")
     intervals, addresses = [], set()
     for n, spec in funcs.items():
-        fields(spec, {"address", "offset", "size", "depends"}, {"address", "offset", "size"})
-        start, size, addr = map(number, (spec["offset"], spec["size"], spec["address"]))
+        start, size, addr = spec["offset"], spec["size"], spec["address"]
         require(size and addr not in addresses, "empty function or duplicate address")
         addresses.add(addr)
         intervals.append((start, start + size, n))
@@ -194,20 +196,36 @@ def plan(manifest, scratch, engine, workers):
         if "cortex_m_base" in unit:
             require("members" not in unit, "raw firmware and APK members are distinct inputs")
             number(unit["cortex_m_base"])
+        # Hash the same integer ranges and dependency sets used for execution.
+        # Manifest generators may change number bases and edge ordering.
+        unit["depends"] = dependencies(unit, units)
+        if "functions" in unit:
+            funcs = unit["functions"]
+            require(isinstance(funcs, dict) and funcs, "empty function map")
+            for spec in funcs.values():
+                required = {"address", "offset", "size"}
+                fields(spec, required | {"depends"}, required)
+                for field in required:
+                    spec[field] = number(spec[field])
+                spec["depends"] = dependencies(spec, funcs)
         target = scratch / str(i) / "input"
         target.parent.mkdir(mode=0o700)
         if "members" in unit:
             require(isinstance(unit["members"], list), "invalid member list")
         inputs[n] = snapshot(source, target, unit.get("members"))
         images[n] = target
-    namespace = digest("fleet-1", file_hash(Path(__file__)), file_hash(engine), workers)
+    build = digest("fleet-1", file_hash(Path(__file__)), file_hash(engine))
+    namespace = digest(build, workers)
     unit_keys = {}
     for group, deps in components(units):
         external = [(d, unit_keys[d]) for d in deps]
         # Selecting byte-identical native members in a repacked app is an exact hit.
         specs = [(n, inputs[n], {k: v for k, v in units[n].items()
                   if k not in {"path", "members"}}) for n in group]
-        group_key = digest(namespace, specs, external)
+        # Only whole sweeps receive --workers. Keep it in the pinned plan,
+        # sweep keys and every group that depends on a sweep.
+        scope = build if all("functions" in units[n] for n in group) else namespace
+        group_key = digest(scope, specs, external)
         for n in group:
             unit_keys[n] = group_key
             unit = units[n]
@@ -219,17 +237,17 @@ def plan(manifest, scratch, engine, workers):
             funcs = unit["functions"]
             context, bodies = ranges(images[n], funcs)
             # A cycle across whole images conservatively binds every image in it.
-            prefix = digest(namespace, context, n, common["base"], external,
+            prefix = digest(scope, context, n, common["base"], external,
                             group_key if len(group) > 1 else None)
             keys = {}
             for members, dep in components(funcs):
                 fingerprint = digest(prefix, [(m, bodies[m]) for m in members],
                                      [(m, keys[m]) for m in dep])
                 keys.update(dict.fromkeys(members, fingerprint))
-                addresses = {m: number(funcs[m]["address"]) for m in members}
+                addresses = {m: funcs[m]["address"] for m in members}
                 jobs.append(dict(common, key=digest(fingerprint, inputs[n]), hint=fingerprint,
                                  functions=addresses,
-                                 weight=sum(number(funcs[m]["size"]) for m in members)))
+                                 weight=sum(funcs[m]["size"] for m in members)))
     return images, jobs, digest(namespace, jobs)
 
 

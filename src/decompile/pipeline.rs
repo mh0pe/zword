@@ -1718,28 +1718,39 @@ fn confidence(
     stats: &EmitStats,
     hidden_saves: usize,
 ) -> ConfidenceSummary {
-    let count = |test: fn(&calls::RecoveredCall) -> bool| {
-        calls.calls.iter().filter(|call| test(call)).count() as u32
-    };
-    let abi_assumed_calls = count(|call| call.assumption.is_some());
-    // A stack argument is a guess, and so is the convention of a callee
-    // that is handed a register the convention does not pass or that is
-    // taken to keep the return register.
-    let low_argument = calls.calls.iter().any(|call| {
-        call.lowest_confidence() == Some(Confidence::Low)
+    // Count recovered evidence and find the confidence floor together.
+    // A carried register and a kept result can lower the floor regardless
+    // of how the argument count was established.
+    let mut abi_assumed_calls = 0u32;
+    let mut prototype_calls = 0u32;
+    let mut documented_arc_signature_calls = 0u32;
+    let mut summary_calls = 0u32;
+    let mut heuristic_arity_calls = 0u32;
+    let mut low_argument = false;
+    for call in &calls.calls {
+        abi_assumed_calls += u32::from(call.assumption.is_some());
+        documented_arc_signature_calls += u32::from(
+            call.signature_evidence == Some(calls::SignatureEvidence::ObjcArcRuntimeContract),
+        );
+        match call.arity {
+            Source::Prototype => prototype_calls += 1,
+            Source::Heuristic => heuristic_arity_calls += 1,
+            Source::Summary => summary_calls += 1,
+            Source::AbiDefault | Source::Unknown => {}
+        }
+        low_argument = low_argument
+            || call.lowest_confidence() == Some(Confidence::Low)
             || call
                 .carried
                 .is_some_and(|carried| carried.confidence == Confidence::Low)
-            || call.keeps_result
-    });
+            || call.keeps_result;
+    }
     ConfidenceSummary {
         abi_assumed_calls,
-        prototype_calls: count(|call| call.arity == Source::Prototype),
-        documented_arc_signature_calls: count(|call| {
-            call.signature_evidence == Some(calls::SignatureEvidence::ObjcArcRuntimeContract)
-        }),
-        summary_calls: count(|call| call.arity == Source::Summary),
-        heuristic_arity_calls: count(|call| call.arity == Source::Heuristic),
+        prototype_calls,
+        documented_arc_signature_calls,
+        summary_calls,
+        heuristic_arity_calls,
         // Each register save left out of the text assumes that nothing
         // reaches its slot through another pointer.
         alias_assumptions: hidden_saves as u32,
@@ -1833,6 +1844,7 @@ fn call_shapes(
     schema: u32,
     import_tails: bool,
 ) {
+    let _pass = crate::wall::enter(crate::wall::Stage::CallShapes);
     // The variables the builder named: `calls::prepare` names more.
     let built = mixed_tail_jumps.then_some(function.vars.len());
     // Bit 101: a register jump to a constant address a table declares a
@@ -2844,6 +2856,7 @@ fn native_forked(
                     Vec::new()
                 };
                 let read_since = super::read_since::ReadSince::new(&ir, spent);
+                let _pass = crate::wall::enter(crate::wall::Stage::RecoverCalls);
                 let mut table = calls::recover_with_objc_arc(
                     &function,
                     callees,
@@ -2870,6 +2883,7 @@ fn native_forked(
                             &side.float_sites.uncounted
                         }),
                 );
+                drop(_pass);
                 // What such a pop left in RAX is no result, unless a call
                 // may take the value it pushed.
                 super::made_room::leave_returns(&mut function, &table);
@@ -3329,6 +3343,7 @@ fn typed_text(
     let provenance;
     let mixed_parameters;
     if profile.renders_constant_literals() {
+        let _pass = crate::wall::enter(crate::wall::Stage::ResolveNames);
         table.constants = if profile.has_names() {
             super::names::resolve(
                 function,
@@ -3433,6 +3448,7 @@ fn typed_text(
         }
     });
     let summarized = |function: &hir::Function| {
+        let _pass = crate::wall::enter(crate::wall::Stage::Summary);
         let mut summary = summary::summarize(
             function,
             &table,
@@ -3629,6 +3645,7 @@ fn typed_text(
     };
     let jump_tables = side.map_or(&[][..], |side| &side.jump_tables[..]);
     let mut types = side.filter(|_| profile.has_library_types()).map(|side| {
+        let _pass = crate::wall::enter(crate::wall::Stage::InferTypes);
         let mut typing = super::library_types::infer_all(
             function,
             &table,

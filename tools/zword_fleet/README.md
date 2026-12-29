@@ -67,6 +67,8 @@ Replace a unit's full sweep with a `functions` map to analyze a fixed selection 
 
 The runner decompiles each selected address with debug, annotation, class and saved-type overlays disabled. It retains full JSON pages in JSONL. A recursive group of mutually dependent functions shares one claim and fingerprint. All unassigned bytes, including headers, data, build IDs and layout information, are shared context. Changing the map or that context invalidates every function group.
 
+Regenerating the same map with hexadecimal or decimal function addresses, offsets or sizes preserves cache hits. Dependency lists represent sets, so repeated entries and ordering have no effect. A change to `--workers` requires a new pinned plan and invalidates whole sweeps and groups that depend on them. Independent function groups can still hit because targeted decompilation never receives that option.
+
 By default each result must match the entire input. For early triage add `--delta` to a subsequent run. This recomputes changed bodies and their transitive dependents. Other groups may reference complete outputs of an earlier binary under the declared dependency model. A `provisional` reference always retains its original input ID and pins. A missed direct, indirect, caller-side or global dependency can invalidate that inference. The runner cannot prove completeness of the supplied map. No cross-version reference satisfies the exact cache. Run again without `--delta` to finish the current revision before relying on it. Only selected functions are covered by this mode.
 
 ## Coordinate several hosts

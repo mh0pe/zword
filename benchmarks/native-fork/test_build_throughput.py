@@ -27,6 +27,15 @@ class ThroughputTests(unittest.TestCase):
                 args = spawn.call_args.args[0]
                 self.assertEqual(args[args.index("--features") + 1], "mimalloc,native-sha256")
 
+    def test_thin_lto_only_applies_to_the_optimized_build(self):
+        with patch.dict(os.environ, {}, clear=True), patch.object(throughput.subprocess, "run") as spawn:
+            for stage in ("instrumented", "optimized"):
+                throughput.build(Path("/tmp/build"), 3, stage, native_sha256=True, thin_lto=True)
+                env = spawn.call_args.kwargs["env"]
+                self.assertEqual(env.get("CARGO_PROFILE_RELEASE_LTO"),
+                                 "thin" if stage == "optimized" else None)
+                self.assertNotIn("target-cpu", env["RUSTFLAGS"])
+
     def test_reject_empty_training_and_restore_environment(self):
         with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ, LLVM_PROFILE_FILE="caller"):
             before = dict(os.environ)

@@ -189,6 +189,179 @@ struct Line {
     pieces: Vec<Piece>,
 }
 
+// A printing can be retried with different folds, hoisting or local
+// numbers. Only immutable inputs belong in the cache shared by those
+// printings. A new emit_with always starts empty, even for the same HIR.
+const INFIX_SLOTS: usize = 16;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct InfixKey {
+    id: ValueId,
+    left: (ValueId, u8),
+    right: (ValueId, u8),
+}
+
+struct PrintedInfix {
+    key: InfixKey,
+    text: ShortText,
+    tokens: [Token; 3],
+    other_numbered: bool,
+}
+
+impl PrintedInfix {
+    // Require exactly the two bare operands and their operator. In
+    // particular a conversion, comment, named address or hidden citation
+    // cannot enter the cache. Store offsets relative to the fragment.
+    fn capture(key: InfixKey, line: &Line, start: usize, first: usize) -> Option<Self> {
+        let text = line.text.get(start..)?;
+        let [left, op, right] = line.tokens.get(first..)? else {
+            return None;
+        };
+        if text.len() > SHORT_TEXT_BYTES
+            || op.kind != TokenKind::Operator
+            || left.start as usize != start
+            || op.start as usize != start + usize::from(left.len) + 1
+            || right.start as usize != op.start as usize + usize::from(op.len) + 1
+            || right.start as usize + usize::from(right.len) != line.text.len()
+        {
+            return None;
+        }
+        let mut tokens = [left.clone(), op.clone(), right.clone()];
+        let mut other_numbered = false;
+        for token in &mut tokens {
+            if token.entity.is_some() || token.assumption.is_some() {
+                return None;
+            }
+            token.start -= start as u32;
+            let at = token.start as usize;
+            let bytes = text.as_bytes().get(at..at + usize::from(token.len))?;
+            other_numbered |= matches!(bytes, [b'v', b'1'..=b'9', ..]);
+        }
+        Some(Self {
+            key,
+            text: ShortText::fixed(text),
+            tokens,
+            other_numbered,
+        })
+    }
+
+    fn matches(&self, key: InfixKey, symbol: &str) -> bool {
+        let op = &self.tokens[1];
+        let start = op.start as usize;
+        self.key == key
+            && self.text.as_str().get(start..start + usize::from(op.len)) == Some(symbol)
+    }
+
+    fn append(&self, line: &mut Line, other_numbered: &mut bool) {
+        let start = line.text.len();
+        line.text.push_str(&self.text);
+        line.tokens
+            .extend(self.tokens.iter().cloned().map(|mut token| {
+                token.start = (start + token.start as usize) as u32;
+                token
+            }));
+        *other_numbered |= self.other_numbered;
+    }
+}
+
+#[derive(Default)]
+struct InfixCache {
+    slots: Vec<Option<PrintedInfix>>,
+}
+
+impl InfixCache {
+    fn replay(
+        &self,
+        key: InfixKey,
+        symbol: &str,
+        line: &mut Line,
+        other_numbered: &mut bool,
+    ) -> bool {
+        if let Some(Some(hit)) = self.slots.get(key.id as usize % INFIX_SLOTS)
+            && hit.matches(key, symbol)
+        {
+            hit.append(line, other_numbered);
+            return true;
+        }
+        false
+    }
+
+    fn remember(&mut self, printed: PrintedInfix) {
+        if self.slots.is_empty() {
+            self.slots.resize_with(INFIX_SLOTS, || None);
+        }
+        let slot = printed.key.id as usize % INFIX_SLOTS;
+        self.slots[slot] = Some(printed);
+    }
+}
+
+#[test]
+fn pure_infix_replay_rebases_tokens_and_rejects_changed_context() {
+    let key = InfixKey {
+        id: 7,
+        left: (2, ADD),
+        right: (3, MULTIPLY),
+    };
+    let line_at = |prefix: &str| {
+        let mut line = Line::new(0);
+        line.text.push_str(prefix);
+        for (text, kind, origin) in [
+            ("v2", TokenKind::Param, 17),
+            ("+", TokenKind::Operator, 21),
+            ("0x20", TokenKind::Literal, 38),
+        ] {
+            if !line.tokens.is_empty() {
+                line.text.push(' ');
+            }
+            line.tokens.push(Token {
+                start: line.text.len() as u32,
+                len: text.len() as u16,
+                kind,
+                origin,
+                basis: Basis::Derived,
+                origin_truncated: origin == 21,
+                entity: None,
+                assumption: None,
+            });
+            line.text.push_str(text);
+        }
+        line
+    };
+    let mut source = line_at("    ");
+    let mut cache = InfixCache::default();
+    cache.remember(PrintedInfix::capture(key, &source, 4, 0).unwrap());
+    let mut output = Line::new(0);
+    let prefix = "  /* é */ return ";
+    output.text.push_str(prefix);
+    let mut numbered = false;
+    let different = InfixKey {
+        left: (2, UNARY),
+        ..key
+    };
+    assert!(!cache.replay(different, "+", &mut output, &mut numbered));
+    assert!(!cache.replay(key, "-", &mut output, &mut numbered));
+    assert!(output.tokens.is_empty() && !numbered);
+    assert!(cache.replay(key, "+", &mut output, &mut numbered));
+    assert!(numbered);
+    let expected = line_at(prefix);
+    assert_eq!(output.text, expected.text);
+    assert_eq!(output.tokens, expected.tokens);
+    assert!(output.pieces.is_empty() && output.call_sites.is_empty());
+
+    let collision = InfixKey {
+        id: key.id + INFIX_SLOTS as u32,
+        ..key
+    };
+    cache.remember(PrintedInfix::capture(collision, &source, 4, 0).unwrap());
+    assert!(!cache.replay(key, "+", &mut output, &mut numbered));
+    assert_eq!(cache.slots.len(), INFIX_SLOTS);
+    source.tokens[0].entity = Some(EntityRef::Variable { id: 3 });
+    assert!(PrintedInfix::capture(key, &source, 4, 0).is_none());
+    source.tokens[0].entity = None;
+    source.text.push_str(" /* comment */");
+    assert!(PrintedInfix::capture(key, &source, 4, 0).is_none());
+}
+
 /// One thing a printed line runs, recorded for the mechanised check of the
 /// printed text (`structure_check`). The check parses the text's control
 /// structure itself; the pieces only say what each statement, condition
@@ -730,6 +903,7 @@ fn inverted(pred: Pred) -> Pred {
 }
 
 struct Printer<'a> {
+    infixes: &'a std::cell::RefCell<InfixCache>,
     ir: &'a FunctionIr,
     function: &'a Function,
     calls: &'a CallTable,
@@ -1880,11 +2054,44 @@ impl Printer<'_> {
         right: (ValueId, u8),
     ) {
         let value = self.function.value(id);
+        let key = InfixKey { id, left, right };
+        // Slot conversions and pending pointer contexts can consume
+        // printer state. Keep every such read on the ordinary path.
+        let eligible = !self.slot_types && self.pointer_ok.is_none();
+        if eligible
+            && self
+                .infixes
+                .borrow()
+                .replay(key, symbol, line, &mut self.other_numbered)
+        {
+            return;
+        }
+        let start = line.text.len();
+        let first = line.tokens.len();
         self.operand(line, left.0, left.1);
         line.text.push(' ');
         self.token(line, symbol, TokenKind::Operator, value.origin, value.basis);
         line.text.push(' ');
         self.operand(line, right.0, right.1);
+        if eligible
+            && line.tokens.len() == first + 3
+            && self.stable_infix_input(left.0)
+            && self.stable_infix_input(right.0)
+            && let Some(printed) = PrintedInfix::capture(key, line, start, first)
+        {
+            self.infixes.borrow_mut().remember(printed);
+        }
+    }
+
+    // A tree variable can be substituted, folded or renamed. An entry
+    // name can cause a declaration. Unknowns update live_unknowns.
+    fn stable_infix_input(&self, id: ValueId) -> bool {
+        self.tree.var(id).is_none()
+            && match self.function.value(id).op {
+                Op::Const(_) => self.calls.constants.printed(id).is_none(),
+                Op::LiveIn(var) => !self.tree.entry_names.contains(&var),
+                _ => false,
+            }
     }
 
     /// `(type)` as a token of the value that needs the conversion.
@@ -11103,6 +11310,7 @@ fn emit_with(
             ..emit::FrameSaves::default()
         })
     });
+    let _pass = crate::wall::enter(crate::wall::Stage::Layout);
     let mut tree = emit::build_shaped(
         function,
         calls,
@@ -11120,6 +11328,7 @@ fn emit_with(
         saves.as_ref(),
         profile.has_frame_index_aliases(),
     )?;
+    drop(_pass);
     // The source-conditions layer: a rotated loop of an optimized frame
     // whose test holds where it is entered is the `while` it runs as. An
     // unoptimized frame's `do` is a source `do`.
@@ -11585,10 +11794,13 @@ fn emit_with(
             && void_return.is_none()
             && dropped_return.is_none()
     });
+    let infixes = std::cell::RefCell::new(InfixCache::default());
     let print = |hoisted: Vec<bool>, condensed: condense::Plan, taken: Vec<u32>| {
+        let _pass = crate::wall::enter(crate::wall::Stage::Print);
         #[cfg(test)]
         PRINTINGS.set((PRINTINGS.get().0, PRINTINGS.get().1 + 1));
         let mut printer = Printer {
+            infixes: &infixes,
             ir,
             function,
             calls,

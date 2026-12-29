@@ -203,29 +203,11 @@ impl AddressBook {
                     }
                 };
                 scanned += bytes.len() as u64;
+                self.landing_window(start, &bytes, x86);
+                // An unaligned x86 landing can straddle two windows.
                 if x86 {
-                    // `endbr64` (F3 0F 1E FA) and `endbr32` (F3 0F 1E FB).
-                    for (at, window) in bytes.windows(4).enumerate() {
-                        if window[..3] == [0xf3, 0x0f, 0x1e] && matches!(window[3], 0xfa | 0xfb) {
-                            self.landings.push(start + at as u64);
-                        }
-                    }
-                    // A landing across two windows is read again at the next.
                     offset += bytes.len().saturating_sub(3).max(1) as u64;
                 } else {
-                    // `bti c` (D503245F) and `bti jc` (D50324DF), aligned.
-                    let skip = (4 - (start % 4) as usize) % 4;
-                    for (at, word) in bytes
-                        .get(skip..)
-                        .unwrap_or_default()
-                        .chunks_exact(4)
-                        .enumerate()
-                    {
-                        let word = u32::from_le_bytes([word[0], word[1], word[2], word[3]]);
-                        if matches!(word, 0xd503_245f | 0xd503_24df) {
-                            self.landings.push(start + (skip + at * 4) as u64);
-                        }
-                    }
                     offset += bytes.len() as u64;
                 }
             }
@@ -233,6 +215,28 @@ impl AddressBook {
         self.landings.sort_unstable();
         self.landings.dedup();
         complete
+    }
+
+    /// Use memchr's CPU-dispatched search only as a candidate filter.
+    /// Each possible start has at least four bytes left in this window.
+    fn landing_window(&mut self, start: u64, bytes: &[u8], x86: bool) {
+        let starts = &bytes[..bytes.len().saturating_sub(3)];
+        if x86 {
+            // ENDBR64 and ENDBR32 can begin at any byte.
+            for at in memchr::memchr_iter(0xf3, starts) {
+                if matches!(&bytes[at + 1..at + 4], [0x0f, 0x1e, 0xfa | 0xfb]) {
+                    self.landings.push(start + at as u64);
+                }
+            }
+        } else {
+            // BTI c / BTI jc must be aligned in virtual memory.
+            let skip = (4 - (start % 4) as usize) % 4;
+            for at in memchr::memchr2_iter(0x5f, 0xdf, starts) {
+                if at % 4 == skip && bytes[at + 1..at + 4] == [0x24, 0x03, 0xd5] {
+                    self.landings.push(start + at as u64);
+                }
+            }
+        }
     }
 
     /// Every row of the image's `__cfstring` sections that is an 8-bit
@@ -607,6 +611,45 @@ fn char_pointer(ty: protos::TypeRef) -> bool {
             protos::TypeKind::Int(protos::IntKind::Char)
         ),
         _ => false,
+    }
+}
+
+#[test]
+fn landing_window_matches_scalar_at_all_alignments_and_tails() {
+    let mut bytes = [0xf3; 140];
+    for (at, word) in [
+        (0, 0xfa1e_0ff3_u32),
+        (15, 0xd503_245f),
+        (31, 0xfb1e_0ff3),
+        (62, 0xd503_24df),
+        (96, 0xd503_245f),
+        (129, 0xd503_24df),
+        (136, 0xfb1e_0ff3),
+    ] {
+        bytes[at..at + 4].copy_from_slice(&word.to_le_bytes());
+    }
+    for x86 in [true, false] {
+        for start in 0x1000..0x1004_u64 {
+            for len in 0..=bytes.len() {
+                let window = &bytes[..len];
+                let mut book = AddressBook::default();
+                book.landing_window(start, window, x86);
+                let expected = window.windows(4).enumerate().filter_map(|(at, four)| {
+                    let address = start + at as u64;
+                    let word = u32::from_le_bytes(four.try_into().unwrap());
+                    let found = if x86 {
+                        matches!(word, 0xfa1e_0ff3 | 0xfb1e_0ff3)
+                    } else {
+                        address % 4 == 0 && matches!(word, 0xd503_245f | 0xd503_24df)
+                    };
+                    found.then_some(address)
+                });
+                assert!(
+                    book.landings.into_iter().eq(expected),
+                    "{start:x} {len} {x86}"
+                );
+            }
+        }
     }
 }
 

@@ -4984,10 +4984,16 @@ fn annotate_callee_preserves(
         }
     };
     let (arm, x86) = match image.info.architecture.as_str() {
-        "aarch64" => (
-            named_of(aarch64_callee_register, (1 << 29) - 1),
-            BTreeSet::new(),
-        ),
+        "aarch64" => {
+            let mut found = 0;
+            for record in instructions() {
+                found |= aarch64_callee_mask(&record.text);
+                if found == (1 << 29) - 1 {
+                    break;
+                }
+            }
+            (found, BTreeSet::new())
+        }
         "x86_64" => {
             // One bit per candidate named, then the set of their roots.
             let found = named_of(
@@ -5113,6 +5119,41 @@ fn x86_callee_register(word: &[u8]) -> Option<usize> {
         b"r15" | b"r15d" | b"r15w" | b"r15b" => Some(14),
         _ => None,
     }
+}
+
+/// Only x and w can start an A64 register name. Short spellings stay
+/// inline. For longer strings memchr selects SIMD when available. Check
+/// both ASCII word boundaries as in callee_words, including in UTF-8 text.
+fn aarch64_callee_mask(text: &str) -> u32 {
+    let bytes = text.as_bytes();
+    let mut mask = 0;
+    let mut consider = |at: usize| {
+        if at != 0 && bytes[at - 1].is_ascii_alphanumeric() {
+            return;
+        }
+        let rest = &bytes[at..];
+        let end = if rest.get(2).is_some_and(u8::is_ascii_alphanumeric) {
+            3
+        } else {
+            2
+        };
+        if let Some(word) = rest.get(..end)
+            && !rest.get(end).is_some_and(u8::is_ascii_alphanumeric)
+            && let Some(reg) = aarch64_callee_register(word)
+        {
+            mask |= 1 << reg;
+        }
+    };
+    if bytes.len() < 32 {
+        for (at, &byte) in bytes.iter().enumerate() {
+            if matches!(byte, b'x' | b'w') {
+                consider(at);
+            }
+        }
+    } else {
+        memchr::memchr2_iter(b'x', b'w', bytes).for_each(consider);
+    }
+    mask
 }
 
 /// The caller's exact lowercase register spellings, with no leading zero.
@@ -5888,8 +5929,12 @@ fn refine(
         if changed {
             graph = analyze(&tables, &noreturn)?;
         }
+        // Both checks use exactly the same graph. Collect the surviving
+        // sites while proving calls, then consume them before any cut.
+        let check_ends = closure && image.info.format != "macho";
+        let mut sites = FallthroughCalls::new();
         let found = if closure {
-            noreturn_closure::calls(image, &graph, isa)
+            noreturn_closure::calls(image, &graph, isa, check_ends.then_some(&mut sites))
         } else {
             noreturn_calls(image, &graph, isa, depth)
         };
@@ -5900,10 +5945,10 @@ fn refine(
         }
         // Mach-O code settles its calls over the closure but does not end a
         // path at a call that is not proven.
-        if closure && image.info.format != "macho" {
+        if check_ends && !sites.is_empty() {
             // After the calls proved not to return: a call whose callee is
             // not proven, and whose fallthrough is another function's.
-            for (address, evidence) in function_end_calls(image, &graph, isa) {
+            for (address, evidence) in function_end_calls(image, &graph, isa, &sites) {
                 if withdrawn.contains(&address) && rests_on_a_constant(isa, &evidence) {
                     continue;
                 }
@@ -5913,6 +5958,7 @@ fn refine(
                 }
             }
         }
+        drop(sites);
         if changed {
             graph = after_cut(&mut graph, &tables, &noreturn)?;
         }
@@ -6195,7 +6241,9 @@ fn function_end_calls(
     image: &Image,
     graph: &FunctionGraph,
     isa: InstructionSet,
+    sites: &[&InstructionRecord],
 ) -> Vec<(u64, String)> {
+    let reuse = isa == InstructionSet::Aarch64 && image.has_owned_snapshot();
     let extents = declared_extents(image);
     let cover = image.unwind_cover();
     // On PE x64 a row of the exception directory may continue the function
@@ -6212,11 +6260,7 @@ fn function_end_calls(
         |start: u64| !pe || pe_cover.is_some_and(|pe_cover| !pe_cover.continuing.contains(&start));
     let literals = Literals::default();
     let mut found = Vec::new();
-    for record in graph.blocks.iter().flat_map(|block| &block.instructions) {
-        if !matches!(record.flow.as_str(), "call" | "indirect_call") || record.successors.is_empty()
-        {
-            continue;
-        }
+    for &record in sites {
         // Where its condition does not hold, control goes on after it.
         if is_conditional_arm_call(isa, record) {
             continue;
@@ -6225,7 +6269,16 @@ fn function_end_calls(
         let Some(next) = address.checked_add(u64::from(record.size)) else {
             continue;
         };
-        let declared = |start: u64| extents.contains_key(&start) && starts_function(start);
+        // On A64 the only padding is a sequence of four-byte NOPs.
+        // Remember the last address actually probed, including the
+        // padding-limit and short-window cases. A failed read probes none.
+        let last_probe = std::cell::Cell::new(None);
+        let declared = |start: u64| {
+            if reuse {
+                last_probe.set(Some(start));
+            }
+            extents.contains_key(&start) && starts_function(start)
+        };
         let evidence = match after_call(image, isa, next, &declared) {
             Some(AfterCall::Trap(_)) => continue,
             Some(AfterCall::NotExecutable) => {
@@ -6258,14 +6311,24 @@ fn function_end_calls(
         .or_else(|| {
             let own = direct_record_target(isa, record);
             let called = |start: u64| {
-                start != graph.entry && Some(start) != own && graph.call_targets.contains(&start)
+                start != graph.entry
+                    && Some(start) != own
+                    && graph.call_targets.binary_search(&start).is_ok()
             };
-            match after_call(image, isa, next, &called)? {
-                AfterCall::DeclaredStart(start) => Some(format!(
-                    "this function calls 0x{start:x}, which starts after it"
-                )),
-                _ => None,
-            }
+            let start = if let Some(last) = last_probe.get() {
+                // Only reached when the declared-start check found no
+                // evidence. Reapply the lower-priority predicate over the
+                // very same addresses without re-reading the image.
+                (next..=last).step_by(4).find(|&start| called(start))?
+            } else {
+                let AfterCall::DeclaredStart(start) = after_call(image, isa, next, &called)? else {
+                    return None;
+                };
+                start
+            };
+            Some(format!(
+                "this function calls 0x{start:x}, which starts after it"
+            ))
         });
         if let Some(evidence) = evidence {
             found.push((
@@ -6682,6 +6745,17 @@ fn x86_stack_offsets(
     offsets
 }
 
+/// The A64 guarded and clamped readers require BR Xn at the end of
+/// a block. The bounded reader requires an indirect branch. Check both
+/// independently, even on a partial graph or with extension decoding.
+fn aarch64_dispatch_candidate(graph: &FunctionGraph) -> bool {
+    graph.blocks.iter().any(|block| {
+        block.instructions.last().is_some_and(|row| {
+            row.flow == "indirect_branch" || matches!(row.bytes.as_slice(), [_, 0..=3, 0x1f, 0xd6])
+        })
+    })
+}
+
 fn infer_dispatches(
     image: &Image,
     graph: &FunctionGraph,
@@ -6721,6 +6795,9 @@ fn infer_dispatches(
             )
         }
         ("elf" | "macho" | "pe", "aarch64") => {
+            if !aarch64_dispatch_candidate(graph) {
+                return Vec::new();
+            }
             let mut tables = crate::aarch64_jump_table::infer_all(image, graph, bounded_dispatch);
             if bounded_dispatch {
                 tables.extend(crate::aarch64_jump_table::infer_bounded_absolute(
@@ -7006,7 +7083,7 @@ fn noreturn_calls_with_strength(
     isa: InstructionSet,
     depth: u32,
 ) -> Vec<(u64, String, bool)> {
-    noreturn_calls_by(image, graph, isa, true, &mut |target, _| {
+    noreturn_calls_by(image, graph, isa, None, true, &mut |target, _| {
         noreturn_target(image, target, isa, depth)
     })
 }
@@ -7014,6 +7091,8 @@ fn noreturn_calls_with_strength(
 /// Why a call to a target does not return, and whether that also needs
 /// evidence at the call site.
 type TargetEvidence = (String, bool);
+
+type FallthroughCalls<'a> = smallvec::SmallVec<[&'a InstructionRecord; 8]>;
 
 /// [`noreturn_calls_with_strength`] with the evidence about a direct
 /// call's target answered by `target_evidence`, which is also given the
@@ -7023,10 +7102,11 @@ type TargetEvidence = (String, bool);
 /// handler may catch never stands alone ([`raises_catchable`]); a caller
 /// that judges a graph no handler covers passes `false`, as what such a
 /// call raises then leaves the function.
-fn noreturn_calls_by(
+fn noreturn_calls_by<'a>(
     image: &Image,
-    graph: &FunctionGraph,
+    graph: &'a FunctionGraph,
     isa: InstructionSet,
+    mut sites: Option<&mut FallthroughCalls<'a>>,
     catchable_weak: bool,
     target_evidence: &mut dyn FnMut(u64, &InstructionRecord) -> Option<TargetEvidence>,
 ) -> Vec<(u64, String, bool)> {
@@ -7034,8 +7114,13 @@ fn noreturn_calls_by(
     let mut found = Vec::new();
     for block in &graph.blocks {
         for (index, record) in block.instructions.iter().enumerate() {
-            if record.successors.is_empty() {
+            if !matches!(record.flow.as_str(), "call" | "indirect_call")
+                || record.successors.is_empty()
+            {
                 continue;
+            }
+            if let Some(calls) = &mut sites {
+                calls.push(record);
             }
             let address = record.address;
             if arm32_extra_loads::active() && is_conditional_arm_call(isa, record) {
@@ -10745,6 +10830,72 @@ mod proof_cache_tests {
     /// `svc #0x80; brk #1`.
     const CALLER: u64 = 0x1_0000_0308;
 
+    #[test]
+    fn aarch64_fallthrough_sites_preserve_cuts_padding_and_order() {
+        let code: Vec<_> = [
+            0x9400_0008_u32, // BL 0x1020
+            0xd503_201f,
+            0xd503_201f,
+            0xd503_201f,
+            0xd503_201f,
+            0xd63f_0000, // BLR X0 at the padding limit
+            0x9400_0002, // BL 0x1020, already cut
+            0xd65f_03c0,
+            0xd65f_03c0,
+        ]
+        .into_iter()
+        .flat_map(u32::to_le_bytes)
+        .collect();
+        let mut bytes = fixtures::elf64_code(&code);
+        bytes[18..20].copy_from_slice(&183_u16.to_le_bytes());
+        let root = fixtures::Scratch::new("elf-fallthrough-sites");
+        let binary_id = import_fixture(&root.0, &bytes);
+        let snapshot = crate::store::open_snapshot(&root.0, &binary_id).unwrap();
+        let image = Image::open(&snapshot).unwrap();
+        let isa = InstructionSet::Aarch64;
+        let mut graph = traverse_for_refinement(
+            &image,
+            0x1000,
+            LIMITS,
+            isa,
+            &[],
+            &BTreeMap::from([(0x1018, "noreturn: test".to_owned())]),
+            None,
+            AnalysisProfile::Current,
+            false,
+            None,
+        )
+        .unwrap();
+        // Model other calls targeting a NOP, the last permitted start,
+        // or code beyond it. The first applicable address always wins.
+        for (targets, expected) in [
+            (vec![0x1008, 0x1014, 0x1020], Some(0x1008_u64)),
+            (vec![0x1014, 0x1020], Some(0x1014)),
+            (vec![0x1018, 0x1020], None),
+        ] {
+            graph.call_targets = targets;
+            let mut sites = FallthroughCalls::new();
+            let found =
+                noreturn_calls_by(&image, &graph, isa, Some(&mut sites), true, &mut |_, _| {
+                    None
+                });
+            assert_eq!(
+                found,
+                noreturn_calls_by(&image, &graph, isa, None, true, &mut |_, _| None)
+            );
+            assert_eq!(
+                sites.iter().map(|r| r.address).collect::<Vec<_>>(),
+                [0x1000, 0x1014]
+            );
+            let ends = function_end_calls(&image, &graph, isa, &sites);
+            let first = ends.iter().find(|(address, _)| *address == 0x1000);
+            assert_eq!(first.is_some(), expected.is_some(), "{ends:?}");
+            if let Some(target) = expected {
+                assert!(first.unwrap().1.contains(&format!("calls 0x{target:x},")));
+            }
+        }
+    }
+
     /// ELF AArch64 v133 ends the path at `svc #0` without a proof. Under
     /// v180 the same callee continues to a fatal trap. A historical sweep
     /// and a new one may share an image and ask in either order.
@@ -11355,6 +11506,35 @@ mod tests {
                         assert_eq!(x86_callee_register(word.as_bytes()), prior, "{word:?}");
                     }
                 }
+            }
+        }
+    }
+
+    #[test]
+    fn aarch64_callee_mask_matches_word_split_at_vector_boundaries() {
+        for prefix in 0..66 {
+            for operands in [
+                "x",
+                "w0",
+                "x28",
+                "x29",
+                "w30",
+                "x01",
+                "x123",
+                "x2w1",
+                "w2_x15",
+                "0x12, [x2, w7]",
+                "xzr, w00, x4a, x12b",
+                "éx3字w19",
+                "W1 X0",
+                "ldp x19, x20, [sp, #0x10]",
+                "x9, w12, x10, w8, x0, w28",
+            ] {
+                let text = format!("{}{operands}", " ".repeat(prefix));
+                let reference = callee_words(&text)
+                    .filter_map(aarch64_callee_register)
+                    .fold(0_u32, |mask, reg| mask | (1 << reg));
+                assert_eq!(aarch64_callee_mask(&text), reference, "{text:?}");
             }
         }
     }
@@ -12636,6 +12816,21 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn aarch64_dispatch_filter_accepts_raw_br_and_indirect_flow() {
+        let mut graph = analyze_aarch64(&[0xd63f_0000, 0xd65f_03c0]);
+        assert!(!aarch64_dispatch_candidate(&graph));
+        for reg in 0..31 {
+            let word = 0xd61f_0000_u32 | (reg << 5);
+            graph.blocks[0].instructions.last_mut().unwrap().bytes =
+                RecordBytes::new(&word.to_le_bytes());
+            assert!(aarch64_dispatch_candidate(&graph));
+        }
+        let mut graph = analyze_aarch64(&[0xd61f_0020]);
+        graph.blocks[0].instructions[0].bytes = RecordBytes::new(&0xd503_201fu32.to_le_bytes());
+        assert!(aarch64_dispatch_candidate(&graph));
     }
 
     #[test]
