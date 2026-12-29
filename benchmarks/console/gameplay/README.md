@@ -1,5 +1,7 @@
 # Gameplay traces and generated C
 
+See the [follow-up results](../closure/README.md) for the Xbox display adapter, virtual controller tests and expanded indirect-site ledger. The results below preserve the original benchmark.
+
 Three releases reached visible, input-controlled gameplay. Xbox ran a recorded level under Cxbx and responded to test inputs in a separate headless CPU run. The Xbox display and controller remain unresolved. All four release files retained their [pinned SHA-256 values](checks.json). The test uses emulator settings, emulator code changes and external inputs. Cxbx also intercepts timing instructions in memory during normal emulation.
 
 ## What ran

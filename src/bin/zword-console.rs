@@ -188,7 +188,15 @@ fn run(args: Args) -> Res<()> {
             return Err("incomplete graph".into());
         }
         if let Some(dir) = args.module_dir {
-            module(&graph, &dir)?;
+            // Late modules must agree on the guest image and load address.
+            use sha2::{Digest, Sha256};
+            let mut h = Sha256::new();
+            h.update(format!(
+                "zword-console:1:{}:{:?}:{:?}:",
+                args.platform, args.raw_base, args.rel_base
+            ));
+            h.update(&bytes);
+            module(&graph, &dir, &format!("{:x}", h.finalize()))?;
         }
         return Ok(());
     }

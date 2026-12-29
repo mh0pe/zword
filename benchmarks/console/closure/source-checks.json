@@ -1,0 +1,188 @@
+{
+  "gamecube": [
+    {
+      "routine": "CvtRGB",
+      "kind": "game",
+      "entry": "0x800032a0",
+      "passed": 131072,
+      "linked": true,
+      "binary_sha256": "ea9d0577523c1b476bcd3be98dcb4e1612c5d689e7617ecd27cd69cc042c2e30"
+    },
+    {
+      "routine": "u8array_to_u32",
+      "kind": "library",
+      "entry": "0x80010658",
+      "passed": 8192,
+      "linked": true,
+      "binary_sha256": "ea9d0577523c1b476bcd3be98dcb4e1612c5d689e7617ecd27cd69cc042c2e30"
+    },
+    {
+      "routine": "u32_to_u8array",
+      "kind": "library",
+      "entry": "0x80010688",
+      "passed": 8192,
+      "linked": true,
+      "binary_sha256": "ea9d0577523c1b476bcd3be98dcb4e1612c5d689e7617ecd27cd69cc042c2e30"
+    },
+    {
+      "routine": "updateFrames_draw",
+      "kind": "inline",
+      "entry": "0x80008a50",
+      "passed": 590,
+      "linked": false,
+      "binary_sha256": "ea9d0577523c1b476bcd3be98dcb4e1612c5d689e7617ecd27cd69cc042c2e30"
+    },
+    {
+      "routine": "updateFrames_play",
+      "kind": "inline",
+      "entry": "0x8000e398",
+      "passed": 590,
+      "linked": false,
+      "binary_sha256": "ea9d0577523c1b476bcd3be98dcb4e1612c5d689e7617ecd27cd69cc042c2e30"
+    },
+    {
+      "routine": "checkLevelFinishedModeFree",
+      "kind": "inline",
+      "entry": "0x8000e898",
+      "passed": 4096,
+      "linked": false,
+      "binary_sha256": "ea9d0577523c1b476bcd3be98dcb4e1612c5d689e7617ecd27cd69cc042c2e30"
+    }
+  ],
+  "wii": [
+    {
+      "routine": "CvtRGB",
+      "kind": "game",
+      "entry": "0x800041a0",
+      "passed": 131072,
+      "linked": true,
+      "binary_sha256": "c1787aa5410f0a66d03bd2eee3e20375d4eb5d755267ec05ebc97d5a18d8c57b"
+    },
+    {
+      "routine": "u8array_to_u32",
+      "kind": "library",
+      "entry": "0x80012cf8",
+      "passed": 8192,
+      "linked": true,
+      "binary_sha256": "c1787aa5410f0a66d03bd2eee3e20375d4eb5d755267ec05ebc97d5a18d8c57b"
+    },
+    {
+      "routine": "u32_to_u8array",
+      "kind": "library",
+      "entry": "0x80012d28",
+      "passed": 8192,
+      "linked": true,
+      "binary_sha256": "c1787aa5410f0a66d03bd2eee3e20375d4eb5d755267ec05ebc97d5a18d8c57b"
+    },
+    {
+      "routine": "updateFrames_draw",
+      "kind": "inline",
+      "entry": "0x8000a8c8",
+      "passed": 590,
+      "linked": false,
+      "binary_sha256": "c1787aa5410f0a66d03bd2eee3e20375d4eb5d755267ec05ebc97d5a18d8c57b"
+    },
+    {
+      "routine": "updateFrames_play",
+      "kind": "inline",
+      "entry": "0x80010d64",
+      "passed": 590,
+      "linked": false,
+      "binary_sha256": "c1787aa5410f0a66d03bd2eee3e20375d4eb5d755267ec05ebc97d5a18d8c57b"
+    },
+    {
+      "routine": "checkLevelFinishedModeFree",
+      "kind": "inline",
+      "entry": "0x80011304",
+      "passed": 4096,
+      "linked": false,
+      "binary_sha256": "c1787aa5410f0a66d03bd2eee3e20375d4eb5d755267ec05ebc97d5a18d8c57b"
+    }
+  ],
+  "ps2": [
+    {
+      "routine": "TextureAtlas::fit",
+      "entry": "0x102430",
+      "passed": 4096,
+      "linked": true,
+      "oracle": "original C++ body with host adapters",
+      "positive": 2233
+    },
+    {
+      "routine": "GamePad::isActuatorOn",
+      "entry": "0x118f20",
+      "passed": 4096,
+      "linked": true,
+      "oracle": "original C++ body with host adapters",
+      "positive": 2036
+    },
+    {
+      "routine": "RenderEntity::translateLightShadow",
+      "entry": "0x11f1b8",
+      "passed": 4096,
+      "linked": true,
+      "oracle": "original C++ body with host adapters",
+      "positive": 2106
+    },
+    {
+      "routine": "EnemyEntity::playerInRange",
+      "entry": "0x1215c8",
+      "passed": 4096,
+      "linked": true,
+      "oracle": "original C++ body with host adapters",
+      "positive": 879
+    },
+    {
+      "routine": "ps2math::mod",
+      "entry": "0x100228",
+      "passed": 4096,
+      "linked": true,
+      "oracle": "C fmodf",
+      "positive": 1992
+    }
+  ],
+  "xbox": [
+    {
+      "routine": "m_cpy",
+      "entry": "0x13bd0",
+      "passed": 64,
+      "linked": true,
+      "outputs_sha256": "46e6b8601a95552e0fca3f5d6868f3f1c44eb1438254661b8856c26bf8e0aa47"
+    },
+    {
+      "routine": "m_xps",
+      "entry": "0x13ce0",
+      "passed": 64,
+      "linked": true,
+      "outputs_sha256": "a65e781880b088704672775070d46446eafc9e6df9232fe8cc6955fa162de943"
+    },
+    {
+      "routine": "m_ident",
+      "entry": "0x14010",
+      "passed": 64,
+      "linked": true,
+      "outputs_sha256": "38dbcec641a28fa2f7a419a5ddc43f5ac8da570fcc381c55bc71baef34593f62"
+    },
+    {
+      "routine": "m_basis",
+      "entry": "0x140e0",
+      "passed": 64,
+      "linked": true,
+      "outputs_sha256": "c64f0474e2c172fcd786623df846c8de7ba772f4463b53e72420d35efa752aca"
+    },
+    {
+      "routine": "m_xlt",
+      "entry": "0x141d0",
+      "passed": 64,
+      "linked": true,
+      "outputs_sha256": "0ab7c343bc882d6ababcb423a576d0e8bd13a92258cfd44a44d28bf67c1a8de2"
+    },
+    {
+      "routine": "m_scl",
+      "entry": "0x142b0",
+      "passed": 64,
+      "linked": true,
+      "outputs_sha256": "63caacd673c45202eb6f47450c35f2033c81311e8fbf909ce4e34114031d4960"
+    }
+  ]
+}

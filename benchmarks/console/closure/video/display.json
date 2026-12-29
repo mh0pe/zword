@@ -1,0 +1,381 @@
+{
+  "platform": "xbox",
+  "title": "Neverball NXDK v0.2.0-alpha.2",
+  "sha256": "10c7c715239ce10daca8679cd693af8e4f6867a40ab729269a05ff5cef50ab47",
+  "emulator": "Cxbx-Reloaded CI-585c49a, /devkit, Wine 12.0-rc2 WoW64, llvmpipe",
+  "scope": "Guest display only. Autonomous replay and title camera. No live pad.",
+  "screen": "640x480 X11 window at (192,144)",
+  "sampled_X11_images": 55,
+  "mode_counts": {
+    "1": 37,
+    "2": 4,
+    "3": 11,
+    "4": 3
+  },
+  "selected_replay": "Replays/demo2.nbr",
+  "level": "map-easy/easy.sol",
+  "demo_samples": 11,
+  "distinct_demo_sha256": 11,
+  "demo_color_counts": [
+    2269,
+    21396
+  ],
+  "demo_changed_pixels": [
+    231516,
+    296277
+  ],
+  "demo_swap_range": [
+    181,
+    208
+  ],
+  "demo_draw_range": [
+    73,
+    74
+  ],
+  "mode3": [
+    {
+      "host_s": 188.65,
+      "swaps": 181,
+      "title_mode": 3,
+      "state_s": 21.375,
+      "camera_xyz": [
+        1.0,
+        1.00021,
+        1.0
+      ],
+      "ball_xyz": [
+        1.0,
+        0.25062,
+        -1.0
+      ],
+      "nonblack": 303493,
+      "colors": 2269,
+      "changed_pixels": 303143,
+      "screen_sha256": "1ae0181a3f6ff4f01ac51dc344fd183386f1529294fff1a2b19ea5ffaf220bf4"
+    },
+    {
+      "host_s": 192.58,
+      "swaps": 183,
+      "title_mode": 3,
+      "state_s": 21.664,
+      "camera_xyz": [
+        1.91131,
+        1.00046,
+        0.78031
+      ],
+      "ball_xyz": [
+        1.0,
+        0.25064,
+        -1.0
+      ],
+      "nonblack": 303089,
+      "colors": 20886,
+      "changed_pixels": 296277,
+      "screen_sha256": "44459106c9834e6bda1ff18793b589bc092a989d52b6cf52b931756fb6ed63f2"
+    },
+    {
+      "host_s": 196.47,
+      "swaps": 186,
+      "title_mode": 3,
+      "state_s": 21.892,
+      "camera_xyz": [
+        2.37007,
+        1.00046,
+        0.45702
+      ],
+      "ball_xyz": [
+        1.0,
+        0.25053,
+        -1.0
+      ],
+      "nonblack": 299442,
+      "colors": 21353,
+      "changed_pixels": 240140,
+      "screen_sha256": "f50c9160907b546bbc75de34b768737f20177b54333c123b187a93fcc4de2713"
+    },
+    {
+      "host_s": 200.35,
+      "swaps": 189,
+      "title_mode": 3,
+      "state_s": 22.315,
+      "camera_xyz": [
+        2.38805,
+        1.00954,
+        0.29078
+      ],
+      "ball_xyz": [
+        1.00128,
+        0.25045,
+        -1.18034
+      ],
+      "nonblack": 304311,
+      "colors": 17433,
+      "changed_pixels": 231516,
+      "screen_sha256": "eccc093e233d759978c3775fc01c2a94a21a7457998c3765bcc94ea64708dee4"
+    },
+    {
+      "host_s": 204.28,
+      "swaps": 192,
+      "title_mode": 3,
+      "state_s": 22.671,
+      "camera_xyz": [
+        2.44916,
+        1.04208,
+        -0.39405
+      ],
+      "ball_xyz": [
+        1.00295,
+        0.25045,
+        -1.92494
+      ],
+      "nonblack": 305404,
+      "colors": 16228,
+      "changed_pixels": 236123,
+      "screen_sha256": "a742529864f2641b747e3b2892783e725f979462f35d359d346e5e5e4e030343"
+    },
+    {
+      "host_s": 208.14,
+      "swaps": 195,
+      "title_mode": 3,
+      "state_s": 22.981,
+      "camera_xyz": [
+        2.52842,
+        1.08475,
+        -1.44265
+      ],
+      "ball_xyz": [
+        1.00425,
+        0.25047,
+        -3.04815
+      ],
+      "nonblack": 304953,
+      "colors": 17504,
+      "changed_pixels": 245607,
+      "screen_sha256": "eb86c447503421026b7f98b7866221b3a8fdbc3e28823b7600c9b1802c9f5396"
+    },
+    {
+      "host_s": 212.01,
+      "swaps": 197,
+      "title_mode": 3,
+      "state_s": 23.83,
+      "camera_xyz": [
+        2.82217,
+        1.24421,
+        -6.54037
+      ],
+      "ball_xyz": [
+        1.00705,
+        0.25042,
+        -8.38711
+      ],
+      "nonblack": 307195,
+      "colors": 13710,
+      "changed_pixels": 258257,
+      "screen_sha256": "eeffe1c8be44e2b58430ab00ab94ecbd39753fa20dcfe773873cd23eb54e771a"
+    },
+    {
+      "host_s": 215.9,
+      "swaps": 200,
+      "title_mode": 3,
+      "state_s": 24.123,
+      "camera_xyz": [
+        2.93668,
+        1.30651,
+        -9.00544
+      ],
+      "ball_xyz": [
+        1.00775,
+        0.25049,
+        -10.99921
+      ],
+      "nonblack": 307190,
+      "colors": 16500,
+      "changed_pixels": 250592,
+      "screen_sha256": "8545160f3bd32022f7964b45c6a2289557c166ef2e595cb5a3199b0831d935bb"
+    },
+    {
+      "host_s": 219.78,
+      "swaps": 203,
+      "title_mode": 3,
+      "state_s": 24.722,
+      "camera_xyz": [
+        3.14983,
+        1.4227,
+        -14.29547
+      ],
+      "ball_xyz": [
+        1.00859,
+        0.25043,
+        -15.93172
+      ],
+      "nonblack": 307186,
+      "colors": 16659,
+      "changed_pixels": 257628,
+      "screen_sha256": "d278eb787b355f7491f9c43c3f8d524b1d73815cb48f217aac6db7c4b0a02f2f"
+    },
+    {
+      "host_s": 223.69,
+      "swaps": 205,
+      "title_mode": 3,
+      "state_s": 25.055,
+      "camera_xyz": [
+        2.90231,
+        3.03235,
+        -15.21383
+      ],
+      "ball_xyz": [
+        1.00938,
+        1.93966,
+        -17.27895
+      ],
+      "nonblack": 307200,
+      "colors": 21396,
+      "changed_pixels": 260650,
+      "screen_sha256": "8adedce880a05706ccf12c012e71a64accb508524753214b71eda4ac21027531"
+    },
+    {
+      "host_s": 227.52,
+      "swaps": 208,
+      "title_mode": 3,
+      "state_s": 25.349,
+      "camera_xyz": [
+        2.5742,
+        5.45218,
+        -13.31231
+      ],
+      "ball_xyz": [
+        1.01005,
+        4.57327,
+        -14.99445
+      ],
+      "nonblack": 307200,
+      "colors": 2977,
+      "changed_pixels": 249873,
+      "screen_sha256": "85b7582c4f2a23f4d803182fc82ac6229eb7d4fde2c9e421bc2574dde06f29ca"
+    }
+  ],
+  "other_samples": [
+    {
+      "host_s": 31.55,
+      "swaps": 3,
+      "title_mode": 1,
+      "state_s": 0.469,
+      "camera_xyz": [
+        -21.88623,
+        7.96208,
+        5.97562
+      ],
+      "ball_xyz": [
+        -1.0,
+        0.2505,
+        -0.5
+      ],
+      "nonblack": 301568,
+      "colors": 5023,
+      "changed_pixels": null,
+      "screen_sha256": "76a51448d08adc35dc664d7135abd9f8ec8b703c6ec40a5842be599576835afd"
+    },
+    {
+      "host_s": 69.89,
+      "swaps": 44,
+      "title_mode": 1,
+      "state_s": 5.669,
+      "camera_xyz": [
+        -9.3094,
+        3.7701,
+        3.28059
+      ],
+      "ball_xyz": [
+        -1.0,
+        0.2505,
+        -0.5
+      ],
+      "nonblack": 307194,
+      "colors": 8084,
+      "changed_pixels": 171462,
+      "screen_sha256": "763f19f4d6cfa649356303872cdaca40e914756b26a1e2dae589f0669c3f098c"
+    },
+    {
+      "host_s": 108.09,
+      "swaps": 93,
+      "title_mode": 1,
+      "state_s": 11.37,
+      "camera_xyz": [
+        0.14,
+        1.31968,
+        1.7052
+      ],
+      "ball_xyz": [
+        -1.0,
+        0.2505,
+        -0.5
+      ],
+      "nonblack": 307200,
+      "colors": 10594,
+      "changed_pixels": 148881,
+      "screen_sha256": "b8d0fbda4ce7929f32b37ea84debd04077d2f8095db8cff058b1c1a13555fe8b"
+    },
+    {
+      "host_s": 146.37,
+      "swaps": 144,
+      "title_mode": 1,
+      "state_s": 16.544,
+      "camera_xyz": [
+        17.3283,
+        6.13206,
+        4.79909
+      ],
+      "ball_xyz": [
+        -1.0,
+        0.2505,
+        -0.5
+      ],
+      "nonblack": 307200,
+      "colors": 6048,
+      "changed_pixels": 150109,
+      "screen_sha256": "6525dd27ef4c066fad9aa1b7840562ba83b7eccbaddeb756f6a34456fb83fd23"
+    },
+    {
+      "host_s": 184.76,
+      "swaps": 179,
+      "title_mode": 2,
+      "state_s": 21.129,
+      "camera_xyz": [
+        23.98909,
+        7.99695,
+        5.99804
+      ],
+      "ball_xyz": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "nonblack": 3224,
+      "colors": 260,
+      "changed_pixels": 0,
+      "screen_sha256": "992e230121d588a94f6cb2854b818971516931982b06d54894e66e673ac4a60f"
+    },
+    {
+      "host_s": 239.03,
+      "swaps": 217,
+      "title_mode": 4,
+      "state_s": 26.761,
+      "camera_xyz": [
+        2.28576,
+        8.75803,
+        -10.87592
+      ],
+      "ball_xyz": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "nonblack": 307196,
+      "colors": 341,
+      "changed_pixels": 306871,
+      "screen_sha256": "d19ea0af074b019daee18f4f932d0ff9934839761eae967f1bc2fd6bdf650080"
+    }
+  ],
+  "XID_list_head_null": true,
+  "OHCI_skipped_address_zero_endpoints": 6
+}

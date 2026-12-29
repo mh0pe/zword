@@ -1,0 +1,204 @@
+{
+  "xbe_sha256": "10c7c715239ce10daca8679cd693af8e4f6867a40ab729269a05ff5cef50ab47",
+  "samples": [
+    {
+      "label": "SDL_Init",
+      "pc": 1039296,
+      "instructions": 36338,
+      "transfers": 45,
+      "pairs": 14
+    },
+    {
+      "label": "SDL_CreateWindow",
+      "pc": 1011616,
+      "instructions": 4901,
+      "transfers": 11,
+      "pairs": 7
+    },
+    {
+      "label": "SDL_DestroyWindow",
+      "pc": 1013296,
+      "instructions": 6669,
+      "transfers": 13,
+      "pairs": 8
+    },
+    {
+      "label": "SDL_Quit",
+      "pc": 1039776,
+      "instructions": 17260,
+      "transfers": 40,
+      "pairs": 3
+    }
+  ],
+  "transfers": 109,
+  "pairs": 26,
+  "sites": 14,
+  "services": {
+    "277": 14,
+    "294": 14,
+    "54": 166,
+    "128": 1,
+    "103": 1,
+    "184": 1,
+    "291": 2
+  },
+  "instructions": 65168,
+  "observations": [
+    {
+      "site": 1004269,
+      "kind": "call",
+      "target": 1305600,
+      "count": 1
+    },
+    {
+      "site": 1004285,
+      "kind": "call",
+      "target": 1305616,
+      "count": 1
+    },
+    {
+      "site": 1004652,
+      "kind": "call",
+      "target": 1305872,
+      "count": 1
+    },
+    {
+      "site": 1005085,
+      "kind": "call",
+      "target": 1306064,
+      "count": 1
+    },
+    {
+      "site": 1005412,
+      "kind": "call",
+      "target": 1306096,
+      "count": 1
+    },
+    {
+      "site": 1012703,
+      "kind": "call",
+      "target": 1305744,
+      "count": 1
+    },
+    {
+      "site": 1013524,
+      "kind": "call",
+      "target": 1556864,
+      "count": 1
+    },
+    {
+      "site": 1031896,
+      "kind": "call",
+      "target": 1334816,
+      "count": 5
+    },
+    {
+      "site": 1050708,
+      "kind": "call",
+      "target": 1032352,
+      "count": 1
+    },
+    {
+      "site": 1050708,
+      "kind": "call",
+      "target": 1035872,
+      "count": 1
+    },
+    {
+      "site": 1050708,
+      "kind": "call",
+      "target": 1051184,
+      "count": 1
+    },
+    {
+      "site": 1050708,
+      "kind": "call",
+      "target": 1051232,
+      "count": 1
+    },
+    {
+      "site": 1050708,
+      "kind": "call",
+      "target": 1051280,
+      "count": 1
+    },
+    {
+      "site": 1050708,
+      "kind": "call",
+      "target": 1051344,
+      "count": 1
+    },
+    {
+      "site": 1050708,
+      "kind": "call",
+      "target": 1051408,
+      "count": 1
+    },
+    {
+      "site": 1050708,
+      "kind": "call",
+      "target": 1051472,
+      "count": 1
+    },
+    {
+      "site": 1237564,
+      "kind": "call",
+      "target": 832400,
+      "count": 35
+    },
+    {
+      "site": 1237634,
+      "kind": "call",
+      "target": 844816,
+      "count": 4
+    },
+    {
+      "site": 1237709,
+      "kind": "call",
+      "target": 844960,
+      "count": 3
+    },
+    {
+      "site": 1237769,
+      "kind": "call",
+      "target": 839152,
+      "count": 40
+    },
+    {
+      "site": 1334188,
+      "kind": "jump",
+      "target": 1334227,
+      "count": 1
+    },
+    {
+      "site": 1334188,
+      "kind": "jump",
+      "target": 1334486,
+      "count": 1
+    },
+    {
+      "site": 1334188,
+      "kind": "jump",
+      "target": 1334544,
+      "count": 1
+    },
+    {
+      "site": 1334188,
+      "kind": "jump",
+      "target": 1334576,
+      "count": 1
+    },
+    {
+      "site": 1334188,
+      "kind": "jump",
+      "target": 1334608,
+      "count": 1
+    },
+    {
+      "site": 1334188,
+      "kind": "jump",
+      "target": 1334641,
+      "count": 2
+    }
+  ]
+}

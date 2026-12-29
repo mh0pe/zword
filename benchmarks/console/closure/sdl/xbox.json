@@ -1,0 +1,137 @@
+{
+  "version": 1,
+  "platform": "xbox",
+  "sha256": "10c7c715239ce10daca8679cd693af8e4f6867a40ab729269a05ff5cef50ab47",
+  "edges": [
+    {
+      "site": 1004269,
+      "target": 1305600,
+      "kind": "call"
+    },
+    {
+      "site": 1004285,
+      "target": 1305616,
+      "kind": "call"
+    },
+    {
+      "site": 1004652,
+      "target": 1305872,
+      "kind": "call"
+    },
+    {
+      "site": 1005085,
+      "target": 1306064,
+      "kind": "call"
+    },
+    {
+      "site": 1005412,
+      "target": 1306096,
+      "kind": "call"
+    },
+    {
+      "site": 1012703,
+      "target": 1305744,
+      "kind": "call"
+    },
+    {
+      "site": 1013524,
+      "target": 1556864,
+      "kind": "call"
+    },
+    {
+      "site": 1031896,
+      "target": 1334816,
+      "kind": "call"
+    },
+    {
+      "site": 1050708,
+      "target": 1032352,
+      "kind": "call"
+    },
+    {
+      "site": 1050708,
+      "target": 1035872,
+      "kind": "call"
+    },
+    {
+      "site": 1050708,
+      "target": 1051184,
+      "kind": "call"
+    },
+    {
+      "site": 1050708,
+      "target": 1051232,
+      "kind": "call"
+    },
+    {
+      "site": 1050708,
+      "target": 1051280,
+      "kind": "call"
+    },
+    {
+      "site": 1050708,
+      "target": 1051344,
+      "kind": "call"
+    },
+    {
+      "site": 1050708,
+      "target": 1051408,
+      "kind": "call"
+    },
+    {
+      "site": 1050708,
+      "target": 1051472,
+      "kind": "call"
+    },
+    {
+      "site": 1237564,
+      "target": 832400,
+      "kind": "call"
+    },
+    {
+      "site": 1237634,
+      "target": 844816,
+      "kind": "call"
+    },
+    {
+      "site": 1237709,
+      "target": 844960,
+      "kind": "call"
+    },
+    {
+      "site": 1237769,
+      "target": 839152,
+      "kind": "call"
+    },
+    {
+      "site": 1334188,
+      "target": 1334227,
+      "kind": "jump"
+    },
+    {
+      "site": 1334188,
+      "target": 1334486,
+      "kind": "jump"
+    },
+    {
+      "site": 1334188,
+      "target": 1334544,
+      "kind": "jump"
+    },
+    {
+      "site": 1334188,
+      "target": 1334576,
+      "kind": "jump"
+    },
+    {
+      "site": 1334188,
+      "target": 1334608,
+      "kind": "jump"
+    },
+    {
+      "site": 1334188,
+      "target": 1334641,
+      "kind": "jump"
+    }
+  ]
+}

@@ -139,14 +139,27 @@ fn emit_case(c: &mut String, layout: &Layout, pc: u32, n: &analysis::Node) {
 /// Each unit sees the same guest state. An indirect transfer selects a
 /// compiled PC, never a host function supplied by the guest. Unmapped PCs
 /// fault even if they fall between two cases in the same shard.
-pub fn module(layout: &Layout, path: &std::path::Path) -> Res<()> {
+pub fn module(layout: &Layout, path: &std::path::Path, image: &str) -> Res<()> {
     use std::fs;
     let write =
         |file: &str, text: String| fs::write(path.join(file), text).map_err(|e| e.to_string());
     fs::create_dir(path).map_err(|e| format!("create new output directory: {e}"))?;
     write(
         "replay.h",
-        header(layout.arch) + "\nint zrun_at(CPU *,u32 entry,u32 budget);\n",
+        header(layout.arch)
+            + r#"
+/* Hosts supply only generated modules they trust. A lookup receives a guest
+ * PC, never a host code pointer derived from that PC. */
+typedef struct ZModule {
+    u32 abi, cpu_size;
+    const char *image;
+    int (*step)(CPU *,unsigned *,u32 *);
+} ZModule;
+typedef const ZModule *(*ZLookup)(void *,u32);
+const ZModule *zmodule(void);
+int zrun_linked(CPU *,u32 entry,u32 budget,ZLookup,void *);
+int zrun_at(CPU *,u32 entry,u32 budget);
+"#,
     )?;
     fs::write(
         path.join("nodes.bin"),
@@ -159,20 +172,22 @@ pub fn module(layout: &Layout, path: &std::path::Path) -> Res<()> {
     .map_err(|e| e.to_string())?;
     let include = "#include \"replay.h\"\n";
     let mut driver = String::from(include);
+    writeln!(driver, "#define Z_IMAGE \"{image}\"").unwrap();
+    driver.push_str(
+        "#ifdef __ELF__\n#define Z_LOCAL __attribute__((visibility(\"hidden\")))\n#else\n#define Z_LOCAL\n#endif\n",
+    );
     let mut cases = String::new();
     let rows: Vec<_> = layout.code.iter().collect();
     for (id, chunk) in rows.chunks(768).enumerate() {
         let name = format!("zpart{id}");
-        writeln!(driver, "int {name}(CPU *,unsigned *,u32 *);").unwrap();
+        writeln!(driver, "Z_LOCAL int {name}(CPU *,unsigned *,u32 *);").unwrap();
         let mut body = format!(
             "{include}int {name}(CPU *s,unsigned *depth,u32 *remaining){{\nu32 budget=*remaining;unsigned nesting=*depth; switch(s->pc){{\n"
         );
         for &(pc, node) in chunk {
             emit_case(&mut body, layout, *pc, node)
         }
-        body.push_str(
-            "default:return s->fault=3;\n}\n*remaining=budget;*depth=nesting;return 1;}\n",
-        );
+        body.push_str("default:return -1;\n}\n*remaining=budget;*depth=nesting;return 1;}\n");
         write(&format!("{name}.c"), body)?;
         writeln!(cases, "  {{{}u,{name}}},", chunk.last().unwrap().0).unwrap();
     }
@@ -184,21 +199,44 @@ pub fn module(layout: &Layout, path: &std::path::Path) -> Res<()> {
     driver.push_str(&cases);
     driver.push_str(
         r#"};
-int zrun_at(CPU *s,u32 entry,u32 budget){
+/* -1 is reserved for a missing PC. A miss must have no side effects. */
+static int zstep(CPU *s,unsigned *depth,u32 *remaining){
+    unsigned lo=0, hi=sizeof(parts)/sizeof(*parts);
+    while(lo<hi){
+        unsigned m=lo+(hi-lo)/2;
+        if(s->pc>parts[m].end)lo=m+1;else hi=m;
+    }
+    if(lo==sizeof(parts)/sizeof(*parts))return -1;
+    return parts[lo].run(s,depth,remaining);
+}
+static const ZModule local_module={1,sizeof(CPU),Z_IMAGE,zstep};
+const ZModule *zmodule(void){return &local_module;}
+static int zdrive(CPU *s,u32 entry,u32 budget,ZLookup lookup,void *ctx){
     unsigned depth=0;
+    const ZModule *extra=NULL;
     s->pc=entry;
     while(!s->fault){
         if(!budget)return s->fault=2;
         --budget;
-        unsigned lo=0, hi=sizeof(parts)/sizeof(*parts);
-        while(lo<hi){
-            unsigned m=lo+(hi-lo)/2;
-            if(s->pc>parts[m].end)lo=m+1;else hi=m;
+        int rc=zstep(s,&depth,&budget);
+        if(rc<0 && extra)rc=extra->step(s,&depth,&budget);
+        if(rc<0 && lookup){
+            extra=lookup(ctx,s->pc);
+            if(!extra || extra->abi!=local_module.abi || extra->cpu_size!=sizeof(CPU) ||
+               !extra->image || strcmp(extra->image,Z_IMAGE) || !extra->step)
+                return s->fault=3;
+            rc=extra->step(s,&depth,&budget);
         }
-        if(lo==sizeof(parts)/sizeof(*parts))return s->fault=3;
-        if(!parts[lo].run(s,&depth,&budget))break;
+        if(rc<0)return s->fault=3;
+        if(!rc)break;
     }
     return s->fault;
+}
+int zrun_linked(CPU *s,u32 entry,u32 budget,ZLookup lookup,void *ctx){
+    return zdrive(s,entry,budget,lookup,ctx);
+}
+int zrun_at(CPU *s,u32 entry,u32 budget){
+    return zdrive(s,entry,budget,NULL,NULL);
 }
 "#,
     );

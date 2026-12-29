@@ -1,0 +1,60 @@
+{
+  "xbe_sha256": "10c7c715239ce10daca8679cd693af8e4f6867a40ab729269a05ff5cef50ab47",
+  "level_sha256": "cb218b3d6c69053795f06595feac65b1f4643f902231de3049beabd3bb865390",
+  "runs": [
+    {
+      "case": "idle",
+      "exact_ticks": 30,
+      "exact_float_words": 210,
+      "interlocked_exchanges": 1380,
+      "callbacks": 75,
+      "last_xyz_velocity_tilt": [
+        1.0,
+        0.2504299283027649,
+        -1.0,
+        0.0,
+        -0.019306913018226624,
+        0.0,
+        0.0
+      ],
+      "float_words_sha256": "a48977cc8744621beb2c46a5797764694e1dd5dd5ea83b5700e216a6e8bd4efd",
+      "raw_axis_y": 0
+    },
+    {
+      "case": "tilt",
+      "exact_ticks": 30,
+      "exact_float_words": 210,
+      "interlocked_exchanges": 1380,
+      "callbacks": 75,
+      "last_xyz_velocity_tilt": [
+        1.0,
+        0.2504214346408844,
+        -0.9481741189956665,
+        0.0,
+        -0.018907710909843445,
+        0.39747145771980286,
+        -11.164849281311035
+      ],
+      "float_words_sha256": "e4103f25cd3dd1d8e743f6be4289b8e94f2107584da816934e3ff392aa0841d4",
+      "raw_axis_y": 24575
+    },
+    {
+      "case": "negative",
+      "exact_ticks": 30,
+      "exact_float_words": 210,
+      "interlocked_exchanges": 1380,
+      "callbacks": 75,
+      "last_xyz_velocity_tilt": [
+        1.0,
+        0.2504214346408844,
+        -1.0518262386322021,
+        0.0,
+        -0.018907666206359863,
+        -0.3974754810333252,
+        11.164963722229004
+      ],
+      "float_words_sha256": "597fcabeb9b81abc0484f8ca2f91f9e4bc3b55146760f2984f9223a5b26f5487",
+      "raw_axis_y": -24576
+    }
+  ]
+}
