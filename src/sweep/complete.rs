@@ -4942,6 +4942,32 @@ mod tests {
         let containers = |bound: Option<usize>| {
             let store = Store::new(319);
             let runner = store.runner(None);
+            if bound.is_some() {
+                // A worker can fill the inbox with several batches while the
+                // coordinator syncs a pack. The byte limit applies only once
+                // the inbox drains. Hold the next job in flight until the
+                // preceding batch is visible, so an idle flush cannot help.
+                let results = runner.directory.join("results");
+                let count = store.candidates;
+                let started = AtomicUsize::new(0);
+                *lock(&runner.context.fault) = Some(Arc::new(move |_| {
+                    // Callee-first scheduling can reorder candidate indexes.
+                    let done = started.fetch_add(1, Ordering::Relaxed);
+                    if done > 0 && done.is_multiple_of(MAX_SWEEP_SLICE_CANDIDATES) {
+                        let deadline = Instant::now() + Duration::from_secs(10);
+                        loop {
+                            let rows = sweep_results::scan_statuses(&results, count).unwrap();
+                            let published = rows.iter().flatten().count();
+                            if published == done {
+                                break;
+                            }
+                            assert!(Instant::now() < deadline, "published {published} of {done}");
+                            thread::sleep(Duration::from_millis(1));
+                        }
+                    }
+                    None
+                }));
+            }
             GROUP_STAGED_BYTES.with(|cell| cell.set(bound));
             let report = store.complete(
                 &runner,
