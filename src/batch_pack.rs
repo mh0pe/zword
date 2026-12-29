@@ -793,6 +793,8 @@ pub(crate) struct BatchWriter {
     segments: Vec<(u8, Section, u32)>,
     scratch: Vec<u8>,
     entries: Vec<WrittenEntry>,
+    /// Largest key accepted so far, including entries before an out-of-order append.
+    greatest_key: Option<(u64, Kind)>,
     state: WriterState,
     destination: Option<PathBuf>,
 }
@@ -813,6 +815,7 @@ impl BatchWriter {
             segments: Vec::new(),
             scratch: Vec::new(),
             entries: Vec::new(),
+            greatest_key: None,
             state: WriterState::Open,
             destination: None,
         })
@@ -884,11 +887,16 @@ impl BatchWriter {
             self.state == WriterState::Open,
             "batch container is already sealed"
         );
-        if self.entries.iter().any(|entry| {
-            entry.address == staged.address
-                && entry.kind == staged.kind
-                && entry.artifact_id == staged.artifact_id
-        }) {
+        // Increasing graph/semantic pairs skip the scan of preceding entries.
+        // Other orders still deduplicate by the full artifact ID.
+        let key = (staged.address, staged.kind);
+        if self.greatest_key.is_some_and(|greatest| key <= greatest)
+            && self.entries.iter().rev().any(|entry| {
+                entry.address == staged.address
+                    && entry.kind == staged.kind
+                    && entry.artifact_id == staged.artifact_id
+            })
+        {
             return Ok(());
         }
         ensure!(
@@ -909,6 +917,7 @@ impl BatchWriter {
             self.discard(error.downcast_ref::<io::Error>().map(io::Error::kind));
             return Err(error).context("writing a batch container");
         }
+        self.greatest_key = self.greatest_key.max(Some(key));
         self.entries.push(WrittenEntry {
             address: staged.address,
             kind: staged.kind,
@@ -4037,6 +4046,51 @@ mod tests {
             encoder.write_all(piece).unwrap();
         }
         encoder.finish(address, kind, manifest.to_vec()).unwrap()
+    }
+
+    #[test]
+    fn ordered_pairs_and_late_duplicates_preserve_distinct_pins() -> Result<()> {
+        let scratch = Scratch::new("late-duplicates");
+        let mut writer = BatchWriter::new(&scratch.0, BINARY)?;
+        for address in 0..64 {
+            for kind in [Kind::Graph, Kind::Semantic] {
+                writer.append(stage(address, kind, b"same", b"payload"))?;
+            }
+        }
+        // A new pin at a lower key must not lower the bound. Otherwise a
+        // subsequent duplicate above that key would escape the full check.
+        writer.append(stage(1, Kind::Graph, b"other", b"second"))?;
+        writer.append(stage(63, Kind::Semantic, b"same", b"payload"))?;
+        writer.append(stage(17, Kind::Graph, b"same", b"payload"))?;
+        writer.append(stage(1, Kind::Graph, b"other", b"second"))?;
+        assert_eq!(writer.entries.len(), 129);
+        assert_eq!(writer.greatest_key, Some((63, Kind::Semantic)));
+        writer.commit()?.context("missing batch pack")?;
+        read_all(
+            &scratch.0,
+            &[
+                (1, Kind::Graph, b"same".to_vec(), b"payload".to_vec()),
+                (1, Kind::Graph, b"other".to_vec(), b"second".to_vec()),
+                (1, Kind::Semantic, b"same".to_vec(), b"payload".to_vec()),
+                (63, Kind::Semantic, b"same".to_vec(), b"payload".to_vec()),
+            ],
+        )
+    }
+
+    #[test]
+    fn failed_retained_append_rejects_even_a_duplicate() -> Result<()> {
+        let scratch = Scratch::new("failed-append");
+        let mut writer = BatchWriter::new_retained(&scratch.0, BINARY, 0)?;
+        let first = stage(1, Kind::Graph, b"first", b"small");
+        writer.append_retained_ref(&first)?;
+        // The first pack fits in the open column buffers. Sealing a
+        // segment for the next one exceeds the retained byte limit.
+        let next = stage(2, Kind::Graph, b"next", &text(SEGMENT_BYTES));
+        assert!(writer.append_retained_ref(&next).is_err());
+        assert_eq!(writer.entries.len(), 1);
+        assert_eq!(writer.greatest_key, Some((1, Kind::Graph)));
+        assert!(writer.append_retained_ref(&first).is_err());
+        Ok(())
     }
 
     /// The payloads used below: empty, shorter than a segment, exactly one
