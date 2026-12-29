@@ -28,6 +28,8 @@
 
 **Performance fork** · [Native changes and compatibility](docs/native-performance.md) · [Incremental and distributed jobs](tools/zword_fleet/README.md) · [Reproduce benchmarks](benchmarks/native-fork/README.md)
 
+**Console C translation** · [GameCube, Wii, Xbox and PS2 CLI, limits and homebrew results](benchmarks/console/README.md)
+
 Zword reads executables, libraries, firmware and app packages. It finds their functions, follows every reference and decompiles machine code to clean, typed C. Point your agent at a binary and ask what it does. You get the function, its callers, its pseudocode and the evidence behind each answer, all in one call.
 
 The engine ships with `zword` for the terminal and scripts, and `zword-mcp`, an MCP server that many agents can share at once. The optional [desktop preview](#desktop-preview) uses the same server.

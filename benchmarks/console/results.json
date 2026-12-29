@@ -1,0 +1,998 @@
+{
+  "translator_commit": "eb1544059e063e435c53a9728fd06dca0b4771f2",
+  "versions": {
+    "rust": "1.98.1",
+    "cc": "gcc 13.3.0",
+    "profile": "dev, debug=0",
+    "capstone": "5.0.9"
+  },
+  "coverage": {
+    "gamecube": {
+      "platform": "gamecube",
+      "sha256": "ea9d0577523c1b476bcd3be98dcb4e1612c5d689e7617ecd27cd69cc042c2e30",
+      "method": "DOL text, relative bl targets excluding bl +4",
+      "population": 918,
+      "sample": 918,
+      "counts": {
+        "partial": 607,
+        "compiled": 268,
+        "unsupported_entry": 43
+      },
+      "with_return": 231,
+      "rejection_reasons": {
+        "limit": 369,
+        "indirect": 250,
+        "unmodeled": 423
+      },
+      "entry_digest": "78ebaa3818659e9a8ff07b25960f7b5820cfb39b3c41b73cfd901a46aed8176f"
+    },
+    "wii": {
+      "platform": "wii",
+      "sha256": "c1787aa5410f0a66d03bd2eee3e20375d4eb5d755267ec05ebc97d5a18d8c57b",
+      "method": "DOL text, relative bl targets excluding bl +4",
+      "population": 1183,
+      "sample": 1183,
+      "counts": {
+        "compiled": 325,
+        "unsupported_entry": 50,
+        "partial": 808
+      },
+      "with_return": 282,
+      "rejection_reasons": {
+        "limit": 453,
+        "indirect": 279,
+        "unmodeled": 598
+      },
+      "entry_digest": "3e8cd3bf4e8963b660cd6f0b6d328dda473f55f0733b042c32e814cd161896c1"
+    },
+    "ps2": {
+      "platform": "ps2",
+      "sha256": "25faee2f98483f7f86d0dd7043e7b506c998728989347c8a38ae8af49c0a1af4",
+      "method": "sized ELF function symbols",
+      "population": 781,
+      "sample": 781,
+      "counts": {
+        "compiled": 316,
+        "partial": 463,
+        "unsupported_entry": 2
+      },
+      "with_return": 273,
+      "rejection_reasons": {
+        "limit": 248,
+        "indirect": 127,
+        "unmodeled": 359
+      },
+      "entry_digest": "1b9a427ae101eef1b59fbb3f8c639fa5e9bf798e643a9d48144c181b10ca1301"
+    },
+    "xbox": {
+      "platform": "xbox",
+      "sha256": "10c7c715239ce10daca8679cd693af8e4f6867a40ab729269a05ff5cef50ab47",
+      "method": "Capstone linear decode, direct in-text call targets",
+      "population": 3494,
+      "sample": 3494,
+      "counts": {
+        "partial": 2447,
+        "compiled": 1046,
+        "unsupported_entry": 1
+      },
+      "with_return": 799,
+      "rejection_reasons": {
+        "limit": 1901,
+        "indirect": 2005,
+        "unmodeled": 1661
+      },
+      "entry_digest": "517238eea6c1968d0a4063c4d84fffd4100d1d0e87708d7bdc3de753caa9e2ce"
+    }
+  },
+  "xbox": {
+    "title": "neverball-nxdk-v0.2.0-alpha.2",
+    "xbe_sha256": "10c7c715239ce10daca8679cd693af8e4f6867a40ab729269a05ff5cef50ab47",
+    "source_sha256": "be9781bdcaf88d5af049ff60455ae2e607d3cf2d0c04dbe1041ff246f6e825d0",
+    "reference": "source + Unicorn 2.1.4",
+    "total": 384,
+    "rows": [
+      {
+        "function": "m_cpy",
+        "pc": "0x13bd0",
+        "cases": 64,
+        "seconds": 0.027573489998758305,
+        "c_bytes": 19345,
+        "outputs_sha256": "46e6b8601a95552e0fca3f5d6868f3f1c44eb1438254661b8856c26bf8e0aa47"
+      },
+      {
+        "function": "m_xps",
+        "pc": "0x13ce0",
+        "cases": 64,
+        "seconds": 0.0075369199985289015,
+        "c_bytes": 19345,
+        "outputs_sha256": "a65e781880b088704672775070d46446eafc9e6df9232fe8cc6955fa162de943"
+      },
+      {
+        "function": "m_ident",
+        "pc": "0x14010",
+        "cases": 64,
+        "seconds": 0.0078900899970904,
+        "c_bytes": 15948,
+        "outputs_sha256": "38dbcec641a28fa2f7a419a5ddc43f5ac8da570fcc381c55bc71baef34593f62"
+      },
+      {
+        "function": "m_basis",
+        "pc": "0x140e0",
+        "cases": 64,
+        "seconds": 0.008486489998176694,
+        "c_bytes": 18242,
+        "outputs_sha256": "c64f0474e2c172fcd786623df846c8de7ba772f4463b53e72420d35efa752aca"
+      },
+      {
+        "function": "m_xlt",
+        "pc": "0x141d0",
+        "cases": 64,
+        "seconds": 0.007734459999483079,
+        "c_bytes": 16728,
+        "outputs_sha256": "0ab7c343bc882d6ababcb423a576d0e8bd13a92258cfd44a44d28bf67c1a8de2"
+      },
+      {
+        "function": "m_scl",
+        "pc": "0x142b0",
+        "cases": 64,
+        "seconds": 0.0073684199996932875,
+        "c_bytes": 16674,
+        "outputs_sha256": "63caacd673c45202eb6f47450c35f2033c81311e8fbf909ce4e34114031d4960"
+      }
+    ]
+  },
+  "ps2": {
+    "platform": "ps2",
+    "game": "Dungeon Game",
+    "source": "https://github.com/glampert/ps2-homebrew/tree/602441a6877a3136709d6320664340d52e3027a1/source",
+    "elf_sha256": "25faee2f98483f7f86d0dd7043e7b506c998728989347c8a38ae8af49c0a1af4",
+    "functions": [
+      {
+        "name": "TextureAtlas::fit",
+        "entry": "0x102430",
+        "generation_ms": 11.214,
+        "oracle": "original C++ body with host adapters",
+        "c_bytes": 13720,
+        "compile_ms": 319.644,
+        "comparison_ms": 4.722,
+        "cases": 4096,
+        "mismatches": 0,
+        "faults": 0,
+        "positive": 2233,
+        "nodes": 33,
+        "slots": 6,
+        "static": true,
+        "abi": {
+          "closed_leaf": true,
+          "live_in_gprs": [
+            4,
+            5,
+            6,
+            7,
+            14,
+            25,
+            31
+          ],
+          "possible_integer_arguments": [
+            4,
+            5,
+            6,
+            7
+          ],
+          "profile": "EE r4-r11",
+          "result_registers_written_on_all_returns": [
+            2,
+            3
+          ],
+          "return_sites": [
+            1057988
+          ],
+          "signature_proven": false,
+          "x86_stack": null
+        }
+      },
+      {
+        "name": "GamePad::isActuatorOn",
+        "entry": "0x118f20",
+        "generation_ms": 17.672,
+        "oracle": "original C++ body with host adapters",
+        "c_bytes": 6981,
+        "compile_ms": 83.663,
+        "comparison_ms": 1.761,
+        "cases": 4096,
+        "mismatches": 0,
+        "faults": 0,
+        "positive": 2036,
+        "nodes": 3,
+        "slots": 1,
+        "static": true,
+        "abi": {
+          "closed_leaf": true,
+          "live_in_gprs": [
+            4,
+            5,
+            31
+          ],
+          "possible_integer_arguments": [
+            4,
+            5
+          ],
+          "profile": "EE r4-r11",
+          "result_registers_written_on_all_returns": [
+            2,
+            3
+          ],
+          "return_sites": [
+            1150760
+          ],
+          "signature_proven": false,
+          "x86_stack": null
+        }
+      },
+      {
+        "name": "RenderEntity::translateLightShadow",
+        "entry": "0x11f1b8",
+        "generation_ms": 10.573,
+        "oracle": "original C++ body with host adapters",
+        "c_bytes": 7236,
+        "compile_ms": 139.645,
+        "comparison_ms": 1.96,
+        "cases": 4096,
+        "mismatches": 0,
+        "faults": 0,
+        "positive": 2106,
+        "nodes": 4,
+        "slots": 1,
+        "static": true,
+        "abi": {
+          "closed_leaf": true,
+          "live_in_gprs": [
+            4,
+            31
+          ],
+          "possible_integer_arguments": [
+            4
+          ],
+          "profile": "EE r4-r11",
+          "result_registers_written_on_all_returns": [
+            2,
+            3
+          ],
+          "return_sites": [
+            1176004
+          ],
+          "signature_proven": false,
+          "x86_stack": null
+        }
+      },
+      {
+        "name": "EnemyEntity::playerInRange",
+        "entry": "0x1215c8",
+        "generation_ms": 10.978,
+        "oracle": "original C++ body with host adapters",
+        "c_bytes": 11259,
+        "compile_ms": 170.725,
+        "comparison_ms": 2.311,
+        "cases": 4096,
+        "mismatches": 0,
+        "faults": 0,
+        "positive": 879,
+        "nodes": 21,
+        "slots": 3,
+        "static": true,
+        "abi": {
+          "closed_leaf": true,
+          "live_in_gprs": [
+            4,
+            5,
+            31
+          ],
+          "possible_integer_arguments": [
+            4,
+            5
+          ],
+          "profile": "EE r4-r11",
+          "result_registers_written_on_all_returns": [
+            2,
+            3
+          ],
+          "return_sites": [
+            1185312
+          ],
+          "signature_proven": false,
+          "x86_stack": null
+        }
+      },
+      {
+        "name": "ps2math::mod",
+        "entry": "0x100228",
+        "generation_ms": 8.938,
+        "oracle": "C fmodf",
+        "c_bytes": 10749,
+        "compile_ms": 101.205,
+        "comparison_ms": 1.896,
+        "cases": 4096,
+        "mismatches": 0,
+        "faults": 0,
+        "positive": 1992,
+        "nodes": 20,
+        "slots": 1,
+        "static": true,
+        "abi": {
+          "closed_leaf": true,
+          "live_in_gprs": [
+            31
+          ],
+          "possible_integer_arguments": [],
+          "profile": "EE r4-r11",
+          "result_registers_written_on_all_returns": [],
+          "return_sites": [
+            1049204
+          ],
+          "signature_proven": false,
+          "x86_stack": null
+        }
+      }
+    ]
+  },
+  "power": [
+    {
+      "binary_sha256": "ea9d0577523c1b476bcd3be98dcb4e1612c5d689e7617ecd27cd69cc042c2e30",
+      "compile_ms": 256.98,
+      "compiler": "cc (Ubuntu 13.3.0-6ubuntu2~24.04.2) 13.3.0",
+      "entry": "0x800032a0",
+      "game": "Piero's Wiicross 1.01",
+      "generated_sha256": "c74a4144a4de29cadec3cfbe72c4e4e4c1ba6a6efcfe19caa488a3503a982061",
+      "kind": "game",
+      "lift_ms": 20.347,
+      "passed": 131072,
+      "platform": "gamecube",
+      "routine": "CvtRGB",
+      "test_ms": 72.025,
+      "nodes": 82,
+      "slots": 0,
+      "static": true,
+      "abi": {
+        "closed_leaf": true,
+        "live_in_gprs": [
+          1,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          29,
+          30,
+          31
+        ],
+        "possible_integer_arguments": [
+          3,
+          4,
+          5,
+          6,
+          7,
+          8
+        ],
+        "profile": "PowerPC EABI r3-r10",
+        "result_registers_written_on_all_returns": [
+          3,
+          4
+        ],
+        "return_sites": [
+          2147496932
+        ],
+        "signature_proven": false,
+        "x86_stack": null
+      }
+    },
+    {
+      "binary_sha256": "ea9d0577523c1b476bcd3be98dcb4e1612c5d689e7617ecd27cd69cc042c2e30",
+      "compile_ms": 107.047,
+      "compiler": "cc (Ubuntu 13.3.0-6ubuntu2~24.04.2) 13.3.0",
+      "entry": "0x80010658",
+      "game": "Piero's Wiicross 1.01",
+      "generated_sha256": "ffcf8aef55dc248caf63f3391c61ac723ea347c0dd8987d9c1c881ca34a48318",
+      "kind": "library",
+      "lift_ms": 13.878,
+      "passed": 8192,
+      "platform": "gamecube",
+      "routine": "u8array_to_u32",
+      "test_ms": 2.216,
+      "nodes": 12,
+      "slots": 0,
+      "static": true,
+      "abi": {
+        "closed_leaf": true,
+        "live_in_gprs": [
+          3,
+          4
+        ],
+        "possible_integer_arguments": [
+          3,
+          4
+        ],
+        "profile": "PowerPC EABI r3-r10",
+        "result_registers_written_on_all_returns": [
+          3
+        ],
+        "return_sites": [
+          2147550852
+        ],
+        "signature_proven": false,
+        "x86_stack": null
+      }
+    },
+    {
+      "binary_sha256": "ea9d0577523c1b476bcd3be98dcb4e1612c5d689e7617ecd27cd69cc042c2e30",
+      "compile_ms": 130.086,
+      "compiler": "cc (Ubuntu 13.3.0-6ubuntu2~24.04.2) 13.3.0",
+      "entry": "0x80010688",
+      "game": "Piero's Wiicross 1.01",
+      "generated_sha256": "d849a74af91cd19f6c3e44722f04d1a17488109b625992435cbc08778b739dc9",
+      "kind": "library",
+      "lift_ms": 9.203,
+      "passed": 8192,
+      "platform": "gamecube",
+      "routine": "u32_to_u8array",
+      "test_ms": 2.382,
+      "nodes": 8,
+      "slots": 0,
+      "static": true,
+      "abi": {
+        "closed_leaf": true,
+        "live_in_gprs": [
+          3,
+          4,
+          5
+        ],
+        "possible_integer_arguments": [
+          3,
+          4,
+          5
+        ],
+        "profile": "PowerPC EABI r3-r10",
+        "result_registers_written_on_all_returns": [
+          3
+        ],
+        "return_sites": [
+          2147550884
+        ],
+        "signature_proven": false,
+        "x86_stack": null
+      }
+    },
+    {
+      "binary_sha256": "ea9d0577523c1b476bcd3be98dcb4e1612c5d689e7617ecd27cd69cc042c2e30",
+      "compile_ms": 124.263,
+      "compiler": "cc (Ubuntu 13.3.0-6ubuntu2~24.04.2) 13.3.0",
+      "entry": "0x80008a50",
+      "game": "Piero's Wiicross 1.01",
+      "generated_sha256": "c0cf0ffcb4783656bc0393bda76e80dd6899a26d27fd6a33aaed5298a39a2f04",
+      "kind": "inline",
+      "lift_ms": 12.85,
+      "passed": 590,
+      "platform": "gamecube",
+      "routine": "updateFrames_draw",
+      "test_ms": 0.925,
+      "nodes": 8,
+      "slots": 0,
+      "static": true,
+      "abi": {
+        "closed_leaf": false,
+        "live_in_gprs": [
+          20,
+          27
+        ],
+        "possible_integer_arguments": [],
+        "profile": "PowerPC EABI r3-r10",
+        "result_registers_written_on_all_returns": [],
+        "return_sites": [],
+        "signature_proven": false,
+        "x86_stack": null
+      }
+    },
+    {
+      "binary_sha256": "ea9d0577523c1b476bcd3be98dcb4e1612c5d689e7617ecd27cd69cc042c2e30",
+      "compile_ms": 105.231,
+      "compiler": "cc (Ubuntu 13.3.0-6ubuntu2~24.04.2) 13.3.0",
+      "entry": "0x8000e398",
+      "game": "Piero's Wiicross 1.01",
+      "generated_sha256": "9ad7cf0f8bc608deff04cd21d00963e0d59d0cb15d05c071f5dd53a3d176b93e",
+      "kind": "inline",
+      "lift_ms": 9.187,
+      "passed": 590,
+      "platform": "gamecube",
+      "routine": "updateFrames_play",
+      "test_ms": 1.215,
+      "nodes": 8,
+      "slots": 0,
+      "static": true,
+      "abi": {
+        "closed_leaf": false,
+        "live_in_gprs": [
+          25
+        ],
+        "possible_integer_arguments": [],
+        "profile": "PowerPC EABI r3-r10",
+        "result_registers_written_on_all_returns": [],
+        "return_sites": [],
+        "signature_proven": false,
+        "x86_stack": null
+      }
+    },
+    {
+      "binary_sha256": "ea9d0577523c1b476bcd3be98dcb4e1612c5d689e7617ecd27cd69cc042c2e30",
+      "compile_ms": 141.23,
+      "compiler": "cc (Ubuntu 13.3.0-6ubuntu2~24.04.2) 13.3.0",
+      "entry": "0x8000e898",
+      "game": "Piero's Wiicross 1.01",
+      "generated_sha256": "bc296ac77dcebcdf8ddd89e388689db018d4d487339e9c24abd85938170b40fd",
+      "kind": "inline",
+      "lift_ms": 11.912,
+      "passed": 4096,
+      "platform": "gamecube",
+      "routine": "checkLevelFinishedModeFree",
+      "test_ms": 38.157,
+      "nodes": 20,
+      "slots": 0,
+      "static": true,
+      "abi": {
+        "closed_leaf": false,
+        "live_in_gprs": [
+          7,
+          10
+        ],
+        "possible_integer_arguments": [
+          7,
+          10
+        ],
+        "profile": "PowerPC EABI r3-r10",
+        "result_registers_written_on_all_returns": [],
+        "return_sites": [],
+        "signature_proven": false,
+        "x86_stack": null
+      }
+    },
+    {
+      "binary_sha256": "c1787aa5410f0a66d03bd2eee3e20375d4eb5d755267ec05ebc97d5a18d8c57b",
+      "compile_ms": 233.737,
+      "compiler": "cc (Ubuntu 13.3.0-6ubuntu2~24.04.2) 13.3.0",
+      "entry": "0x800041a0",
+      "game": "Piero's Wiicross 1.01",
+      "generated_sha256": "42261aed916d3c6e5d26dfb361624bc9b4d3000e56c4c5ed05f0a352d634d88f",
+      "kind": "game",
+      "lift_ms": 9.005,
+      "passed": 131072,
+      "platform": "wii",
+      "routine": "CvtRGB",
+      "test_ms": 54.297,
+      "nodes": 82,
+      "slots": 0,
+      "static": true,
+      "abi": {
+        "closed_leaf": true,
+        "live_in_gprs": [
+          1,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          29,
+          30,
+          31
+        ],
+        "possible_integer_arguments": [
+          3,
+          4,
+          5,
+          6,
+          7,
+          8
+        ],
+        "profile": "PowerPC EABI r3-r10",
+        "result_registers_written_on_all_returns": [
+          3,
+          4
+        ],
+        "return_sites": [
+          2147500772
+        ],
+        "signature_proven": false,
+        "x86_stack": null
+      }
+    },
+    {
+      "binary_sha256": "c1787aa5410f0a66d03bd2eee3e20375d4eb5d755267ec05ebc97d5a18d8c57b",
+      "compile_ms": 165.874,
+      "compiler": "cc (Ubuntu 13.3.0-6ubuntu2~24.04.2) 13.3.0",
+      "entry": "0x80012cf8",
+      "game": "Piero's Wiicross 1.01",
+      "generated_sha256": "7b84d07070c5e408daadc1331dc8eabe5230324a14546199e10adcf6fa916482",
+      "kind": "library",
+      "lift_ms": 11.912,
+      "passed": 8192,
+      "platform": "wii",
+      "routine": "u8array_to_u32",
+      "test_ms": 2.493,
+      "nodes": 12,
+      "slots": 0,
+      "static": true,
+      "abi": {
+        "closed_leaf": true,
+        "live_in_gprs": [
+          3,
+          4
+        ],
+        "possible_integer_arguments": [
+          3,
+          4
+        ],
+        "profile": "PowerPC EABI r3-r10",
+        "result_registers_written_on_all_returns": [
+          3
+        ],
+        "return_sites": [
+          2147560740
+        ],
+        "signature_proven": false,
+        "x86_stack": null
+      }
+    },
+    {
+      "binary_sha256": "c1787aa5410f0a66d03bd2eee3e20375d4eb5d755267ec05ebc97d5a18d8c57b",
+      "compile_ms": 131.366,
+      "compiler": "cc (Ubuntu 13.3.0-6ubuntu2~24.04.2) 13.3.0",
+      "entry": "0x80012d28",
+      "game": "Piero's Wiicross 1.01",
+      "generated_sha256": "300fb364f120f9dab8bd396a67114ff537facb33c3659fc64e16ea5949d308af",
+      "kind": "library",
+      "lift_ms": 33.689,
+      "passed": 8192,
+      "platform": "wii",
+      "routine": "u32_to_u8array",
+      "test_ms": 1.709,
+      "nodes": 8,
+      "slots": 0,
+      "static": true,
+      "abi": {
+        "closed_leaf": true,
+        "live_in_gprs": [
+          3,
+          4,
+          5
+        ],
+        "possible_integer_arguments": [
+          3,
+          4,
+          5
+        ],
+        "profile": "PowerPC EABI r3-r10",
+        "result_registers_written_on_all_returns": [
+          3
+        ],
+        "return_sites": [
+          2147560772
+        ],
+        "signature_proven": false,
+        "x86_stack": null
+      }
+    },
+    {
+      "binary_sha256": "c1787aa5410f0a66d03bd2eee3e20375d4eb5d755267ec05ebc97d5a18d8c57b",
+      "compile_ms": 106.309,
+      "compiler": "cc (Ubuntu 13.3.0-6ubuntu2~24.04.2) 13.3.0",
+      "entry": "0x8000a8c8",
+      "game": "Piero's Wiicross 1.01",
+      "generated_sha256": "60936987bcfba60abf2187c7d4dd378049b3180bc3e2e6165e89dfb0258f1625",
+      "kind": "inline",
+      "lift_ms": 7.43,
+      "passed": 590,
+      "platform": "wii",
+      "routine": "updateFrames_draw",
+      "test_ms": 1.214,
+      "nodes": 8,
+      "slots": 0,
+      "static": true,
+      "abi": {
+        "closed_leaf": false,
+        "live_in_gprs": [
+          19,
+          27
+        ],
+        "possible_integer_arguments": [],
+        "profile": "PowerPC EABI r3-r10",
+        "result_registers_written_on_all_returns": [],
+        "return_sites": [],
+        "signature_proven": false,
+        "x86_stack": null
+      }
+    },
+    {
+      "binary_sha256": "c1787aa5410f0a66d03bd2eee3e20375d4eb5d755267ec05ebc97d5a18d8c57b",
+      "compile_ms": 92.646,
+      "compiler": "cc (Ubuntu 13.3.0-6ubuntu2~24.04.2) 13.3.0",
+      "entry": "0x80010d64",
+      "game": "Piero's Wiicross 1.01",
+      "generated_sha256": "268872f404618b57a20b2d81ea7c6e56490a41e8a797117f22654af58162dff8",
+      "kind": "inline",
+      "lift_ms": 8.567,
+      "passed": 590,
+      "platform": "wii",
+      "routine": "updateFrames_play",
+      "test_ms": 1.12,
+      "nodes": 8,
+      "slots": 0,
+      "static": true,
+      "abi": {
+        "closed_leaf": false,
+        "live_in_gprs": [
+          25
+        ],
+        "possible_integer_arguments": [],
+        "profile": "PowerPC EABI r3-r10",
+        "result_registers_written_on_all_returns": [],
+        "return_sites": [],
+        "signature_proven": false,
+        "x86_stack": null
+      }
+    },
+    {
+      "binary_sha256": "c1787aa5410f0a66d03bd2eee3e20375d4eb5d755267ec05ebc97d5a18d8c57b",
+      "compile_ms": 117.498,
+      "compiler": "cc (Ubuntu 13.3.0-6ubuntu2~24.04.2) 13.3.0",
+      "entry": "0x80011304",
+      "game": "Piero's Wiicross 1.01",
+      "generated_sha256": "0d37fd68fe1f26fb4948644068ff39335d379747d12feaed2499728707b9acd5",
+      "kind": "inline",
+      "lift_ms": 9.132,
+      "passed": 4096,
+      "platform": "wii",
+      "routine": "checkLevelFinishedModeFree",
+      "test_ms": 28.031,
+      "nodes": 20,
+      "slots": 0,
+      "static": true,
+      "abi": {
+        "closed_leaf": false,
+        "live_in_gprs": [
+          7,
+          10
+        ],
+        "possible_integer_arguments": [
+          7,
+          10
+        ],
+        "profile": "PowerPC EABI r3-r10",
+        "result_registers_written_on_all_returns": [],
+        "return_sites": [],
+        "signature_proven": false,
+        "x86_stack": null
+      }
+    }
+  ],
+  "lean_native": {
+    "lean_native": "07bd0faa51ddc63f005b31b05f3efc2033a89ff6",
+    "results": {
+      "roll $7,%eax": {
+        "cases": 32,
+        "model_hash": "e62d208d0bbd5b80",
+        "computed_hash": "e62d208d0bbd5b80",
+        "flag_mismatches": 0,
+        "matches": true
+      },
+      "divl %ecx": {
+        "cases": 32,
+        "model_hash": "b6e4c5c2aa172c9d",
+        "computed_hash": "b6e4c5c2aa172c9d",
+        "flag_mismatches": 0,
+        "matches": true
+      },
+      "xorl %edx,%edx": {
+        "cases": 32,
+        "model_hash": "d3b0c0cb0c1750fc",
+        "computed_hash": "d3b0c0cb0c1750fc",
+        "flag_mismatches": 0,
+        "matches": true
+      },
+      "movl (%rsi),%eax": {
+        "cases": 32,
+        "model_hash": "b2e64070b600409a",
+        "computed_hash": "b2e64070b600409a",
+        "flag_mismatches": 0,
+        "matches": true
+      }
+    }
+  },
+  "x86_64": {
+    "upstream": "07bd0faa51ddc63f005b31b05f3efc2033a89ff6",
+    "list_sha256": "cad3985e6c6eff093f249ee967088bc07e51ea0e37a59415e92cf5e80ffbd362",
+    "rows": 126,
+    "lean_decoded": 126,
+    "size_match": 126,
+    "ir": {
+      "Opaque": 86,
+      "Exact": 40
+    },
+    "by_group": {
+      "chacha20": {
+        "Opaque": 17,
+        "Exact": 2
+      },
+      "compaction": {
+        "Opaque": 28,
+        "Exact": 3
+      },
+      "crc32c": {
+        "Opaque": 14
+      },
+      "divisor_sum": {
+        "Exact": 9
+      },
+      "matmul": {
+        "Opaque": 14
+      },
+      "max_subarray": {
+        "Opaque": 12,
+        "Exact": 2
+      },
+      "scaffolding": {
+        "Exact": 24,
+        "Opaque": 1
+      }
+    },
+    "by_status": {
+      "Opaque": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        14,
+        15,
+        16,
+        17,
+        18,
+        20,
+        21,
+        22,
+        23,
+        24,
+        25,
+        26,
+        27,
+        28,
+        29,
+        30,
+        31,
+        32,
+        33,
+        34,
+        35,
+        36,
+        37,
+        38,
+        39,
+        40,
+        41,
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        73,
+        74,
+        75,
+        76,
+        77,
+        78,
+        79,
+        80,
+        81,
+        82,
+        83,
+        84,
+        85,
+        86,
+        87,
+        88,
+        90,
+        122
+      ],
+      "Exact": [
+        12,
+        13,
+        19,
+        71,
+        72,
+        89,
+        91,
+        92,
+        93,
+        94,
+        95,
+        96,
+        97,
+        98,
+        99,
+        100,
+        101,
+        102,
+        103,
+        104,
+        105,
+        106,
+        107,
+        108,
+        109,
+        110,
+        111,
+        112,
+        113,
+        114,
+        115,
+        116,
+        117,
+        118,
+        119,
+        120,
+        121,
+        123,
+        124,
+        125
+      ],
+      "Partial": [],
+      "Absent": []
+    }
+  },
+  "conformance": [
+    "pass quantize-pair-alias",
+    "pass big-endian-and-bounds",
+    "pass stop-at-before-budget",
+    "pass budget",
+    "pass likely-annulled-slot",
+    "pass delay-before-branch",
+    "pass mmi-and-vu0",
+    "pass x87",
+    "pass sse",
+    "pass vtable-and-guest-stack",
+    "pass frame-args-and-ret",
+    "pass unsupported xbox",
+    "pass unsupported ps2",
+    "pass unsupported gamecube",
+    "pass unsupported wii"
+  ]
+}

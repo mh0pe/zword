@@ -1,0 +1,100 @@
+"""Independent small vectors for control flow, FP, ABI, memory and virtual dispatch."""
+import json
+import os
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+
+def run(binary):
+    with tempfile.TemporaryDirectory() as temp:
+        wd = Path(temp)
+        def check(name, platform, code, body, extra=(), *, strict=True):
+            data = bytes.fromhex(code) if isinstance(code,str) else b''.join(
+                w.to_bytes(4, 'little' if platform=='ps2' else 'big') for w in code)
+            (wd/'raw').write_bytes(data)
+            cmd=[binary,platform,'raw','--raw-base','0x1000',*extra]
+            if strict:
+                cmd.append('--strict')
+            job=subprocess.run(cmd,cwd=wd,capture_output=True,text=True)
+            if job.returncode:
+                raise ValueError((name,job.stderr))
+            info=json.loads(job.stderr)
+            (wd/'case.c').write_text(job.stdout+"""
+#include <assert.h>
+int main(void) {
+    u8 mem[256]={0}; CPU state={0}, *s=&state;
+    s->mem=mem; s->size=256;
+""" + body + "\nreturn 0;}\n")
+            subprocess.run([os.environ.get("CC","cc"),"-std=c11","-O2","-ffp-contract=off",
+                            "-fno-sanitize-recover=all","-fsanitize=undefined","case.c","-lm","-o","case"],
+                           cwd=wd,check=True)
+            subprocess.run([wd/'case'],cwd=wd,check=True,timeout=10)
+            print('pass',name)
+            return info
+        ret=0x4e800020
+        check("quantize-pair-alias","gamecube",[0xe0230000,0x1021082a,0xf0230008,ret],"""
+        s->r[3]=32; s->gqr[0]=0x01060106; mem[32]=0xf0; mem[33]=100;
+        assert(zrun(s,8)==0); assert(s->f[1][0]==-16 && s->f[1][1]==100);
+        assert(mem[40]==224 && mem[41]==127);
+        """)
+        check("big-endian-and-bounds","wii",[0x80630000,ret],"""
+        s->r[3]=0;mem[0]=0xf0;mem[3]=0x24;
+        assert(!zrun(s,2) && s->r[3]==0xf0000024u);
+        s->r[3]=253;assert(zrun(s,2)==1);
+        """)
+        check("stop-at-before-budget","wii",[0x38600004],"assert(!zrun(s,1) && s->pc==0x1004 && s->r[3]==4);",
+              ['--stop-at','0x1004'])
+        check("budget","wii",[0x48000000],"assert(zrun(s,50)==2);")
+        jr=0x03e00008
+        info=check("likely-annulled-slot","ps2",[0x50800002,0x24020007,0x24020009,jr,0x24420001],"""
+        s->r[4]=0; assert(!zrun(s,4) && s->r[2]==8);
+        s->r[4]=1; assert(!zrun(s,4) && s->r[2]==10);
+        """)
+        assert info["abi"]["possible_integer_arguments"]==[4]
+        assert info["abi"]["result_registers_written_on_all_returns"]==[2]
+        check("delay-before-branch","ps2",[0x10800002,0x24040001,0x24020009,jr,0],"""
+        assert(!zrun(s,4)&&s->r[4]==1&&s->r[2]==0);
+        """)
+        # Vsub.xyz vf6,vf4,vf5. Destination mask 0b1110 preserves w.
+        check("mmi-and-vu0","ps2",[0x704344c9,0x4bc521ac,jr,0],"""
+        s->r[2]=17; s->r[3]=19;s->hi[2]=24;s->hi[3]=25;
+        for(int i=0;i<4;i++){s->v[4][i]=(float)i;s->v[5][i]=0.25f;}
+        assert(!zrun(s,5)&&s->r[8]==2&&s->hi[8]==1);
+        for(int i=0;i<4;i++)assert(s->v[6][i]==(i<3?(float)i-0.25f:0.0f));
+        """)
+        check("x87","xbox","d900 d84004 d95808 c3","""
+        s->r[0]=16; s->x87_control=0x37f;
+        wr32(s,16,0x3fc00000);wr32(s,20,0x40100000);
+        assert(!zrun(s,8)&&rd32(s,24)==0x40700000&&s->depth==0);
+        """)
+        check("sse","xbox","0f1000 0f584010 0f114020 c3","""
+        for(int i=0;i<8;i++)wr32(s,i*4,0x3f800000);
+        assert(!zrun(s,8));
+        for(int i=0;i<4;i++)assert(rd32(s,32+4*i)==0x40000000);
+        """)
+        info=check("vtable-and-guest-stack","xbox","8b01 ff5004 c3 b82a000000 c3 00000000 06100000","""
+        s->r[1]=12; s->r[4]=200; wr32(s,12,40); wr32(s,44,0x1006);
+        assert(!zrun(s,12) && s->r[0]==42 && s->r[4]==204);
+        wr32(s,44,0x6000);s->r[4]=200;assert(zrun(s,12)==3);
+        """,['--vtable','0x100c'],strict=False)
+        assert info['object_evidence']['vtable_targets'][0]['target']==0x1006
+        assert info["object_evidence"]["virtual_call_candidates"]==[
+            {"vptr_load":4096,"object_offset":0,"slot":1,"call":4098}]
+        info=check("frame-args-and-ret","xbox","5589e58b45085dc20400","""
+        s->r[4]=120; s->r[5]=119; wr32(s,124,42);
+        assert(!zrun(s,8) && s->r[0]==42 && s->r[4]==128 && s->r[5]==119);
+        """)
+        assert info["abi"]["x86_stack"]["entry_esp_reads"]=={"4":[4099]}
+        assert info["abi"]["x86_stack"]["ret_cleanup_bytes"]=={"4103":4}
+        for platform,code in [('xbox','0f0b'),('ps2','0c000000'),('gamecube','00000000'),('wii','0000')]:
+            (wd/'bad').write_bytes(bytes.fromhex(code))
+            p=subprocess.run([binary,platform,'bad','--raw-base','0x1000','--strict'],
+                             cwd=wd,capture_output=True,timeout=10)
+            assert p.returncode!=0 and not p.stdout and json.loads(p.stderr.splitlines()[0])['gaps']
+            print("pass unsupported",platform)
+
+
+if __name__=='__main__':
+    run(Path(sys.argv[1]).resolve())

@@ -1,0 +1,87 @@
+# Console C translation and validation
+
+`zword-console` is an experimental companion CLI. It translates one routine or bounded code region to C11 with explicit guest registers, memory and control flow. It emits a separate JSON diagnostic report. Existing Zword decompilation, saved sweeps, MCP replies and `--emit-c` retain their current behavior.
+
+[Measured results](results.json) · [Implementation](../../src/console) · [Command line](../../src/bin/zword-console.rs)
+
+## Results on four release binaries
+
+The three source projects are [Wiicross 1.01](https://github.com/gameblabla/wiicross/releases/tag/1.01), [Neverball for nxdk](https://github.com/ZacharyLeahan/neverball-nxdk/releases/tag/v0.2.0-alpha.2) and [Dungeon Game](https://github.com/glampert/ps2-homebrew/tree/602441a6877a3136709d6320664340d52e3027a1/source/demos/dungeon_game). Scripts check input hashes. This repository includes no game images or generated game source.
+
+| Platform | Title | Static candidates | C compiled | Share | Selected sites | Matched test cases |
+|---|---|---:|---:|---:|---:|---:|
+| GameCube | Wiicross | 918 | 268 | 29.2% | 6 | 152,732 |
+| Wii | Wiicross | 1,183 | 325 | 27.5% | 6 | 152,732 |
+| Original Xbox | Neverball | 3,494 | 1,046 | 29.9% | 6 | 384 |
+| PS2 | Dungeon Game | 781 | 316 | 40.5% | 5 | 20,480 |
+| Total | 4 builds | 6,376 | 1,955 | 30.7% | 23 | 326,328 |
+
+**What compiled.** Every candidate from the discovery rules below went through strict translation with a 512-node cap, including reachable direct callees. Each accepted translation generated a nonempty object file with GCC 13.3 at `-O0`. There were no compiler rejections after strict translation. The remaining 4,421 entries were rejected before compilation. Unmodeled instructions, unresolved indirect transfers and reaching the node limit can all occur in the same graph. A branch and its EE delay slot count as one node. The compiler can accept loops, functions with no return and dispatch paths that would fail at runtime. The `with_return` field counts compiled candidates with a return seen by the intraprocedural analysis, which stops at calls.
+
+**How candidates were counted.** For Nintendo we used distinct relative branch-and-link destinations in DOL text other than the next address. Xbox used Capstone 5.0.9 linear disassembly and direct call destinations inside executable sections. PS2 used distinct defined, nonempty ELF function symbol addresses. Indirect-only functions can be absent. Embedded data, thunks and internal labels can produce extra candidates. Each population includes library code. Different compilers, symbols and discovery methods make these numbers build-specific. The initial 128-address sample per build is superseded by this census. Per-entry results can be regenerated with `coverage_sample.py`. The digest in the report covers each platform's entries serialized by Python with sorted keys and compact JSON separators.
+
+**What ran.** The execution set was deliberately selected for identifiable source and controllable inputs. It contains 17 whole-routine instances and six bounded inline regions across the four binaries. It does not estimate the accuracy of all 1,955 compilable entries. All selected cases passed the listed checks. Repetition of inputs or logic across builds does not add independent functions.
+
+- **GameCube and Wii.** Each build checked the game color converter with 131,072 vectors, two inferred libfat byte conversion helpers with 8,192 each, two inlined frame updates with 590 each and one inlined puzzle-completion decision with 4,096 boards. The board test observes which branch leaves the region. The two builds share code. Stripped DOL addresses are manually identified. The libfat reference is separately pinned. Original Nintendo machine code was not executed independently.
+- **Xbox.** Six stripped matrix routine candidates were each checked on 64 trials against source compiled from the publisher's matching archive and guest execution under Unicorn 2.1.4. The checks cover 64 output bytes plus stack and frame-pointer restoration. Some functions, including identity initialization, produce the same output over repeated trials.
+- **PS2.** Four routines use C++ method bodies extracted from the pinned source with small host layout adapters. The reference distance helper uses scalar arithmetic. One inline assembly remainder routine uses `fmodf` as its oracle with finite binary fractions and nonzero divisors. Each has 4,096 cases. Guest execution on EE hardware is unverified.
+
+The stored wall times include process launch in a shared CPU Colab with a Rust development build, debug information disabled. They are single-run observations. The reference checks use optimized host code. No cross-tool speedup or complete game port follows from these results.
+
+## Use
+
+```sh
+cargo build --locked --bin zword-console
+z=target/debug/zword-console
+"$z" ps2 fixtures/ps2/source/demos/bin/dungeon_game.elf 0x102430 --inspect
+"$z" gamecube fixtures/ppc/gamecube.dol 0x800032a0 --strict > color.c
+cc -std=c11 -O2 -ffp-contract=off -c color.c -o color.o
+```
+
+The generated function is `int zrun(CPU *s, u32 budget)`. Initialize a zeroed CPU, set its live input registers and provide a writable guest memory interval through `mem`, `base` and `size`. Populate any globals and stack slots the routine reads. Image bytes are used to translate code and resolve evidence. The generated file embeds no automatic runtime memory image. `zrun` starts at the selected address and stops on a top-level return or an explicitly supplied exit PC. Treat any fault as a failed comparison and discard the partial state. Budget exhaustion returns 2 and unmapped dispatch returns 3. A memory span outside the guest window raises fault 1. Architecture-specific helpers may also report faults.
+
+- `--inspect` prints diagnostics only. Normal translation writes C to stdout and JSON to stderr. Check the exit status. `--strict` refuses unknown reachable operations, truncation and indirect control flow, even with possible targets. Without it, execution of a missing case faults. An unsupported entry never emits C.
+- `--target` includes an additional dispatch destination. `--vtable` takes a guest address point at slot zero. The translator recognizes adjacent object, slot and call patterns, validates each candidate against the image and retains dynamic guest dispatch. Supply actual object and table bytes at runtime. Only observed slots are considered.
+- `--stop-at` declares a successful exit before the PC executes. It is repeatable. This is useful for a source expression inlined into a larger routine. `--raw-base` selects a raw code fragment. `--rel-base` gives a Nintendo REL a load address.
+- The C includes helpers for its architecture. Compile each translation separately. Link math support with `-lm`. Use an isolated build and execution environment for unfamiliar inputs.
+
+## Scope of the eight changes
+
+| Work | Implemented | Remaining boundary |
+|---|---|---|
+| Calling conventions | Conservative live-in GPRs, writes common to all observed returns in a closed leaf, x86 prologue stack offsets and return cleanup | Register masks are conditional on the lifter and call graph. No proof of source types, argument count or non-leaf signatures. |
+| Common C output | Explicit machine state, bounded dispatch, direct calls and guest returns for all four targets | Manual environment setup. No high-level reconstruction of source files. |
+| Semantic checks | Differential source tests, Xbox emulator comparisons, defined-flag and state checks, raw conformance with undefined-behavior sanitizer | Selected observations. No universal equivalence proof. |
+| Xbox | Native Zword XBE loader, integer/stack behavior, selected x87 and SSE operations, 371 kernel ordinal metadata entries | Kernel services, system calls, x87 precision/flags and SIMD coverage are incomplete. |
+| Nintendo loading and arithmetic | DOL layout, selected REL relocations, integer and floating-point operations | Cross-module REL imports and unsupported operations fail explicitly. |
+| Paired singles | Selected lane operations and quantized loads and stores with GQR scaling | Host rounding, FPSCR flags and exceptional values can differ. |
+| PS2 | EE ELF and symbols, argument registers, delay slots, selected packed MMI and synchronous VU0 macro operations | Host binary32 approximates EE math. VU microprograms, asynchronous VU1 and hardware timing are outside the model. |
+| C++ layout and dispatch | Field candidates, observed virtual slots, address-point resolution and bounded indirect dispatch | Register reuse can misidentify fields. No general inheritance, RTTI, source class or complete vtable recovery. |
+
+## Comparison with upstream LeanNative
+
+[Upstream x86-64 coverage](https://github.com/lfglabs-dev/lean-native/tree/07bd0faa51ddc63f005b31b05f3efc2033a89ff6/verification/machine-code/x86-64/coverage) contains 126 assembly cases. Its decoder accepted all 126, with 119 run against hardware in its own test. We assembled each expression in a separate padded ELF slot. The original Zword x86-64 graph and IR pipeline matched all 126 instruction lengths. Its first-instruction IR statuses were **40 exact and 86 opaque**. Exact is a label supplied by Zword. Equal lengths alone do not establish operand or semantic agreement. The upstream workload emphasizes wide vectors and includes operations outside the original Xbox ISA.
+
+Separately, the new Xbox path replayed four compatible 32-bit forms (rotate, divide, XOR and load) using the published 32-state sequence per instruction. The observed state checksums and architecturally defined flags matched the model on all four rows. The test reconstructs the original harness's 64-bit observation layout for unchanged fields and compares the 32-bit results. This establishes limited overlap. It gives no coverage claim for PPC or R5900. The scripts use pinned public fixtures and require no private repository.
+
+## Reproduce
+
+Run from the repository root in a disposable Linux environment with Rust 1.98.1, Python 3, GCC/G++, GNU binutils and network access for the pinned public inputs. The fixture downloads stay outside the repository.
+
+```sh
+python3 -m pip install capstone==5.0.9 unicorn==2.1.4
+export CARGO_PROFILE_DEV_DEBUG=0
+cargo build --locked --bin zword --bin zword-console
+cargo test --locked --bin zword-console
+export ZWORD_CONSOLE="$PWD/target/debug/zword-console"
+fixtures="$(mktemp -d)"
+git clone https://github.com/glampert/ps2-homebrew.git "$fixtures/ps2"
+git -C "$fixtures/ps2" checkout --detach 602441a6877a3136709d6320664340d52e3027a1
+python3 benchmarks/console/ps2.py "$ZWORD_CONSOLE" "$fixtures/ps2"
+python3 benchmarks/console/xbox.py "$ZWORD_CONSOLE" "$fixtures/xbox"
+python3 benchmarks/console/power.py --bin "$ZWORD_CONSOLE" --cache "$fixtures/ppc"
+python3 benchmarks/console/conformance.py "$ZWORD_CONSOLE"
+python3 benchmarks/console/native_probe.py
+python3 benchmarks/console/lean_native.py
+python3 benchmarks/console/coverage_sample.py "$ZWORD_CONSOLE" "$fixtures" --count 10000
+```
