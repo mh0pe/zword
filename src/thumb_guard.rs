@@ -197,17 +197,37 @@ fn expand(source: &[InstructionRecord], block: IrBlock, schema: u32) -> Vec<IrBl
     parts
 }
 
-pub(super) fn apply(graph: &FunctionGraph, ir: &mut FunctionIr, schema: u32) {
+/// Analysis already splits a guarded return into a conditional branch.
+/// In the absence of an ordinary IT group, only an unresolved BX can
+/// need this pass. Keep the existing profile for all other returns.
+pub(crate) fn needs_thumb_guard_pass(graph: &FunctionGraph) -> bool {
     if graph.arm_mode != Some(ArmMode::Thumb)
         || graph.architecture != "arm"
         || !matches!(graph.format.as_str(), "elf" | "raw_firmware")
-        || schema < super::ARM32_INDIRECT_IR_SCHEMA_VERSION
-        || graph.blocks.len() != ir.blocks.len()
-        || !graph
+    {
+        return false;
+    }
+    let mut guarded_return = false;
+    for r in graph.blocks.iter().flat_map(|b| &b.instructions) {
+        if r.flow == "thumb_it" {
+            return true;
+        }
+        guarded_return |= r.flow == "conditional_branch"
+            && r.size == 2
+            && crate::thumb_it::is_thumb_it_start(r.bytes.as_slice());
+    }
+    guarded_return
+        && graph
             .blocks
             .iter()
-            .flat_map(|b| &b.instructions)
-            .any(|r| r.flow == "thumb_it")
+            .filter_map(|b| b.instructions.last())
+            .any(|r| arm32_ir::unresolved_thumb_bx(r).is_some())
+}
+
+pub(super) fn apply(graph: &FunctionGraph, ir: &mut FunctionIr, schema: u32) {
+    if !needs_thumb_guard_pass(graph)
+        || schema < super::ARM32_INDIRECT_IR_SCHEMA_VERSION
+        || graph.blocks.len() != ir.blocks.len()
         || graph.blocks.iter().zip(&ir.blocks).any(|(a, b)| {
             a.start != b.start
                 || a.instructions.len() != b.instructions.len()
@@ -222,7 +242,14 @@ pub(super) fn apply(graph: &FunctionGraph, ir: &mut FunctionIr, schema: u32) {
     ir.blocks = std::mem::take(&mut ir.blocks)
         .into_iter()
         .zip(&graph.blocks)
-        .flat_map(|(b, original)| expand(&original.instructions, b, schema))
+        .flat_map(|(mut b, original)| {
+            if let (Some(record), Some(insn)) =
+                (original.instructions.last(), b.instructions.last_mut())
+            {
+                arm32_ir::bound_thumb_bx(record, insn);
+            }
+            expand(&original.instructions, b, schema)
+        })
         .collect();
     // Every input instruction is still present exactly once.
     ir.exact_count = 0;

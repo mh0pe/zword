@@ -1645,9 +1645,13 @@ fn returns_thumb_calls_key() -> ProfileKey {
     with_explicit_returns(frames_thumb_calls_key())
 }
 
-/// New v197 plans take the 0.2.5 outputs of bit 60 as well.
-fn thumb_calls_key() -> ProfileKey {
+/// v197 plans with the 0.2.5 outputs of bit 60, before Thumb guard lowering.
+fn outputs_025_thumb_calls_key() -> ProfileKey {
     with_outputs_025(returns_thumb_calls_key())
+}
+
+fn thumb_calls_key() -> ProfileKey {
+    with_outputs_026(outputs_025_thumb_calls_key())
 }
 
 /// V2 views of ordinary arm64e members in x1 filesets use the extended
@@ -4125,17 +4129,20 @@ fn with_outputs_025(mut key: ProfileKey) -> ProfileKey {
     key
 }
 
-/// Whether new plans of `key` take the 0.2.6 outputs (bit 89): those of
-/// x86-64 code, whose graphs alone select the bit. Other CPUs share some of
-/// the names of these plans, but only a key for x86-64 code has the call
-/// evidence (bit 76). The bit asks the callee source nothing it did not answer
-/// before.
+/// A new ARM32 ELF or raw firmware plan can contain Thumb IT groups.
+/// Request bit 89 on the plan, then select it per graph as for one function.
+/// For shared x86 plan names the call evidence (bit 76) identifies x86-64.
+/// Neither change asks the callee source for new information.
 ///
 /// It also selects the graphs of 0.2.6: a plan without it is analyzed under
 /// `AnalysisProfile::PreOutputs026` or an earlier profile. Every kind of image
 /// whose graphs change (`analysis::takes_outputs_026`) has to take it here.
 fn takes_outputs_026(key: &ProfileKey) -> bool {
-    made_with_outputs_025(Some(key)) && semantic_profile_of(Some(key)).has_x64_call_evidence()
+    made_with_outputs_025(Some(key))
+        && (matches!(
+            key.name.as_str(),
+            ARM32_ELF_CORE_SWEEP_PROFILE | RAW_ARM32_INDIRECT_SWEEP_PROFILE | VITA_SWEEP_PROFILE
+        ) || semantic_profile_of(Some(key)).has_x64_call_evidence())
 }
 
 /// Whether a plan of `key` was made with the 0.2.6 outputs.
@@ -5811,6 +5818,7 @@ fn prepare_sweep_without_snapshot(
     }
     for key in [
         thumb_calls_key(),
+        outputs_025_thumb_calls_key(),
         returns_thumb_calls_key(),
         frames_thumb_calls_key(),
         widths_thumb_calls_key(),
@@ -8069,6 +8077,7 @@ impl SweepRunner {
             || manifest.profile.as_ref().is_some_and(|key| {
                 key.discovery.as_deref() == Some(ARM32_THUMB_CALLS_DISCOVERY)
                     && (*key == thumb_calls_key()
+                        || *key == outputs_025_thumb_calls_key()
                         || *key == returns_thumb_calls_key()
                         || *key == frames_thumb_calls_key()
                         || *key == widths_thumb_calls_key()
@@ -11895,8 +11904,7 @@ user-definitions
         prior
     }
 
-    // Bit 89, the 0.2.6 outputs, heads the keys of x86-64 plans over the key
-    // 0.2.5 made plans with, and changes nothing else.
+    // Bit 89 stands over the 0.2.5 key and changes nothing else.
     fn check_outputs_026_prefix(keys: &[ProfileKey]) -> &[ProfileKey] {
         let bit = 1 << 89;
         let prior = if keys[0].semantic_profile & bit == 0 {
@@ -19844,22 +19852,25 @@ user-definitions
                 .context
                 .analysis_profile)
         };
-        // The key new plans take carries bit 97 and analyzes under
-        // `PreOutputs026`, as `Current` does ARM32 code, with the APCS analyzer. Every v134 key below it, the
-        // plain v134 key included, keeps the analysis its graphs were
-        // made with.
+        // Fresh v134 plans take the Thumb guard pass. Older v134 keys
+        // keep the analysis their graphs were made with.
         let newest = SnapshotCpu::Other.rendering_key(ARM32_ELF_CORE_SWEEP_PROFILE);
         assert!(arm32_apcs_key(Some(&newest)));
         assert!(semantic_profile_of(Some(&newest)).has_explicit_returns());
+        let outputs = SnapshotCpu::Other.outputs_025_rendering_key(ARM32_ELF_CORE_SWEEP_PROFILE);
+        assert_eq!(newest, with_outputs_026(outputs.clone()));
         assert!(matches!(
-            analysis_profile(newest.clone())?,
+            analysis_profile(newest)?,
+            AnalysisProfile::Current
+        ));
+        assert!(matches!(
+            analysis_profile(outputs.clone())?,
             AnalysisProfile::PreOutputs026
         ));
         // The 0.2.5 outputs of bit 60 stand over the explicit returns, which
         // stand over the APCS key. Only bit 60 changes its callee sources,
         // which name import stubs, and its analysis, which reads every extra
         // load.
-        let outputs = newest;
         let mut newest = outputs.clone();
         newest.semantic_profile &= !semantic_profiles::OUTPUTS_025_PROFILE_OFFSET;
         newest.callee_sources = Some(
@@ -19914,8 +19925,12 @@ user-definitions
             with_explicit_returns(frames_thumb_calls_key())
         );
         assert_eq!(
-            thumb_calls_key(),
+            outputs_025_thumb_calls_key(),
             with_outputs_025(returns_thumb_calls_key())
+        );
+        assert_eq!(
+            thumb_calls_key(),
+            with_outputs_026(outputs_025_thumb_calls_key())
         );
         Ok(())
     }

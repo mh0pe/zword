@@ -32,6 +32,7 @@ mod float;
 mod indexed;
 #[path = "arm32_indirect_ir.rs"]
 mod indirect;
+pub(super) use indirect::{bound_thumb_bx, unresolved_thumb_bx};
 #[path = "arm32_multiply_ir.rs"]
 mod multiply;
 #[path = "arm32_narrow_ir.rs"]

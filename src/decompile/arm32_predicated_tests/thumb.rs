@@ -306,3 +306,71 @@ fn thumb_it_multiple_groups_keep_implicit_flags_and_citations() {
         }
     }
 }
+
+#[test]
+fn thumb_it_return_keeps_the_link_on_a_register_branch() {
+    use crate::ir::ControlTarget;
+    // CMP r1, #0; IT EQ; BX LR; BX Rm. The return names the caller's
+    // LR. Only the target mode of the other exit is uncertain.
+    for rm in 0..=12 {
+        let graph = analyze(&[0x2900, 0xbf08, BX_LR, 0x4700 | rm << 3]);
+        for (requested, bounded) in [
+            (profile::current(), true),
+            (profile::before_outputs_026(), false),
+        ] {
+            let ir = lift_function_for_profile(&graph, profile::for_graph(requested, &graph));
+            let jump = ir
+                .blocks
+                .iter()
+                .flat_map(|b| &b.instructions)
+                .find(|i| i.address == ir.entry + 6)
+                .unwrap();
+            assert_eq!(jump.status, LiftStatus::Partial);
+            let [
+                Effect::Branch {
+                    target: ControlTarget::Indirect { .. },
+                    condition: None,
+                },
+                gap,
+            ] = jump.effects.as_slice()
+            else {
+                panic!("{jump:?}")
+            };
+            if bounded {
+                assert!(
+                    matches!(gap, Effect::BoundedOpaque { registers, segment_bases, flags: false, direction_flag: false, memory: false, .. } if registers.is_empty() && segment_bases.is_empty()),
+                    "{jump:?}"
+                );
+            } else {
+                assert!(matches!(gap, Effect::Opaque { .. }), "{jump:?}");
+            }
+        }
+    }
+
+    // A guarded return by itself, a branch through SP, a register call
+    // and a BX without a guard all keep their original profile.
+    for (code, pc) in [
+        (&[0x4708][..], 0),
+        (&[0x2900, 0xbf08, BX_LR, BX_LR][..], 6),
+        (&[0x2900, 0xbf08, BX_LR, 0x4768][..], 6),
+        (&[0x2900, 0xbf08, BX_LR, 0x4788, BX_LR][..], 6),
+    ] {
+        let graph = analyze(code);
+        let selected = profile::for_graph(profile::current(), &graph);
+        assert!(!selected.has_outputs_026(), "{code:x?}");
+        let ir = lift_function_for_profile(&graph, selected);
+        let other = ir
+            .blocks
+            .iter()
+            .flat_map(|b| &b.instructions)
+            .find(|i| i.address == ir.entry + pc)
+            .unwrap();
+        assert!(
+            !other
+                .effects
+                .iter()
+                .any(|e| matches!(e, Effect::BoundedOpaque { .. })),
+            "{other:?}"
+        );
+    }
+}

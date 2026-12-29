@@ -32,6 +32,7 @@ mod arm32_ir;
 pub(crate) mod mips_delay;
 #[path = "thumb_guard.rs"]
 mod thumb_guard;
+pub(crate) use thumb_guard::needs_thumb_guard_pass;
 #[path = "x86_16_ir.rs"]
 mod x86_16_ir;
 #[path = "x86_32_ir.rs"]

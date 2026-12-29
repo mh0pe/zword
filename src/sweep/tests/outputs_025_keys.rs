@@ -19,7 +19,7 @@ fn plans_that_need_the_outputs_carry_them_over_their_024_key() {
         MACHO_FLOAT_CHECKS_SWEEP_PROFILE,
         MACHO_ARM64E_X1_FLOAT_CHECKS_SWEEP_PROFILE,
     ] {
-        let fresh = SnapshotCpu::Other.rendering_key(name);
+        let fresh = SnapshotCpu::Other.outputs_025_rendering_key(name);
         assert_ne!(fresh.semantic_profile & BIT, 0, "{name}");
         let mut prior = fresh.clone();
         prior.semantic_profile &= !BIT;
@@ -37,7 +37,7 @@ fn plans_that_need_the_outputs_carry_them_over_their_024_key() {
         }
         assert_eq!(prior, before_outputs_025(newest_key(profile(name))));
         assert_eq!(fresh, with_outputs_025(prior.clone()));
-        assert_eq!(fresh, current_rendering(newest_key(profile(name))));
+        assert_eq!(fresh, before_outputs_026(newest_key(profile(name))));
         assert_eq!(plan_limits(limits, &fresh), plan_limits(limits, &prior));
         assert_ne!(
             profile_id_for(limits, &fresh).unwrap(),
@@ -54,6 +54,7 @@ fn plans_that_need_the_outputs_carry_them_over_their_024_key() {
             expression_keys(&profile(name)).collect::<Vec<_>>(),
             detached_semantic_keys(profile(name)).collect::<Vec<_>>(),
         ] {
+            let keys = check_outputs_026_prefix(&keys);
             let bits: Vec<_> = keys
                 .iter()
                 .map(|key| key.semantic_profile & BIT != 0)
@@ -63,7 +64,7 @@ fn plans_that_need_the_outputs_carry_them_over_their_024_key() {
             assert!(keys.contains(&prior), "{name}");
         }
     }
-    let thumb = thumb_calls_key();
+    let thumb = outputs_025_thumb_calls_key();
     assert_eq!(thumb, with_outputs_025(returns_thumb_calls_key()));
     assert_eq!(returns_thumb_calls_key().semantic_profile & BIT, 0);
 }

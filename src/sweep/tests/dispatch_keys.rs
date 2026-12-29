@@ -302,12 +302,13 @@ fn v203_takes_row_85_with_the_layers_of_a_raw_arm32_graph() -> Result<()> {
     let name = RAW_ARM32_INDIRECT_SWEEP_PROFILE;
     assert!(name.ends_with("+image-sweep-v203") && is_sealed_profile(name));
     let limits = DiscoveryLimits::default();
-    // The key of 0.2.4 plans, below the 0.2.5 outputs of bit 60 that new
-    // plans take (`outputs_025_keys`).
+    // The 0.2.4 and 0.2.5 plans both keep their keys below the new one.
     let newest = SnapshotCpu::Other.rendering_key(name);
+    let released = SnapshotCpu::Other.outputs_025_rendering_key(name);
     let fresh = before_outputs_025(newest_key(profile(name)));
-    assert_eq!(newest, with_outputs_025(fresh.clone()));
-    assert_eq!(newest.semantic_profile ^ fresh.semantic_profile, 1 << 60);
+    assert_eq!(newest, with_outputs_026(released.clone()));
+    assert_eq!(released, with_outputs_025(fresh.clone()));
+    assert_eq!(released.semantic_profile ^ fresh.semantic_profile, 1 << 60);
     let semantic = semantic_profile_of(Some(&fresh));
     assert_eq!(semantic.id, fresh.semantic_profile);
     assert_eq!(semantic_profiles::base_profile_id(semantic.id), 85);
@@ -336,7 +337,7 @@ fn v203_takes_row_85_with_the_layers_of_a_raw_arm32_graph() -> Result<()> {
     assert_eq!(semantic_profile_of(Some(&v192)).ir_schema, 38);
     assert_eq!(
         detached_semantic_keys(profile(name)).collect::<Vec<_>>(),
-        [newest.clone(), fresh.clone()]
+        [newest.clone(), released, fresh.clone()]
     );
     // The request is the one linked ARM32 ELF plans made before the call
     // arguments of bit 116: the same dispatcher and layers, under another
@@ -367,15 +368,14 @@ fn v203_takes_row_85_with_the_layers_of_a_raw_arm32_graph() -> Result<()> {
     Ok(())
 }
 
-/// v208 is v203 under its own name with the explicit-returns layer: the
-/// image's format selects what else differs.
+/// v208 uses the 0.2.5 v203 key with explicit returns. GBA has no IT groups.
 #[test]
 fn v208_is_the_key_of_v203_with_explicit_returns_for_game_boy_advance_roms() -> Result<()> {
     let name = GBA_SWEEP_PROFILE;
     assert!(name.ends_with("+image-sweep-v208") && is_sealed_profile(name));
     let limits = DiscoveryLimits::default();
     let fresh = SnapshotCpu::Other.rendering_key(name);
-    let mut raw = SnapshotCpu::Other.rendering_key(RAW_ARM32_INDIRECT_SWEEP_PROFILE);
+    let mut raw = SnapshotCpu::Other.outputs_025_rendering_key(RAW_ARM32_INDIRECT_SWEEP_PROFILE);
     assert_eq!(plan_limits(limits, &fresh), plan_limits(limits, &raw));
     assert_ne!(
         profile_id_for(limits, &fresh)?,
@@ -486,7 +486,7 @@ const V206_ID: &str = "da6a2bbf11ecaca77b6153b90ed661ca4faea2ab3394901c29a4389f0
 
 /// What every one of v204 to v206, v209 and v210 holds: the one key it began
 /// with, under a sealed name of its own, and over it the bit 60 key of 0.2.5.
-/// Over that a name of x86-64 code has the bit 89 key of new plans.
+/// Over that, x86-64 and Vita take the bit 89 key of new plans.
 fn assert_one_key(name: &str, model: &str, fresh: &ProfileKey) -> Result<()> {
     let limits = DiscoveryLimits::default();
     assert!(is_sealed_profile(name));
@@ -497,12 +497,13 @@ fn assert_one_key(name: &str, model: &str, fresh: &ProfileKey) -> Result<()> {
     renamed.name = model.to_owned();
     assert_eq!(renamed, profile(model));
     let outputs = with_outputs_025(fresh.clone());
-    let x64 = [
+    let later = [
         COFF_X64_OBJECT_SWEEP_PROFILE,
         MACHO_X64_DISPATCH_SWEEP_PROFILE,
+        VITA_SWEEP_PROFILE,
     ];
     let mut keys = vec![outputs.clone(), fresh.clone()];
-    if x64.contains(&name) {
+    if later.contains(&name) {
         keys.insert(0, with_outputs_026(outputs.clone()));
     }
     // The input's CPU is the name's own.
@@ -684,7 +685,9 @@ fn v210_takes_the_key_of_arm32_elf_plans() -> Result<()> {
     assert_ne!(fresh.semantic_profile & outputs, 0);
     assert!(semantic_profile_of(Some(&fresh)).has_arm32_predicated_effects());
     let prior = SnapshotCpu::Other.prior_rendering_key(name);
-    assert_eq!(prior.semantic_profile, fresh.semantic_profile ^ outputs);
+    let released = SnapshotCpu::Other.outputs_025_rendering_key(name);
+    assert_eq!(prior.semantic_profile, released.semantic_profile ^ outputs);
+    assert_eq!(fresh, with_outputs_026(released.clone()));
     assert_one_key(name, ARM32_ELF_CORE_SWEEP_PROFILE, &prior)?;
     for bytes in [
         &include_bytes!("../../../tests/fixtures/vita/module.velf")[..],
@@ -699,7 +702,8 @@ fn v210_takes_the_key_of_arm32_elf_plans() -> Result<()> {
         // The plan is found again under the same name.
         assert_eq!(fixture.prepare().sweep_id, plan.sweep_id);
     }
-    assert_eq!(profile_id_for(limits, &fresh)?, V210_ID);
+    assert_eq!(profile_id_for(limits, &released)?, V210_ID);
+    assert_ne!(profile_id_for(limits, &fresh)?, V210_ID);
     Ok(())
 }
 

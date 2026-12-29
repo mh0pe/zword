@@ -1920,10 +1920,9 @@ const OUTPUTS_025_PASSES: PassSet = PassSet::ARM32_PREDICATED_EFFECTS
     .union(PassSet::OUTPUTS_025_LATER);
 /// Bit 89: every output change of 0.2.6, over bit 60 and like it one bit for
 /// the changes of one release. A new layer adds its own pass to
-/// [`OUTPUTS_026_PASSES`]. So far they are for x86-64 code, where they change
-/// the variables of a `switch` and the graphs of Mach-O images, and no other
-/// graph takes the bit ([`with_outputs_026_for_graph`]): its id and its saved
-/// text stay. A layer for other code adds its graphs there and its plans to
+/// [`OUTPUTS_026_PASSES`]. [`with_outputs_026_for_graph`] selects x86-64
+/// graphs and the Thumb graphs that need guard lowering. Other graphs
+/// keep their id and saved text. Sweep plans opt in separately through
 /// `sweep::takes_outputs_026`.
 pub(crate) const OUTPUTS_026_PROFILE_OFFSET: ProfileId = 1 << 89;
 /// The passes bit 89 stands for.
@@ -4665,21 +4664,14 @@ fn without_later_outputs(base: &'static SemanticProfile) -> &'static SemanticPro
     with_offsets(base, 0, OUTPUTS_025_PROFILE_OFFSET)
 }
 
-/// Bit 89 gates x86-64 output and the fork’s Thumb IT guard lowering.
-/// every other graph keeps the profile it has.
+/// Bit 89 gates x86-64 output and Thumb IT guard lowering.
 fn with_outputs_026_for_graph(
     base: &'static SemanticProfile,
     graph: &crate::analysis::FunctionGraph,
 ) -> &'static SemanticProfile {
-    let thumb_guards = graph.architecture == "arm"
-        && graph.arm_mode == Some(crate::arm32::ArmMode::Thumb)
-        && matches!(graph.format.as_str(), "elf" | "raw_firmware")
-        && graph
-            .blocks
-            .iter()
-            .flat_map(|b| &b.instructions)
-            .any(|r| r.flow == "thumb_it");
-    if (graph.architecture == "x86_64" || thumb_guards) && base.has_outputs_025_later() {
+    if (graph.architecture == "x86_64" || crate::ir::needs_thumb_guard_pass(graph))
+        && base.has_outputs_025_later()
+    {
         with_offsets(base, OUTPUTS_026_PROFILE_OFFSET, 0)
     } else {
         base

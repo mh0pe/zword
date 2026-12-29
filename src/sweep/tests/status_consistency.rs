@@ -29,14 +29,14 @@ fn only_eligible_dispatchers_gain_a_successor_before_the_prior_key() -> Result<(
         assert!(semantic_profile_of(Some(&fresh)).has_ssa_provenance());
         let listed = detached_semantic_keys(profile(name)).collect::<Vec<_>>();
         assert_eq!(listed[0], fresh);
-        // Bit 89 heads the lists of the x86-64 names. Bit 60 heads the rest of
+        // Bit 89 heads the x86-64 and ARM32 ELF lists. Bit 60 heads the rest of
         // every list, over bit 99 where the key has it, with one key for each
         // CPU whose plans take the name.
-        let x64 = usize::from(cpu == X64);
+        let later = usize::from(cpu == X64 || name == ARM32_ELF_CORE_SWEEP_PROFILE);
         let marked = |key: &&ProfileKey| key.semantic_profile & (1 << 89) != 0;
-        assert_eq!(listed.iter().filter(marked).count(), x64);
-        assert_eq!(listed[..x64].iter().filter(marked).count(), x64);
-        let outputs = outputs_025_cpus(name).len() + x64;
+        assert_eq!(listed.iter().filter(marked).count(), later);
+        assert_eq!(listed[..later].iter().filter(marked).count(), later);
+        let outputs = outputs_025_cpus(name).len() + later;
         assert_eq!(
             listed
                 .iter()
@@ -269,6 +269,8 @@ fn detached_thumb_plans_resume_with_their_own_rendering() -> Result<()> {
     assert_eq!(marked, returns_thumb_calls_key());
     // And the 0.2.5 outputs of bit 60 over those.
     let marked = with_outputs_025(marked);
+    assert_eq!(marked, outputs_025_thumb_calls_key());
+    let marked = with_outputs_026(marked);
     assert_eq!(marked, thumb_calls_key());
     let fresh = fixture.prepare();
     assert_eq!(fresh.candidate_count, 3);

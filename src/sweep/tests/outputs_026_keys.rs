@@ -5,8 +5,34 @@ use super::*;
 
 const BIT: semantic_profiles::ProfileId = semantic_profiles::OUTPUTS_026_PROFILE_OFFSET;
 
-/// Plans of x86-64 code alone carry the bit, in the names that they share with
-/// other CPUs too. The key 0.2.5 planned with differs in nothing else.
+/// ARM32 ELF and raw views request Thumb guard lowering. Retain the
+/// preceding keys for both ordinary and detached lookup.
+#[test]
+fn arm32_plans_request_thumb_guards_over_their_025_key() {
+    for name in [
+        ARM32_ELF_CORE_SWEEP_PROFILE,
+        RAW_ARM32_INDIRECT_SWEEP_PROFILE,
+        VITA_SWEEP_PROFILE,
+    ] {
+        let prior = SnapshotCpu::Other.outputs_025_rendering_key(name);
+        let fresh = SnapshotCpu::Other.rendering_key(name);
+        assert_eq!(fresh, with_outputs_026(prior.clone()));
+        for keys in [
+            expression_keys(&profile(name)).collect::<Vec<_>>(),
+            detached_semantic_keys(profile(name)).collect::<Vec<_>>(),
+        ] {
+            assert_eq!(keys[0], fresh);
+            assert_eq!(check_outputs_026_prefix(&keys)[0], prior);
+        }
+    }
+    assert_eq!(
+        thumb_calls_key(),
+        with_outputs_026(outputs_025_thumb_calls_key())
+    );
+}
+
+/// Of plans under names shared with other CPUs, x86-64 alone carries
+/// the bit. The key 0.2.5 planned with differs in nothing else.
 #[test]
 fn plans_of_x86_64_code_carry_the_outputs_over_their_025_key() {
     assert_eq!(BIT, 1 << 89);
@@ -67,7 +93,7 @@ fn plans_of_x86_64_code_carry_the_outputs_over_their_025_key() {
         XBE_SWEEP_PROFILE,
         PE_AARCH64_FLOAT_CHECKS_SWEEP_PROFILE,
         ELF_AARCH64_LINUX_SYSCALLS_SWEEP_PROFILE,
-        ARM32_ELF_CORE_SWEEP_PROFILE,
+        GBA_SWEEP_PROFILE,
         MACHO_FLOAT_CHECKS_SWEEP_PROFILE,
     ] {
         for cpu in outputs_025_cpus(name) {
