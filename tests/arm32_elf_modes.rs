@@ -565,7 +565,7 @@ fn a_branch_from_another_function_gives_its_target_the_branch_mode() {
 }
 
 /// The Cortex-M3 entry stores scale(sink) before calling distance(sink, 5).
-/// Check the composed arithmetic and a predicated helper that stays a call.
+/// Keep the two volatile input reads even if the helper uses r0 twice.
 /// Both callers keep their stack pointer and omit the saves of r7 and LR.
 #[test]
 fn aapcs32_calls_show_their_arguments_and_keep_the_stack_pointer() {
@@ -575,7 +575,7 @@ fn aapcs32_calls_show_their_arguments_and_keep_the_stack_pointer() {
         (
             "cortex-m.elf",
             CORTEX_M,
-            "g_20000000 = g_20000000 + (g_20000000 << 1) + 7;",
+            "g_20000000 = sub_8000038(g_20000000)",
         ),
         (
             "predicated.elf",
@@ -587,6 +587,18 @@ fn aapcs32_calls_show_their_arguments_and_keep_the_stack_pointer() {
         let reply = decompile(&root, &input, "0x08000010", false);
         assert_eq!(reply["status"], "complete", "{reply}");
         let text = pseudocode(&reply);
+        // The input is volatile. Two stores, two reads, no duplicate
+        // evaluation. Ignore the declaration when counting uses.
+        let uses = text
+            .lines()
+            .filter(|line| !line.contains("extern "))
+            .map(|line| line.matches("g_20000000").count())
+            .sum::<usize>();
+        assert_eq!(uses, 4, "{name}: {text}");
+        assert!(
+            !text.contains("g_20000000 = g_20000000 + (g_20000000 << 1) + 7;"),
+            "{name}: {text}"
+        );
         let (_, after) = text
             .split_once(scale)
             .unwrap_or_else(|| panic!("{name}: {text}"));
@@ -598,5 +610,19 @@ fn aapcs32_calls_show_their_arguments_and_keep_the_stack_pointer() {
             assert!(!text.contains(absent), "{name}: {absent}: {text}");
         }
     }
+    // The identical helper still composes when its argument is known.
+    // Replace the first LDR r0,[r4] with MOVS r0,#3. Keep the second LDR.
+    let mut constant = CORTEX_M.to_vec();
+    patch(
+        &mut constant,
+        &[0x20, 0x68, 0x00, 0xf0, 0x0b, 0xf8],
+        &[0x03, 0x20],
+    );
+    let input = write(&root, "constant.elf", &constant);
+    let reply = decompile(&root, &input, "0x08000010", false);
+    assert_eq!(reply["status"], "complete", "{reply}");
+    let text = pseudocode(&reply);
+    assert!(!text.contains("sub_8000038("), "{text}");
+    assert!(text.contains("sub_8000040(g_20000000, 5)"), "{text}");
     fs::remove_dir_all(root).unwrap();
 }
