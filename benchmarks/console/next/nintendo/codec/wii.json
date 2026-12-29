@@ -1,0 +1,72 @@
+{
+  "version": 1,
+  "platform": "wii",
+  "sha256": "c1787aa5410f0a66d03bd2eee3e20375d4eb5d755267ec05ebc97d5a18d8c57b",
+  "edges": [
+    {
+      "site": 2147972128,
+      "target": 2147966432,
+      "kind": "call"
+    },
+    {
+      "site": 2147972188,
+      "target": 2147968744,
+      "kind": "call"
+    },
+    {
+      "site": 2147970580,
+      "target": 2147963696,
+      "kind": "call"
+    },
+    {
+      "site": 2147970928,
+      "target": 2147968656,
+      "kind": "call"
+    },
+    {
+      "site": 2147971156,
+      "target": 2147966304,
+      "kind": "call"
+    },
+    {
+      "site": 2147971612,
+      "target": 2147964164,
+      "kind": "call"
+    },
+    {
+      "site": 2147971644,
+      "target": 2147969344,
+      "kind": "call"
+    },
+    {
+      "site": 2147972128,
+      "target": 2147963000,
+      "kind": "call"
+    },
+    {
+      "site": 2147970580,
+      "target": 2147961364,
+      "kind": "call"
+    },
+    {
+      "site": 2147970928,
+      "target": 2147968568,
+      "kind": "call"
+    },
+    {
+      "site": 2147971156,
+      "target": 2147960760,
+      "kind": "call"
+    },
+    {
+      "site": 2147971612,
+      "target": 2147962216,
+      "kind": "call"
+    },
+    {
+      "site": 2147970928,
+      "target": 2147967132,
+      "kind": "call"
+    }
+  ]
+}

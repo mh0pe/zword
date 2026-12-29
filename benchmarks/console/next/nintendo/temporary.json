@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "platform": "wii",
+  "sha256": "c1787aa5410f0a66d03bd2eee3e20375d4eb5d755267ec05ebc97d5a18d8c57b",
+  "edges": [
+    {
+      "site": 2147641600,
+      "kind": "call",
+      "target": 2147631164
+    }
+  ]
+}

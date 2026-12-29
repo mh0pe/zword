@@ -1,0 +1,132 @@
+{
+  "version": 1,
+  "platform": "xbox",
+  "sha256": "10c7c715239ce10daca8679cd693af8e4f6867a40ab729269a05ff5cef50ab47",
+  "edges": [
+    {
+      "site": 569997,
+      "target": 587008,
+      "kind": "call"
+    },
+    {
+      "site": 569997,
+      "target": 598592,
+      "kind": "call"
+    },
+    {
+      "site": 570088,
+      "target": 651584,
+      "kind": "call"
+    },
+    {
+      "site": 570532,
+      "target": 587200,
+      "kind": "call"
+    },
+    {
+      "site": 570532,
+      "target": 599760,
+      "kind": "call"
+    },
+    {
+      "site": 570632,
+      "target": 650128,
+      "kind": "call"
+    },
+    {
+      "site": 603331,
+      "target": 615616,
+      "kind": "call"
+    },
+    {
+      "site": 603419,
+      "target": 587120,
+      "kind": "call"
+    },
+    {
+      "site": 603419,
+      "target": 599680,
+      "kind": "call"
+    },
+    {
+      "site": 603507,
+      "target": 650048,
+      "kind": "call"
+    },
+    {
+      "site": 605955,
+      "target": 586560,
+      "kind": "call"
+    },
+    {
+      "site": 605955,
+      "target": 597536,
+      "kind": "call"
+    },
+    {
+      "site": 606182,
+      "target": 650880,
+      "kind": "call"
+    },
+    {
+      "site": 606409,
+      "target": 614800,
+      "kind": "call"
+    },
+    {
+      "site": 609343,
+      "target": 596896,
+      "kind": "call"
+    },
+    {
+      "site": 609499,
+      "target": 650352,
+      "kind": "call"
+    },
+    {
+      "site": 609650,
+      "target": 614208,
+      "kind": "call"
+    },
+    {
+      "site": 620375,
+      "target": 587360,
+      "kind": "call"
+    },
+    {
+      "site": 620375,
+      "target": 599840,
+      "kind": "call"
+    },
+    {
+      "site": 620859,
+      "target": 652256,
+      "kind": "call"
+    },
+    {
+      "site": 620859,
+      "target": 655120,
+      "kind": "call"
+    },
+    {
+      "site": 620859,
+      "target": 656224,
+      "kind": "call"
+    },
+    {
+      "site": 621388,
+      "target": 587840,
+      "kind": "call"
+    },
+    {
+      "site": 621388,
+      "target": 600864,
+      "kind": "call"
+    },
+    {
+      "site": 680893,
+      "target": 620096,
+      "kind": "call"
+    }
+  ]
+}

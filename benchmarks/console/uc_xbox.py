@@ -85,8 +85,10 @@ def descriptor(base, access):
     return struct.pack("<H H B B B B",0xffff,base&0xffff,base>>16&255,access,0xcf,base>>24)
 
 
-def emulator(buf):
+def emulator(buf,model=None):
     u=uc.Uc(uc.UC_ARCH_X86,uc.UC_MODE_32)
+    if model is not None:
+        u.ctl_set_cpu_model(model)
     u.mem_map_ptr(0,C.sizeof(buf),uc.UC_PROT_READ|uc.UC_PROT_WRITE,C.addressof(buf))
     u.mem_protect(0x11000,0x1cd000,uc.UC_PROT_READ|uc.UC_PROT_EXEC)
     u.mem_write(GDT,bytes(8)+descriptor(0,0x9a)+descriptor(0,0x92)+descriptor(FS,0x92))
@@ -107,7 +109,7 @@ class Guest:
         for a,b,_ in image.sections:
             self.ram[a:a+len(b)] = b
         self.lib.begin(self.buf,size)
-        self.u = emulator(self.buf)
+        self.u = emulator(self.buf,getattr(self,"cpu_model",None))
         self.initial = self.u.context_save()
         self.u.hook_add(uc.UC_HOOK_CODE,self.observe)
         self.digest_ctx={}

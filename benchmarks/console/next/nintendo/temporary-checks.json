@@ -1,0 +1,14 @@
+{
+  "checkpoint_sha256": "cbe6d083461e8dfcb896f101054cd9908a85fbeae25069514bbb016d0724d38b",
+  "root": 2152062548,
+  "controller": 2152422680,
+  "call": 2147632716,
+  "store": 2147634568,
+  "slot": 68,
+  "start": 2147641560,
+  "site": 2147641600,
+  "kind": "call",
+  "ctr": 2147631164,
+  "target": 2147631164,
+  "first_instruction": 1025540106
+}

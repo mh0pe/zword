@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "platform": "gamecube",
+  "sha256": "ea9d0577523c1b476bcd3be98dcb4e1612c5d689e7617ecd27cd69cc042c2e30",
+  "edges": [
+    {
+      "site": 2147730472,
+      "target": 2147705948,
+      "kind": "call"
+    },
+    {
+      "site": 2147730472,
+      "target": 2147707000,
+      "kind": "call"
+    }
+  ]
+}

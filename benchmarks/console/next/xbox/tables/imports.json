@@ -1,0 +1,93 @@
+{
+  "0x10bd90": {
+    "kind": "call",
+    "load": "0x10bd7d",
+    "service": "xboxkrnl!166:MmAllocateContiguousMemoryEx:stdcall:20",
+    "slot": "0x20f820",
+    "target": "0x800000a6"
+  },
+  "0x1746c3": {
+    "kind": "call",
+    "load": "0x1746b8",
+    "service": "xboxkrnl!173:MmGetPhysicalAddress:stdcall:4",
+    "slot": "0x20f82c",
+    "target": "0x800000ad"
+  },
+  "0x1db345": {
+    "kind": "call",
+    "load": "0x1db32c",
+    "service": "xboxkrnl!99:KeDelayExecutionThread:stdcall:12",
+    "slot": "0x20f7e4",
+    "target": "0x80000063"
+  },
+  "0x1dd358": {
+    "kind": "call",
+    "load": "0x1dd347",
+    "service": "xboxkrnl!336:XcSHAUpdate:stdcall:12",
+    "slot": "0x20f8f8",
+    "target": "0x80000150"
+  },
+  "0x1dd3cb": {
+    "kind": "call",
+    "load": "0x1dd3bd",
+    "service": "xboxkrnl!336:XcSHAUpdate:stdcall:12",
+    "slot": "0x20f8f8",
+    "target": "0x80000150"
+  },
+  "0x80bbe": {
+    "kind": "call",
+    "load": "0x80bb9",
+    "service": "xboxkrnl!181:MmQueryStatistics:stdcall:4",
+    "slot": "0x20f83c",
+    "target": "0x800000b5"
+  },
+  "0xbc35c": {
+    "kind": "call",
+    "load": "0xbc357",
+    "service": "xboxkrnl!8:DbgPrint:cdecl:-",
+    "slot": "0x20f7bc",
+    "target": "0x80000008"
+  },
+  "0xc2984": {
+    "kind": "call",
+    "load": "0xc297f",
+    "service": "xboxkrnl!126:KeQueryPerformanceCounter:stdcall:0",
+    "slot": "0x20f800",
+    "target": "0x8000007e"
+  },
+  "0xc29c3": {
+    "kind": "call",
+    "load": "0xc29be",
+    "service": "xboxkrnl!126:KeQueryPerformanceCounter:stdcall:0",
+    "slot": "0x20f800",
+    "target": "0x8000007e"
+  },
+  "0xc29d8": {
+    "kind": "call",
+    "load": "0xc29d3",
+    "service": "xboxkrnl!127:KeQueryPerformanceFrequency:stdcall:0",
+    "slot": "0x20f804",
+    "target": "0x8000007f"
+  },
+  "0xd6785": {
+    "kind": "call",
+    "load": "0xd6772",
+    "service": "xboxkrnl!99:KeDelayExecutionThread:stdcall:12",
+    "slot": "0x20f7e4",
+    "target": "0x80000063"
+  },
+  "0xd6837": {
+    "kind": "call",
+    "load": "0xd682a",
+    "service": "xboxkrnl!234:NtWaitForSingleObjectEx:stdcall:16",
+    "slot": "0x20f8ac",
+    "target": "0x800000ea"
+  },
+  "0xd7d6f": {
+    "kind": "call",
+    "load": "0xd7d67",
+    "service": "xboxkrnl!289:RtlInitAnsiString:stdcall:8",
+    "slot": "0x20f8cc",
+    "target": "0x80000121"
+  }
+}

@@ -1,0 +1,818 @@
+{
+  "0xedcc5": {
+    "start": "0xedcb8",
+    "field": 0,
+    "slot": 0,
+    "steps": 6,
+    "cache": null,
+    "examples": [
+      [
+        "RGB",
+        false,
+        "0x16630"
+      ],
+      [
+        "RGB",
+        true,
+        "0x16630"
+      ],
+      [
+        "L",
+        false,
+        "0x16630"
+      ]
+    ]
+  },
+  "0xedd78": {
+    "start": "0xedd62",
+    "field": 0,
+    "slot": 4,
+    "steps": 7,
+    "cache": null,
+    "examples": [
+      [
+        "RGB",
+        false,
+        "0xf0bb0"
+      ],
+      [
+        "RGB",
+        true,
+        "0xf0bb0"
+      ],
+      [
+        "L",
+        false,
+        "0xf0bb0"
+      ]
+    ]
+  },
+  "0xedda8": {
+    "start": "0xedd89",
+    "field": 24,
+    "slot": 20,
+    "steps": 10,
+    "cache": null,
+    "examples": [
+      [
+        "RGB",
+        false,
+        "0xed430"
+      ],
+      [
+        "RGB",
+        true,
+        "0xed430"
+      ],
+      [
+        "L",
+        false,
+        "0xed430"
+      ]
+    ]
+  },
+  "0xee144": {
+    "start": "0xee137",
+    "field": 0,
+    "slot": 0,
+    "steps": 6,
+    "cache": null,
+    "examples": [
+      [
+        "RGB",
+        false,
+        "0x16630"
+      ],
+      [
+        "RGB",
+        true,
+        "0x16630"
+      ],
+      [
+        "L",
+        false,
+        "0x16630"
+      ]
+    ]
+  },
+  "0xee173": {
+    "start": "0xee15d",
+    "field": 24,
+    "slot": 16,
+    "steps": 8,
+    "cache": null,
+    "examples": [
+      [
+        "RGB",
+        false,
+        "0x39bc0"
+      ],
+      [
+        "RGB",
+        true,
+        "0x39bc0"
+      ],
+      [
+        "L",
+        false,
+        "0x39bc0"
+      ]
+    ]
+  },
+  "0x12723b": {
+    "start": "0x12722e",
+    "field": 0,
+    "slot": 0,
+    "steps": 6,
+    "cache": null,
+    "examples": [
+      [
+        "RGB",
+        false,
+        "0x16630"
+      ],
+      [
+        "RGB",
+        true,
+        "0x16630"
+      ],
+      [
+        "L",
+        false,
+        "0x16630"
+      ]
+    ]
+  },
+  "0x127895": {
+    "start": "0x127888",
+    "field": 0,
+    "slot": 0,
+    "steps": 6,
+    "cache": null,
+    "examples": [
+      [
+        "RGB",
+        false,
+        "0x16630"
+      ],
+      [
+        "RGB",
+        true,
+        "0x16630"
+      ],
+      [
+        "L",
+        false,
+        "0x16630"
+      ]
+    ]
+  },
+  "0x1278db": {
+    "start": "0x1278ce",
+    "field": 0,
+    "slot": 0,
+    "steps": 6,
+    "cache": null,
+    "examples": [
+      [
+        "RGB",
+        false,
+        "0x16630"
+      ],
+      [
+        "RGB",
+        true,
+        "0x16630"
+      ],
+      [
+        "L",
+        false,
+        "0x16630"
+      ]
+    ]
+  },
+  "0x127997": {
+    "start": "0x12798a",
+    "field": 0,
+    "slot": 0,
+    "steps": 6,
+    "cache": null,
+    "examples": [
+      [
+        "RGB",
+        false,
+        "0x16630"
+      ],
+      [
+        "RGB",
+        true,
+        "0x16630"
+      ],
+      [
+        "L",
+        false,
+        "0x16630"
+      ]
+    ]
+  },
+  "0x127a38": {
+    "start": "0x127a2b",
+    "field": 0,
+    "slot": 0,
+    "steps": 6,
+    "cache": null,
+    "examples": [
+      [
+        "RGB",
+        false,
+        "0x16630"
+      ],
+      [
+        "RGB",
+        true,
+        "0x16630"
+      ],
+      [
+        "L",
+        false,
+        "0x16630"
+      ]
+    ]
+  },
+  "0x128148": {
+    "start": "0x12813b",
+    "field": 0,
+    "slot": 0,
+    "steps": 6,
+    "cache": null,
+    "examples": [
+      [
+        "RGB",
+        false,
+        "0x16630"
+      ],
+      [
+        "RGB",
+        true,
+        "0x16630"
+      ],
+      [
+        "L",
+        false,
+        "0x16630"
+      ]
+    ]
+  },
+  "0x128192": {
+    "start": "0x128185",
+    "field": 0,
+    "slot": 0,
+    "steps": 6,
+    "cache": null,
+    "examples": [
+      [
+        "RGB",
+        false,
+        "0x16630"
+      ],
+      [
+        "RGB",
+        true,
+        "0x16630"
+      ],
+      [
+        "L",
+        false,
+        "0x16630"
+      ]
+    ]
+  },
+  "0x1298af": {
+    "start": "0x129896",
+    "field": 432,
+    "slot": 0,
+    "steps": 7,
+    "cache": null,
+    "examples": [
+      [
+        "RGB",
+        false,
+        "0x16c9b0"
+      ],
+      [
+        "RGB",
+        true,
+        "0x16c9b0"
+      ],
+      [
+        "L",
+        false,
+        "0x16c9b0"
+      ]
+    ]
+  },
+  "0x1298ca": {
+    "start": "0x1298b1",
+    "field": 424,
+    "slot": 0,
+    "steps": 7,
+    "cache": null,
+    "examples": [
+      [
+        "RGB",
+        false,
+        "0x173990"
+      ],
+      [
+        "RGB",
+        true,
+        "0x173990"
+      ],
+      [
+        "L",
+        false,
+        "0x173990"
+      ]
+    ]
+  },
+  "0x129946": {
+    "start": "0x129939",
+    "field": 0,
+    "slot": 0,
+    "steps": 6,
+    "cache": null,
+    "examples": [
+      [
+        "RGB",
+        false,
+        "0x16630"
+      ],
+      [
+        "RGB",
+        true,
+        "0x16630"
+      ],
+      [
+        "L",
+        false,
+        "0x16630"
+      ]
+    ]
+  },
+  "0x1674a6": {
+    "start": "0x167499",
+    "field": 0,
+    "slot": 0,
+    "steps": 6,
+    "cache": null,
+    "examples": [
+      [
+        "RGB",
+        false,
+        "0x16630"
+      ],
+      [
+        "RGB",
+        true,
+        "0x16630"
+      ],
+      [
+        "L",
+        false,
+        "0x16630"
+      ]
+    ]
+  },
+  "0x167597": {
+    "start": "0x16758a",
+    "field": 0,
+    "slot": 0,
+    "steps": 6,
+    "cache": null,
+    "examples": [
+      [
+        "RGB",
+        false,
+        "0x16630"
+      ],
+      [
+        "RGB",
+        true,
+        "0x16630"
+      ],
+      [
+        "L",
+        false,
+        "0x16630"
+      ]
+    ]
+  },
+  "0x167714": {
+    "start": "0x167707",
+    "field": 0,
+    "slot": 0,
+    "steps": 6,
+    "cache": null,
+    "examples": [
+      [
+        "RGB",
+        false,
+        "0x16630"
+      ],
+      [
+        "RGB",
+        true,
+        "0x16630"
+      ],
+      [
+        "L",
+        false,
+        "0x16630"
+      ]
+    ]
+  },
+  "0x16ca86": {
+    "start": "0x16ca79",
+    "field": 0,
+    "slot": 0,
+    "steps": 6,
+    "cache": null,
+    "examples": [
+      [
+        "RGB",
+        false,
+        "0x16630"
+      ],
+      [
+        "RGB",
+        true,
+        "0x16630"
+      ],
+      [
+        "L",
+        false,
+        "0x16630"
+      ]
+    ]
+  },
+  "0x16cab8": {
+    "start": "0x16caab",
+    "field": 0,
+    "slot": 0,
+    "steps": 6,
+    "cache": null,
+    "examples": [
+      [
+        "RGB",
+        false,
+        "0x16630"
+      ],
+      [
+        "RGB",
+        true,
+        "0x16630"
+      ],
+      [
+        "L",
+        false,
+        "0x16630"
+      ]
+    ]
+  },
+  "0x16cae1": {
+    "start": "0x16cad4",
+    "field": 0,
+    "slot": 0,
+    "steps": 6,
+    "cache": null,
+    "examples": [
+      [
+        "RGB",
+        false,
+        "0x16630"
+      ],
+      [
+        "RGB",
+        true,
+        "0x16630"
+      ],
+      [
+        "L",
+        false,
+        "0x16630"
+      ]
+    ]
+  },
+  "0x16d132": {
+    "start": "0x16d125",
+    "field": 0,
+    "slot": 0,
+    "steps": 6,
+    "cache": null,
+    "examples": [
+      [
+        "RGB",
+        false,
+        "0x16630"
+      ],
+      [
+        "RGB",
+        true,
+        "0x16630"
+      ],
+      [
+        "L",
+        false,
+        "0x16630"
+      ]
+    ]
+  },
+  "0x16d1f9": {
+    "start": "0x16d1ec",
+    "field": 0,
+    "slot": 0,
+    "steps": 6,
+    "cache": null,
+    "examples": [
+      [
+        "RGB",
+        false,
+        "0x16630"
+      ],
+      [
+        "RGB",
+        true,
+        "0x16630"
+      ],
+      [
+        "L",
+        false,
+        "0x16630"
+      ]
+    ]
+  },
+  "0x16d39b": {
+    "start": "0x16d38e",
+    "field": 0,
+    "slot": 0,
+    "steps": 6,
+    "cache": null,
+    "examples": [
+      [
+        "RGB",
+        false,
+        "0x16630"
+      ],
+      [
+        "RGB",
+        true,
+        "0x16630"
+      ],
+      [
+        "L",
+        false,
+        "0x16630"
+      ]
+    ]
+  },
+  "0x16ee2d": {
+    "start": "0x16ee20",
+    "field": 0,
+    "slot": 0,
+    "steps": 6,
+    "cache": null,
+    "examples": [
+      [
+        "RGB",
+        false,
+        "0x16630"
+      ],
+      [
+        "RGB",
+        true,
+        "0x16630"
+      ],
+      [
+        "L",
+        false,
+        "0x16630"
+      ]
+    ]
+  },
+  "0x16eeb6": {
+    "start": "0x16eea0",
+    "field": 0,
+    "slot": 4,
+    "steps": 7,
+    "cache": null,
+    "examples": [
+      [
+        "RGB",
+        false,
+        "0xf0bb0"
+      ],
+      [
+        "RGB",
+        true,
+        "0xf0bb0"
+      ],
+      [
+        "L",
+        false,
+        "0xf0bb0"
+      ]
+    ]
+  },
+  "0x16ef41": {
+    "start": "0x16ef2b",
+    "field": 0,
+    "slot": 4,
+    "steps": 7,
+    "cache": null,
+    "examples": [
+      [
+        "RGB",
+        false,
+        "0xf0bb0"
+      ],
+      [
+        "RGB",
+        true,
+        "0xf0bb0"
+      ],
+      [
+        "L",
+        false,
+        "0xf0bb0"
+      ]
+    ]
+  },
+  "0x16f3e7": {
+    "start": "0x16f3da",
+    "field": 0,
+    "slot": 0,
+    "steps": 6,
+    "cache": null,
+    "examples": [
+      [
+        "RGB",
+        false,
+        "0x16630"
+      ],
+      [
+        "RGB",
+        true,
+        "0x16630"
+      ],
+      [
+        "L",
+        false,
+        "0x16630"
+      ]
+    ]
+  },
+  "0x16fc0d": {
+    "start": "0x16fbf7",
+    "field": 0,
+    "slot": 4,
+    "steps": 7,
+    "cache": null,
+    "examples": [
+      [
+        "RGB",
+        false,
+        "0xf0bb0"
+      ],
+      [
+        "RGB",
+        true,
+        "0xf0bb0"
+      ],
+      [
+        "L",
+        false,
+        "0xf0bb0"
+      ]
+    ]
+  },
+  "0x170a08": {
+    "start": "0x1709f2",
+    "field": 0,
+    "slot": 4,
+    "steps": 7,
+    "cache": null,
+    "examples": [
+      [
+        "RGB",
+        false,
+        "0xf0bb0"
+      ],
+      [
+        "RGB",
+        true,
+        "0xf0bb0"
+      ],
+      [
+        "L",
+        false,
+        "0xf0bb0"
+      ]
+    ]
+  },
+  "0x172694": {
+    "start": "0x172683",
+    "field": 436,
+    "slot": 0,
+    "steps": 6,
+    "cache": null,
+    "examples": [
+      [
+        "RGB",
+        false,
+        "0x1728a0"
+      ],
+      [
+        "RGB",
+        true,
+        "0x1280a0"
+      ],
+      [
+        "L",
+        false,
+        "0x1728a0"
+      ]
+    ]
+  },
+  "0x173a4d": {
+    "start": "0x173a40",
+    "field": 0,
+    "slot": 0,
+    "steps": 6,
+    "cache": null,
+    "examples": [
+      [
+        "RGB",
+        false,
+        "0x16630"
+      ],
+      [
+        "RGB",
+        true,
+        "0x16630"
+      ],
+      [
+        "L",
+        false,
+        "0x16630"
+      ]
+    ]
+  },
+  "0xed487": {
+    "start": "0xed471",
+    "field": 0,
+    "slot": 4,
+    "steps": 7,
+    "cache": null,
+    "examples": [
+      [
+        "RGB",
+        false,
+        "0xf0bb0"
+      ],
+      [
+        "RGB",
+        true,
+        "0xf0bb0"
+      ],
+      [
+        "L",
+        false,
+        "0xf0bb0"
+      ]
+    ]
+  },
+  "0xed565": {
+    "start": "0xed552",
+    "field": 0,
+    "slot": 4,
+    "steps": 7,
+    "cache": null,
+    "examples": [
+      [
+        "RGB",
+        false,
+        "0xf0bb0"
+      ],
+      [
+        "RGB",
+        true,
+        "0xf0bb0"
+      ],
+      [
+        "L",
+        false,
+        "0xf0bb0"
+      ]
+    ]
+  }
+}

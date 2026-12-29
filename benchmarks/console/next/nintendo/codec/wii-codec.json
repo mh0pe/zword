@@ -1,0 +1,161 @@
+{
+  "checkpoint_sha256": "cbe6d083461e8dfcb896f101054cd9908a85fbeae25069514bbb016d0724d38b",
+  "observations": [
+    {
+      "site": 2147972128,
+      "kind": "call",
+      "target": 2147966432,
+      "codec": "floor",
+      "table": 2152062412,
+      "index": 0,
+      "entry": 2151985092,
+      "slot": 4,
+      "initializer": 2147972016,
+      "start": 2147972016
+    },
+    {
+      "site": 2147972188,
+      "kind": "call",
+      "target": 2147968744,
+      "codec": "residue",
+      "table": 2151985056,
+      "index": 2,
+      "entry": 2151985116,
+      "slot": 4,
+      "initializer": 2147972016,
+      "start": 2147972144
+    },
+    {
+      "site": 2147970580,
+      "kind": "call",
+      "target": 2147963696,
+      "codec": "floor",
+      "table": 2152062412,
+      "index": 0,
+      "entry": 2151985092,
+      "slot": 16,
+      "initializer": 2147972016,
+      "start": 2147970540
+    },
+    {
+      "site": 2147970928,
+      "kind": "call",
+      "target": 2147968656,
+      "codec": "residue",
+      "table": 2151985056,
+      "index": 0,
+      "entry": 2151985136,
+      "slot": 16,
+      "initializer": 2147972016,
+      "start": 2147970884
+    },
+    {
+      "site": 2147971156,
+      "kind": "call",
+      "target": 2147966304,
+      "codec": "floor",
+      "table": 2152062412,
+      "index": 0,
+      "entry": 2151985092,
+      "slot": 20,
+      "initializer": 2147972016,
+      "start": 2147971096
+    },
+    {
+      "site": 2147971612,
+      "kind": "call",
+      "target": 2147964164,
+      "codec": "floor",
+      "table": 2152062412,
+      "index": 0,
+      "entry": 2151985092,
+      "slot": 12,
+      "initializer": 2147972016,
+      "start": 2147971584
+    },
+    {
+      "site": 2147971644,
+      "kind": "call",
+      "target": 2147969344,
+      "codec": "residue",
+      "table": 2151985056,
+      "index": 2,
+      "entry": 2151985116,
+      "slot": 12,
+      "initializer": 2147972016,
+      "start": 2147971616
+    },
+    {
+      "site": 2147972128,
+      "kind": "call",
+      "target": 2147963000,
+      "codec": "floor",
+      "table": 2152062412,
+      "index": 1,
+      "entry": 2151985068,
+      "slot": 4,
+      "initializer": 2147972016,
+      "start": 2147972016
+    },
+    {
+      "site": 2147970580,
+      "kind": "call",
+      "target": 2147961364,
+      "codec": "floor",
+      "table": 2152062412,
+      "index": 1,
+      "entry": 2151985068,
+      "slot": 16,
+      "initializer": 2147972016,
+      "start": 2147970540
+    },
+    {
+      "site": 2147970928,
+      "kind": "call",
+      "target": 2147968568,
+      "codec": "residue",
+      "table": 2151985056,
+      "index": 1,
+      "entry": 2151985156,
+      "slot": 16,
+      "initializer": 2147972016,
+      "start": 2147970884
+    },
+    {
+      "site": 2147971156,
+      "kind": "call",
+      "target": 2147960760,
+      "codec": "floor",
+      "table": 2152062412,
+      "index": 1,
+      "entry": 2151985068,
+      "slot": 20,
+      "initializer": 2147972016,
+      "start": 2147971096
+    },
+    {
+      "site": 2147971612,
+      "kind": "call",
+      "target": 2147962216,
+      "codec": "floor",
+      "table": 2152062412,
+      "index": 1,
+      "entry": 2151985068,
+      "slot": 12,
+      "initializer": 2147972016,
+      "start": 2147971584
+    },
+    {
+      "site": 2147970928,
+      "kind": "call",
+      "target": 2147967132,
+      "codec": "residue",
+      "table": 2151985056,
+      "index": 2,
+      "entry": 2151985116,
+      "slot": 16,
+      "initializer": 2147972016,
+      "start": 2147970884
+    }
+  ]
+}

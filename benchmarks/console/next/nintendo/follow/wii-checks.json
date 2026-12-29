@@ -1,0 +1,36 @@
+{
+  "checkpoint_sha256": "cbe6d083461e8dfcb896f101054cd9908a85fbeae25069514bbb016d0724d38b",
+  "observations": [
+    {
+      "site": 2147968464,
+      "target": 2147943940,
+      "kind": "call",
+      "caller": 2147968568,
+      "saved": 2147967784,
+      "start": 2147968352,
+      "ctr": 2147943940
+    },
+    {
+      "site": 2147968464,
+      "target": 2147944992,
+      "kind": "call",
+      "caller": 2147968656,
+      "saved": 2147967784,
+      "start": 2147968352,
+      "ctr": 2147944992
+    },
+    {
+      "site": 2147631704,
+      "kind": "call",
+      "target": 2147602296,
+      "slot": 20,
+      "start": 2147631664,
+      "root": 2152062548,
+      "controller": 2152422680,
+      "object": 2152408144,
+      "ctr": 2147602296,
+      "status": -6,
+      "first_instruction": 738394112
+    }
+  ]
+}

@@ -1,0 +1,111 @@
+{
+  "checkpoint_sha256": "cbe6d083461e8dfcb896f101054cd9908a85fbeae25069514bbb016d0724d38b",
+  "dispatches": [
+    {
+      "site": 2147641992,
+      "kind": "call",
+      "target": 2147626152,
+      "slot": 84,
+      "start": 2147641964,
+      "root": 2152062548,
+      "object": 2152422680,
+      "ctr": 2147626152,
+      "first_instruction": 945815552
+    },
+    {
+      "site": 2147642640,
+      "kind": "call",
+      "target": 2147626512,
+      "slot": 76,
+      "start": 2147642612,
+      "root": 2152062548,
+      "object": 2152422680,
+      "ctr": 2147626512,
+      "first_instruction": 2485256184
+    },
+    {
+      "site": 2147628336,
+      "kind": "call",
+      "target": 2147602296,
+      "slot": 20,
+      "start": 2147628300,
+      "root": 2152062548,
+      "controller": 2152422680,
+      "object": 2152408144,
+      "ctr": 2147602296,
+      "status": -6,
+      "first_instruction": 738394112
+    },
+    {
+      "site": 2147628680,
+      "kind": "call",
+      "target": 2147602296,
+      "slot": 20,
+      "start": 2147628640,
+      "root": 2152062548,
+      "controller": 2152422680,
+      "object": 2152408144,
+      "ctr": 2147602296,
+      "status": -6,
+      "first_instruction": 738394112
+    },
+    {
+      "site": 2147629564,
+      "kind": "call",
+      "target": 2147602296,
+      "slot": 20,
+      "start": 2147629524,
+      "root": 2152062548,
+      "controller": 2152422680,
+      "object": 2152408144,
+      "ctr": 2147602296,
+      "status": -6,
+      "first_instruction": 738394112
+    },
+    {
+      "site": 2147630132,
+      "kind": "call",
+      "target": 2147602296,
+      "slot": 20,
+      "start": 2147630092,
+      "root": 2152062548,
+      "controller": 2152422680,
+      "object": 2152408144,
+      "ctr": 2147602296,
+      "status": -6,
+      "first_instruction": 738394112
+    },
+    {
+      "site": 2147630528,
+      "kind": "call",
+      "target": 2147602296,
+      "slot": 20,
+      "start": 2147630488,
+      "root": 2152062548,
+      "controller": 2152422680,
+      "object": 2152408144,
+      "ctr": 2147602296,
+      "status": -7,
+      "first_instruction": 738394112
+    },
+    {
+      "site": 2147631096,
+      "kind": "call",
+      "target": 2147602296,
+      "slot": 20,
+      "start": 2147631056,
+      "root": 2152062548,
+      "controller": 2152422680,
+      "object": 2152408144,
+      "ctr": 2147602296,
+      "status": -6,
+      "first_instruction": 738394112
+    }
+  ],
+  "producer": {
+    "call": 2147598672,
+    "store": 2147632692,
+    "callback": 2147602296,
+    "owner": 2152408144
+  }
+}

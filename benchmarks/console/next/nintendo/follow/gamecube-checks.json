@@ -1,0 +1,23 @@
+{
+  "checkpoint_sha256": "f1e7a4e5420e28a7b6c44a939c27a1a213a81a779f5d6785d7ecf906676bc687",
+  "observations": [
+    {
+      "site": 2147730472,
+      "target": 2147705948,
+      "kind": "call",
+      "caller": 2147730576,
+      "saved": 2147729792,
+      "start": 2147730360,
+      "ctr": 2147705948
+    },
+    {
+      "site": 2147730472,
+      "target": 2147707000,
+      "kind": "call",
+      "caller": 2147730664,
+      "saved": 2147729792,
+      "start": 2147730360,
+      "ctr": 2147707000
+    }
+  ]
+}

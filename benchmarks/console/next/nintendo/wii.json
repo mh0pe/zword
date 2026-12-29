@@ -1,0 +1,42 @@
+{
+  "version": 1,
+  "platform": "wii",
+  "sha256": "c1787aa5410f0a66d03bd2eee3e20375d4eb5d755267ec05ebc97d5a18d8c57b",
+  "edges": [
+    {
+      "site": 2147547284,
+      "target": 2147547288,
+      "kind": "jump"
+    },
+    {
+      "site": 2147547284,
+      "target": 2147558572,
+      "kind": "jump"
+    },
+    {
+      "site": 2147547284,
+      "target": 2147558640,
+      "kind": "jump"
+    },
+    {
+      "site": 2147547284,
+      "target": 2147558724,
+      "kind": "jump"
+    },
+    {
+      "site": 2147547284,
+      "target": 2147558892,
+      "kind": "jump"
+    },
+    {
+      "site": 2147547284,
+      "target": 2147558988,
+      "kind": "jump"
+    },
+    {
+      "site": 2147547284,
+      "target": 2147559144,
+      "kind": "jump"
+    }
+  ]
+}
