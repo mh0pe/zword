@@ -850,20 +850,14 @@ pub(crate) fn left_at(
     function: &Function,
     values: &[(RetLoc, super::hir::ValueId)],
 ) -> Vec<(String, super::hir::ValueId)> {
-    values
-        .iter()
-        .filter_map(|&(loc, value)| match loc {
-            RetLoc::Left(var) => {
-                if let Some((lane, operand)) =
-                    super::left_registers::stored_vfp_lane(function, var, value)
-                {
-                    return Some((format!("{lane} (VFP at exit)"), operand));
-                }
-                let name = function.var_name(var);
-                let short = name.strip_prefix("m68k_").unwrap_or(&name).to_owned();
-                Some((short, value))
+    super::left_registers::named_operands(function, values)
+        .map(|(var, value, lane)| {
+            if let Some(name) = lane {
+                return (format!("{name} (VFP at exit)"), value);
             }
-            _ => None,
+            let name = function.var_name(var);
+            let short = name.strip_prefix("m68k_").unwrap_or(&name).to_owned();
+            (short, value)
         })
         .collect()
 }

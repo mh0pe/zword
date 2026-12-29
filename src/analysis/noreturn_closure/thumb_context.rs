@@ -8,6 +8,7 @@
 pub(super) struct Transfer {
     pub(super) restore: u64,
     pub(super) base: u64,
+    pub(super) end: u64,
     pub(super) sp: u64,
     pub(super) lr: u64,
 }
@@ -126,17 +127,23 @@ where
 
     fn restore(&self, p: u64) -> Option<Transfer> {
         let (base, r) = self.wrapper(p)?;
-        if base == 0 || base & 3 != 0 || base > u64::from(u32::MAX) - 43 {
+        if base == 0 || base & 3 != 0 {
             return None;
         }
-        let (sp, lr) = match self.half(r)? {
+        let (sp, lr, end) = match self.half(r)? {
             0xe8b0 => {
                 // LDMIA r0!, {r4-r12,lr}, in register order
                 self.require(r + 2, (1 << LR) | (0x1ff << 4))?;
                 self.require(r + 4, mov(SP, IP))?;
                 self.status(r + 6, 1)?;
                 self.require(r + 12, BX_LR)?;
-                (base + 4 * u64::from(IP - 4), base + 9 * 4)
+                // LDMIA also writes back the address after the last
+                // word. Do not let that increment wrap (DDI 0403E.e A3.1).
+                let end = base + 10 * 4;
+                if end > u64::from(u32::MAX) {
+                    return None;
+                }
+                (base + 4 * u64::from(IP - 4), base + 9 * 4, end)
             }
             0xf100 => {
                 // ADD.W r8,r0,#size. The restore pops a spare word, then
@@ -146,6 +153,11 @@ where
                     return None;
                 }
                 let end = base + u64::from(arg & 255);
+                // Both initial LDRs pre-decrement. The last byte
+                // actually read is end - 1.
+                if end > 1 << 32 {
+                    return None;
+                }
                 self.require(r + 4, mov(4, 1))?;
                 self.wide(r + 6, 0xf858, 0x0d04)?; // LDR r0,[r8,#-4]!
                 self.wide(r + 10, 0xf3af, 0x8000)?; // NOP.W
@@ -155,13 +167,14 @@ where
                 self.wide(r + 26, 0xe938, 0xf << 4)?; // LDMDB r8!, {r4-r7}
                 self.wide(r + 30, 0xe918, (0xf << 8) | (1 << LR))?;
                 self.require(r + 34, BX_LR)?;
-                (end - 8, end - 8 - 4 * 4 - 4)
+                (end - 8, end - 8 - 4 * 4 - 4, end)
             }
             _ => return None,
         };
         Some(Transfer {
             restore: r,
             base,
+            end,
             sp,
             lr,
         })
@@ -219,9 +232,8 @@ pub(super) fn forwarder(
 mod tests {
     use super::*;
 
-    // Symbolic fixture in its own small, relocatable code window. Use only
-    // positive short-range BLs here. The adapter uses arm32::direct_call.
-    const START: usize = 8;
+    // Small relocatable code window. The first 12 bytes are for a caller.
+    const START: usize = 12;
     const MASK: usize = 56;
     const VENEER: usize = 80;
     const RESTORE: usize = 112;
@@ -234,8 +246,10 @@ mod tests {
     }
 
     fn bl(dst: &mut Code, at: usize, to: usize) {
-        emit(dst, at, 0xf000);
-        emit(dst, at + 2, 0xf800 | ((to - at - 4) / 2) as u16);
+        // Both J bits are set for short displacements of either sign.
+        let delta = (to as i32 - at as i32 - 4) / 2;
+        emit(dst, at, if delta < 0 { 0xf7ff } else { 0xf000 });
+        emit(dst, at + 2, 0xf800 | (delta as u16 & 0x7ff));
     }
 
     fn mov_half(dst: &mut Code, at: usize, reg: u16, op: u16, value: u16) {
@@ -243,9 +257,19 @@ mod tests {
         emit(dst, at + 2, reg << 8 | (value & 255) | (value & 0x700) << 4);
     }
 
+    fn set_base(code: &mut Code, veneer: bool, base: u32) {
+        if veneer {
+            mov_half(code, START + 6, 0, 0xf240, base as u16);
+            mov_half(code, START + 12, 0, 0xf2c0, (base >> 16) as u16);
+        } else {
+            code[START + 32..START + 36].copy_from_slice(&base.to_le_bytes());
+        }
+    }
+
     fn fixture(veneer: bool) -> Code {
         let mut code = [0xff; END];
         let c = &mut code;
+        set_base(c, veneer, BUFFER);
         emit(c, MASK, 0xb672);
         emit(c, MASK + 2, BX_LR);
         let p = START;
@@ -253,9 +277,7 @@ mod tests {
         let status = if veneer {
             emit(c, p, mov(4, 0));
             bl(c, p + 2, MASK);
-            mov_half(c, p + 6, 0, 0xf240, BUFFER as u16);
             emit(c, p + 10, mov(1, 4));
-            mov_half(c, p + 12, 0, 0xf2c0, (BUFFER >> 16) as u16);
             bl(c, p + 16, VENEER);
             mov_half(c, VENEER, IP, 0xf240, r as u16 | 1);
             mov_half(c, VENEER + 4, IP, 0xf2c0, 0);
@@ -284,7 +306,6 @@ mod tests {
             emit(c, p + 10, 0x9905);
             emit(c, p + 12, 0x4804);
             bl(c, p + 14, r);
-            c[p + 32..p + 36].copy_from_slice(&BUFFER.to_le_bytes());
             emit(c, r, 0xe8b0);
             emit(c, r + 2, 0x5ff0);
             emit(c, r + 4, mov(SP, IP));
@@ -318,16 +339,20 @@ mod tests {
         )
     }
 
+    fn diagnostic(code: &mut Code, p: usize, encoder: usize, target: usize) {
+        for (i, x) in [0xb508, 0x4b04, 0x4804, 0x2201, 0x601a].iter().enumerate() {
+            emit(code, p + 2 * i, *x);
+        }
+        bl(code, p + 10, encoder);
+        bl(code, p + 14, target);
+        emit(code, p + 18, 0xbf00);
+    }
+
     #[test]
     fn thumb_context_one_level_only() {
         let mut code = [0_u8; END];
         let p = START;
-        for (i, x) in [0xb508, 0x4b04, 0x4804, 0x2201, 0x601a].iter().enumerate() {
-            emit(&mut code, p + 2 * i, *x);
-        }
-        bl(&mut code, p + 10, MASK);
-        bl(&mut code, p + 14, RESTORE);
-        emit(&mut code, p + 18, 0xbf00);
+        diagnostic(&mut code, p, MASK, RESTORE);
         emit(&mut code, p + 20, 0x88);
         emit(&mut code, p + 24, 0x40);
         let run = |code: &Code| {
@@ -363,10 +388,138 @@ mod tests {
                 Some(Transfer {
                     restore: RESTORE as u64,
                     base,
+                    end: base + if veneer { 44 } else { 40 },
                     sp: base + sp,
                     lr: base + lr,
                 })
             );
+        }
+    }
+
+    #[test]
+    fn thumb_context_spill_slots_and_split_immediates() {
+        // All 7-bit SUB SP sizes and 8-bit spill offsets. An in-frame
+        // store must be paired with a load from the same word.
+        let mut code = fixture(false);
+        for frame in 0..128 {
+            emit(&mut code, START + 2, 0xb080 | frame);
+            for slot in 0..256 {
+                emit(&mut code, START + 4, 0x9000 | slot);
+                emit(&mut code, START + 10, 0x9900 | slot);
+                assert_eq!(run(&code).is_some(), slot < frame, "{frame} {slot}");
+                emit(&mut code, START + 10, 0x9900 | (slot ^ 1));
+                assert_eq!(run(&code), None, "{frame} {slot}");
+            }
+        }
+
+        // Each possible MOVT immediate, paired with a permutation of all
+        // MOVW immediates. DDI 0403E.e A7.7.42 loads LR last in the
+        // r8-r11,lr group. SP came from the second pre-decrementing LDR.
+        let mut code = fixture(true);
+        for hi in 0..=u16::MAX {
+            let lo = hi.wrapping_mul(40503);
+            mov_half(&mut code, START + 6, 0, 0xf240, lo);
+            mov_half(&mut code, START + 12, 0, 0xf2c0, hi);
+            let base = u64::from(hi) << 16 | u64::from(lo);
+            let expected =
+                (base != 0 && base.is_multiple_of(4)).then_some((base, base + 36, base + 16));
+            assert_eq!(
+                run(&code).map(|t| (t.base, t.sp, t.lr)),
+                expected,
+                "{base:x}"
+            );
+        }
+    }
+
+    const TEXT: u32 = 0x0800_0000;
+
+    // Keep the test ELF's Cortex-M attributes. Replace the complete code
+    // segment and drop the original exception index and other segments.
+    fn image(code: &Code, kind: u8, flags: u8) -> crate::image::Image {
+        let mut file = crate::discovery::thumb_call_fixture();
+        file[16] = kind;
+        file[24..28].copy_from_slice(&(TEXT | 1).to_le_bytes());
+        file[44] = 1;
+        for at in [68, 72, 0x274 + 40 + 20] {
+            file[at..at + 4].copy_from_slice(&(END as u32).to_le_bytes());
+        }
+        file[76] = flags;
+        file[0x274 + 80..0x274 + 120].fill(0);
+        file[0x100..0x100 + END].copy_from_slice(code);
+        crate::image::Image::open_snapshot_bytes("context.elf".as_ref(), file.into()).unwrap()
+    }
+
+    #[test]
+    fn thumb_context_only_ends_the_proven_site_in_a_fixed_image() {
+        use crate::analysis::{AnalysisProfile, Limits, analyze_function_with_profile};
+        const HELPER: usize = 152;
+        const ENCODER: usize = 184;
+        #[track_caller]
+        fn check(code: &Code, kind: u8, flags: u8, expected: bool) {
+            let image = image(code, kind, flags);
+            let graph = analyze_function_with_profile(
+                &image,
+                u64::from(TEXT),
+                Limits {
+                    max_instructions: 32,
+                    max_blocks: 8,
+                },
+                AnalysisProfile::Current,
+                None,
+            )
+            .unwrap();
+            let call = graph
+                .blocks
+                .iter()
+                .flat_map(|b| &b.instructions)
+                .find(|r| r.address == u64::from(TEXT) + 2)
+                .unwrap();
+            assert_eq!(call.flow, "call");
+            let evidence = graph
+                .warnings
+                .iter()
+                .any(|s| s.contains("Thumb saved-context transfer"));
+            assert_eq!(evidence, expected, "{:?}", graph.warnings);
+            assert_eq!(call.successors.is_empty(), expected, "{:?}", graph.warnings);
+        }
+        for veneer in [false, true] {
+            let mut code = fixture(veneer);
+            if veneer {
+                mov_half(&mut code, VENEER + 4, IP, 0xf2c0, (TEXT >> 16) as u16);
+            }
+            emit(&mut code, 0, 0xb510); // PUSH {r4,lr}
+            bl(&mut code, 2, START);
+            emit(&mut code, 6, 0xbd10); // POP {r4,pc}
+            check(&code, 2, 5, false);
+            emit(&mut code, 6, 0xdefe); // UDF
+            check(&code, 2, 5, true);
+            check(&code, 3, 5, false); // ET_DYN
+            check(&code, 2, 7, false); // writable code and pool
+            // Although the base is outside the code, the saved SP and
+            // LR slots would be inside it.
+            let mut alias = code;
+            set_base(&mut alias, veneer, TEXT - 4);
+            check(&alias, 2, 5, false);
+            emit(&mut code, 0, 0xbf08); // IT EQ, skipped BL still continues
+            check(&code, 2, 5, false);
+
+            emit(&mut code, 0, 0x4b01); // LDR r3,[pc,#4]
+            emit(&mut code, 6, 0xbf00); // NOP before the pool at +8
+            code[8..12].copy_from_slice(&BUFFER.to_le_bytes());
+            check(&code, 2, 5, true);
+
+            // A store through the diagnostic helper must miss all words
+            // read by the restore. The layouts read 10 and 11 words.
+            emit(&mut code, 0, 0xb510);
+            bl(&mut code, 2, HELPER);
+            emit(&mut code, 6, 0xdefe);
+            diagnostic(&mut code, HELPER, ENCODER, START);
+            code[HELPER + 24..HELPER + 28].copy_from_slice(&TEXT.to_le_bytes());
+            emit(&mut code, ENCODER, BX_LR);
+            for offset in (0..=44).step_by(4) {
+                code[HELPER + 20..HELPER + 24].copy_from_slice(&(BUFFER + offset).to_le_bytes());
+                check(&code, 2, 5, offset >= if veneer { 44 } else { 40 });
+            }
         }
     }
 
@@ -398,11 +551,13 @@ mod tests {
             for n in 0..RESTORE + size {
                 assert_eq!(run(&code[..n]), None);
             }
-        }
-        for ptr in [0u32, 1, BUFFER + 2, u32::MAX - 3] {
-            let mut code = fixture(false);
-            code[START + 32..START + 36].copy_from_slice(&ptr.to_le_bytes());
-            assert_eq!(run(&code), None);
+            let mut code = code;
+            set_base(&mut code, veneer, 0xffff_ffd4);
+            assert!(run(&code).is_some());
+            for ptr in [0u32, 1, BUFFER + 2, 0xffff_ffd8, u32::MAX - 3] {
+                set_base(&mut code, veneer, ptr);
+                assert_eq!(run(&code), None);
+            }
         }
         for pc in [1, u64::MAX, 0xffff_fffe] {
             assert_eq!(derive(pc, |_, _, _| false, |_, _| None), None);

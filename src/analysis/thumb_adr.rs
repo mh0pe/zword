@@ -26,10 +26,7 @@ fn boundary(adr: u64, opcode: &[u8], after: u64, bytes: &[u8]) -> Option<(u64, u
     let [imm, 0xa0] = opcode else {
         return None;
     };
-    if adr & 1 != 0
-        || adr.checked_add(10)? != after
-        || after > u64::from(u32::MAX) - LIMIT as u64 - 2
-    {
+    if adr & 1 != 0 || adr.checked_add(10)? != after || after > u64::from(u32::MAX) {
         return None;
     }
     let literal = ((adr + 4) & !3) + 4 * u64::from(*imm);
@@ -40,8 +37,9 @@ fn boundary(adr: u64, opcode: &[u8], after: u64, bytes: &[u8]) -> Option<(u64, u
     if padding != 0 && bytes.get(..padding)? != [0x00, 0xbf] {
         return None;
     }
-    let length = text_length(bytes.get(padding..)?)?;
-    Some((literal, literal + length as u64))
+    // Only the actual string, including its NUL, has to fit in ARM32.
+    let end = literal + text_length(bytes.get(padding..)?)? as u64;
+    (end <= 1 << 32).then_some((literal, end))
 }
 
 pub(super) fn read_only(image: &Image, lo: u64, hi: u64) -> bool {
@@ -146,6 +144,103 @@ pub(super) fn evidence(
 #[cfg(test)]
 mod tests {
     use super::boundary;
+
+    #[test]
+    fn thumb_adr_t1_fields_and_text_limits() {
+        // DDI 0403E.e A7.7.7, T1. Both halfword positions use 0x1004
+        // as their base. The inline text always begins at 0x100c.
+        for (adr, bytes) in [
+            (0x1000, &b"\x00\xbfsample text\0"[..]),
+            (0x1002, &b"sample text\0"[..]),
+        ] {
+            for rd in 0..8 {
+                for imm in 0..=u8::MAX {
+                    let got = boundary(adr, &[imm, 0xa0 | rd], adr + 10, bytes);
+                    assert_eq!(
+                        got,
+                        (rd == 0 && imm == 2).then_some((0x100c, 0x1018)),
+                        "adr={adr:#x} rd={rd} imm={imm}"
+                    );
+                }
+            }
+        }
+        for n in 2..=129 {
+            let mut text = vec![b'a'; n];
+            text[1] = b' ';
+            text.push(0);
+            let at = |literal| boundary(literal - 10, &[2, 0xa0], literal, &text);
+            assert_eq!(at(12).is_some(), (8..=127).contains(&n), "length={n}");
+            // The first byte of text is 12 bytes below the end of ARM32.
+            assert_eq!(
+                at(0xffff_fff4).is_some(),
+                (8..=11).contains(&n),
+                "length={n}"
+            );
+        }
+    }
+
+    #[test]
+    fn thumb_adr_weak_site_evidence_is_rechecked_after_refinement() {
+        use crate::analysis::{
+            AnalysisProfile, ArmMode, Image, InstructionSet, Limits, analyze_with_isa,
+            arm32_extra_loads, call_cycles, ends_without_ground, noreturn_calls_by,
+        };
+        const BASE: u64 = 0x0800_0000;
+        let isa = InstructionSet::Arm32(ArmMode::Thumb);
+        let _cycles = call_cycles::enter(true);
+        let _loads = arm32_extra_loads::enter(true);
+        for adr in [16usize, 18] {
+            // Two distinct direct Thumb BLs, pointing to +60 and +76.
+            let mut bytes = crate::discovery::thumb_call_fixture();
+            let code = &mut bytes[0x100..0x152];
+            code[26..40].copy_from_slice(b"\x00\xbfsample text\0");
+            code[adr..adr + 2].copy_from_slice(&[2, 0xa0]);
+            for (at, dst) in [(adr + 2, 60), (adr + 6, 76)] {
+                let halfwords = (dst - at - 4) / 2;
+                code[at..at + 4].copy_from_slice(&[0, 0xf0, halfwords as u8, 0xf8]);
+            }
+            let mut image =
+                Image::open_snapshot_bytes(std::path::Path::new("adr.elf"), bytes.into()).unwrap();
+            let mut graph = analyze_with_isa(
+                &image,
+                BASE + adr as u64,
+                Limits {
+                    max_instructions: 32,
+                    max_blocks: 16,
+                },
+                isa,
+                None,
+                None,
+                AnalysisProfile::Current,
+            )
+            .unwrap();
+            let find = |reason: &str| {
+                noreturn_calls_by(&image, &graph, isa, true, &mut |target, _| {
+                    (target == BASE + 76).then(|| (reason.to_owned(), true))
+                })
+            };
+            assert!(find("other evidence").is_empty());
+            let sites = find("Thumb saved-context transfer at 0x800004c");
+            let [(call, reason, false)] = sites.as_slice() else {
+                panic!("unexpected sites {sites:?}");
+            };
+            assert_eq!(*call, BASE + adr as u64 + 6);
+            assert!(reason.contains(super::MARKER));
+            let ends = || std::iter::once((*call, reason.as_str()));
+            graph.blocks[0].instructions[2].successors.clear();
+            assert!(ends_without_ground(&image, &graph, isa, ends()).is_empty());
+            // A later pass may have discovered an entry into the sequence
+            // or the string. Either invalidates the original evidence.
+            for target in (adr + 2..40).step_by(2) {
+                graph.call_targets.insert(0, BASE + target as u64);
+                assert_eq!(ends_without_ground(&image, &graph, isa, ends()), [*call]);
+                graph.call_targets.remove(0);
+            }
+            image.info.segments[0].writable = true;
+            assert_eq!(ends_without_ground(&image, &graph, isa, ends()), [*call]);
+        }
+    }
+
     #[test]
     fn thumb_adr_exact_inline_boundary() {
         assert_eq!(

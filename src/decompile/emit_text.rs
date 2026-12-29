@@ -5824,12 +5824,14 @@ impl Printer<'_> {
         let mut lanes = Vec::new();
         for &(loc, value) in values {
             if let RetLoc::Left(var) = loc {
-                let Some(pair) = super::left_registers::stored_vfp_lane(function, var, value)
+                let Some(found) =
+                    super::left_registers::stored_vfp_lanes(function, values, var, value)
+                        .filter(|found| found.complete && found.lanes.iter().any(Option::is_some))
                 else {
                     self.vfp_exits.insert(pc, false);
                     return false;
                 };
-                lanes.push(pair);
+                lanes.extend(found.lanes.into_iter().flatten());
             }
         }
         let mut name = String::from("__arm32_exit");

@@ -12100,8 +12100,12 @@ mod tests {
         }
     }
 
-    #[test]
-    fn thumb_literal_bx_requires_an_immutable_unique_path_to_a_thumb_function() {
+    fn thumb_thunk_graph(
+        bytes: Vec<u8>,
+        immutable: bool,
+        declared: bool,
+        profile: AnalysisProfile,
+    ) -> FunctionGraph {
         struct Static(TestCode, bool, bool);
         impl CodeSource for Static {
             fn is_executable_address(&self, address: u64) -> bool {
@@ -12117,27 +12121,155 @@ mod tests {
                 ))
             }
             fn thumb_function(&self, address: u64) -> bool {
-                self.2 && matches!(address, 0x1010 | 0x1020)
+                self.2 && matches!(address, 0x100c | 0x1010 | 0x1020 | 0x1410)
+            }
+            fn arm32_location(&self, address: u64) -> Option<ArmLocation> {
+                (address == 0x100c).then_some(ArmLocation::Data)
             }
         }
-        let run = |prefix: &[u8], ptr: u32, immutable, declared| {
+        let mut graph = analyze_with_isa(
+            &Static(TestCode(bytes), immutable, declared),
+            0x1000,
+            Limits {
+                max_instructions: 20,
+                max_blocks: 8,
+            },
+            InstructionSet::Arm32(ArmMode::Thumb),
+            None,
+            None,
+            profile,
+        )
+        .unwrap();
+        graph.format = "elf".into();
+        graph.architecture = "arm".into();
+        graph.arm_mode = Some(ArmMode::Thumb);
+        graph
+    }
+
+    #[test]
+    fn thumb_literal_bx_t1_immediates_registers_and_alignment() {
+        use crate::decompile::profile;
+        use crate::ir::{ControlTarget, Effect, LiftStatus, lift_function_for_profile};
+
+        // DDI 0403E.e A7.7.44 and A7.7.20. A load at either 0x1000 or
+        // 0x1002 has the same aligned PC base. At +2 with imm8=0 the
+        // literal itself starts with BX, so it cannot be an odd pointer.
+        for at in [0, 2] {
+            for rt in 0..8 {
+                for imm in 0..=u8::MAX {
+                    let slot = 4 + 4 * usize::from(imm);
+                    for (rm, ptr) in [(rt, 0x1411u32), (rt ^ 1, 0x1411), (rt, 0x1410)] {
+                        let mut bytes = vec![0; 0x412];
+                        bytes[..2].copy_from_slice(&[0, 0xbf]);
+                        bytes[slot..slot + 4].copy_from_slice(&ptr.to_le_bytes());
+                        bytes[at..at + 4].copy_from_slice(&[imm, 0x48 | rt, rm << 3, 0x47]);
+                        bytes[0x410..].copy_from_slice(&[0x70, 0x47]);
+                        let graph = thumb_thunk_graph(bytes, true, true, AnalysisProfile::Current);
+                        let resolves = rt == rm && ptr & 1 != 0 && slot > at + 2;
+                        assert_eq!(
+                            graph.status == AnalysisStatus::Complete,
+                            resolves,
+                            "at={at} rt={rt} rm={rm} imm={imm} ptr={ptr:#x}"
+                        );
+                        let [block] = graph.blocks.as_slice() else {
+                            panic!("tail target traversed");
+                        };
+                        assert_eq!(&block.successors[..], resolves.then_some(0x1410).as_slice());
+                        let selected = profile::for_graph(profile::current(), &graph);
+                        let ir = lift_function_for_profile(&graph, selected);
+                        let bx = ir.blocks[0].instructions.last().unwrap();
+                        assert_eq!(bx.status == LiftStatus::Exact, resolves, "{bx:?}");
+                        assert_eq!(
+                            matches!(
+                                bx.effects.as_slice(),
+                                [Effect::Branch {
+                                    target: ControlTarget::Direct { address: 0x1410 },
+                                    condition: None,
+                                }]
+                            ),
+                            resolves
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn thumb_literal_bx_checks_elf_symbols_and_mapping_together() {
+        // AAELF32 Symbol Values and Mapping symbols. An odd word alone
+        // cannot prove a Thumb function, even in a Thumb-only executable.
+        const BASE: u32 = 0x0800_0000;
+        const TARGET: u32 = BASE + 76;
+        for flags in 0..32 {
+            let mut bytes = crate::discovery::thumb_call_fixture();
+            bytes[0x110..0x114].copy_from_slice(&[0, 0x4a, 0x10, 0x47]); // LDR r2; BX r2
+            bytes[0x114..0x118].copy_from_slice(&(TARGET | 1).to_le_bytes());
+            if flags & 1 != 0 {
+                bytes[52 + 24] = 7; // writable PT_LOAD
+            }
+            if flags & 2 != 0 {
+                bytes[16] = 3; // ET_DYN
+            }
+            let value = TARGET | u32::from(flags & 4 == 0);
+            let info = if flags & 8 == 0 { 0x12 } else { 0x22 }; // global or weak STT_FUNC
+            let mapping = if flags & 16 == 0 { 1 } else { 4 }; // $t or $d
+            let names = b"\0$t\0$d\0f\0";
+            // The fixture ends with its six ELF32 section headers.
+            // Append SHT_SYMTAB and SHT_STRTAB, then their contents.
+            bytes[48] = 8;
+            let symtab = bytes.len() as u32 + 2 * 40;
+            let symbols = [
+                [0; 4],
+                [4, BASE, 0, 1 << 16],
+                [1, BASE + 16, 0, 1 << 16],
+                [4, BASE + 20, 0, 1 << 16],
+                [mapping, TARGET, 0, 1 << 16],
+                [7, value, 2, (1 << 16) | info],
+            ];
+            let size = 16 * symbols.len() as u32;
+            let headers = [
+                [0, 2, 0, 0, symtab, size, 7, 5, 4, 16],
+                [0, 3, 0, 0, symtab + size, names.len() as u32, 0, 0, 1, 0],
+            ];
+            for word in headers
+                .into_iter()
+                .flatten()
+                .chain(symbols.into_iter().flatten())
+            {
+                bytes.extend(word.to_le_bytes());
+            }
+            bytes.extend(names);
+            let image = Image::open_snapshot_bytes("thunk.elf".as_ref(), bytes.into()).unwrap();
+            let graph =
+                analyze_function(&image, u64::from(BASE + 16), NORETURN_PROOF_LIMITS).unwrap();
+            let bx = &graph.blocks[0].instructions[1];
+            assert_eq!(bx.flow, "indirect_branch");
+            assert_eq!(
+                bx.successors.as_slice(),
+                (flags == 0).then_some(u64::from(TARGET)).as_slice(),
+                "flags={flags:#x} warnings={:?}",
+                graph.warnings
+            );
+        }
+    }
+
+    #[test]
+    fn thumb_literal_bx_requires_an_immutable_unique_path_to_a_thumb_function() {
+        let code_with = |prefix: &[u8], ptr: u32| {
             let mut bytes = prefix.to_vec();
             bytes.resize(8, 0);
             bytes.extend(ptr.to_le_bytes());
             bytes.extend([0, 0, 0, 0, 0x70, 0x47]);
-            analyze_with_isa(
-                &Static(TestCode(bytes), immutable, declared),
-                0x1000,
-                Limits {
-                    max_instructions: 20,
-                    max_blocks: 8,
-                },
-                InstructionSet::Arm32(ArmMode::Thumb),
-                None,
-                None,
+            bytes
+        };
+        let run = |prefix: &[u8], ptr, immutable, declared| {
+            thumb_thunk_graph(
+                code_with(prefix, ptr),
+                immutable,
+                declared,
                 AnalysisProfile::Current,
             )
-            .unwrap()
         };
         // NOP; LDR r2,[pc,#4] uses Align(0x1002+4,4); BX r2
         let code = &[0x00, 0xbf, 1, 0x4a, 0x10, 0x47];
@@ -12157,6 +12289,13 @@ mod tests {
                 .any(|w| w.starts_with(TAIL_JUMP_WARNING_PREFIX))
         );
         for graph in [
+            thumb_thunk_graph(
+                code_with(code, 0x1011),
+                true,
+                true,
+                AnalysisProfile::PreArm32Transfers,
+            ),
+            run(code, 0x100d, true, true), // mapping symbol marks data
             run(code, 0x1010, true, true),
             run(code, 0x1011, false, true),
             run(code, 0x1011, true, false),

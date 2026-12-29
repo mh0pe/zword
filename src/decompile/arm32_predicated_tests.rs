@@ -15,6 +15,8 @@ use crate::decompile::profile::{self, PassSet, SemanticProfile};
 use crate::image::Image;
 use crate::ir::{Effect, FunctionIr, LiftStatus, lift_function_for_profile};
 
+mod thumb;
+
 const FORMS: &[u8] = include_bytes!("../../tests/fixtures/arm32_predicated/forms.elf");
 const WAYS: &[u8] = include_bytes!("../../tests/fixtures/arm32_predicated/ways.elf");
 

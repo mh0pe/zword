@@ -939,13 +939,19 @@ pub(crate) struct LeftRegisters {
 /// without changing the signature or treating a later call as a reader.
 ///
 /// Keep the whole root in the HIR. Both operand accounting and the exit
-/// comment must use the same lane, so an S write never creates a read of
+/// printer must use the same lanes, so an S write never creates a read of
 /// its unknown neighbour or a second evaluation of the stored expression.
-pub(super) fn stored_vfp_lane(
+pub(super) struct StoredVfp {
+    pub(super) lanes: [Option<(&'static str, ValueId)>; 2],
+    pub(super) complete: bool,
+}
+
+pub(super) fn stored_vfp_lanes(
     function: &Function,
+    values: &[(RetLoc, ValueId)],
     var: VarId,
     value: ValueId,
-) -> Option<(&'static str, ValueId)> {
+) -> Option<StoredVfp> {
     let (double, singles) = match function.var_name_ref(var).as_ref() {
         "arm_d0" => ("arm_d0", ["arm_s0", "arm_s1"]),
         "arm_d1" => ("arm_d1", ["arm_s2", "arm_s3"]),
@@ -953,63 +959,101 @@ pub(super) fn stored_vfp_lane(
         "arm_d3" => ("arm_d3", ["arm_s6", "arm_s7"]),
         _ => return None,
     };
-    if function.value(value).bits != 64 {
-        return None;
-    }
-    match function.value(value).op {
-        Op::Insert { lo, v, .. }
-            if matches!(lo, 0 | 32)
-                && function.value(v).bits == 32
-                && !matches!(
-                    function.value(v).op,
-                    Op::Unknown { .. } | Op::Phi { .. } | Op::CallResult { .. }
-                ) =>
-        {
-            Some((singles[usize::from(lo / 32)], v))
-        }
-        Op::Insert { .. }
-        | Op::Phi { .. }
-        | Op::Unknown { .. }
-        | Op::CallResult { .. }
-        | Op::LiveIn(_) => None,
-        _ => Some((double, value)),
-    }
-}
-
-/// A write of the other half would leave another candidate behind.
-/// An untouched or call-clobbered half adds no result of this function.
-fn other_half_unwritten(function: &Function, var: VarId, value: ValueId) -> bool {
-    let Op::Insert { lo, mut into, .. } = function.value(value).op else {
-        return true;
+    // Walk back from this exit, stopping at a join or a call. All uses
+    // of the live root, including operand accounting, recover the same lanes.
+    let mut memory = values
+        .iter()
+        .find_map(|&(loc, id)| matches!(loc, RetLoc::Memory(_)).then_some(id));
+    let stores = std::iter::from_fn(|| {
+        let id = memory?;
+        let Op::Store { mem_in, .. } = function.value(id).op else {
+            return None;
+        };
+        memory = Some(mem_in);
+        Some(id)
+    });
+    let data = stored_data(function, stores);
+    let stored = |operand| {
+        data.contains(&operand)
+            && !matches!(
+                function.value(operand).op,
+                Op::Unknown { .. } | Op::Phi { .. } | Op::CallResult { .. }
+            )
     };
+    let mut found = StoredVfp {
+        lanes: [None; 2],
+        complete: true,
+    };
+    let mut written = [false; 2];
+    let mut next = value;
+    // The outermost Insert for each half is its last write. Even if its
+    // operand was never stored, it hides all earlier writes to that half.
     for _ in 0..MAX_FOLLOWED {
-        match function.value(into).op {
-            Op::Insert {
-                lo: offset,
-                into: prior,
-                v,
-            } if lo == offset && function.value(v).bits == 32 => into = prior,
-            Op::LiveIn(source) => return source == var,
-            Op::Unknown { .. } => return true,
-            _ => return false,
+        if function.value(next).bits != 64 {
+            break;
+        }
+        match function.value(next).op {
+            Op::Insert { lo, into, v } if matches!(lo, 0 | 32) && function.value(v).bits == 32 => {
+                let i = usize::from(lo / 32);
+                if !written[i] {
+                    written[i] = true;
+                    found.lanes[i] = stored(v).then_some((singles[i], v));
+                    found.complete &= found.lanes[i].is_some();
+                    if written == [true; 2] {
+                        return Some(found);
+                    }
+                }
+                next = into;
+            }
+            // Once the upper half is overwritten, condense_demand can
+            // replace the earlier low Insert with a zero extension.
+            Op::Ext { signed: false, v } if written[1] && function.value(v).bits == 32 => {
+                found.lanes[0] = stored(v).then_some((singles[0], v));
+                found.complete &= found.lanes[0].is_some();
+                return Some(found);
+            }
+            Op::LiveIn(source) if source == var => return Some(found),
+            Op::Unknown { .. } => return Some(found),
+            Op::Insert { .. } | Op::LiveIn(_) => break,
+            _ if next == value => {
+                found.lanes[0] = stored(value).then_some((double, value));
+                found.complete = found.lanes[0].is_some();
+                return Some(found);
+            }
+            _ => break,
         }
     }
-    false
+    found.complete = false;
+    Some(found)
 }
 
-/// Values demonstrably used to form the data of a store in this block.
+/// Values demonstrably used to form the data of the given stores.
 /// Follow only pure scalar computation, never the memory input of a load,
 /// an address, the operands of a call, a join or the old bits of an insert.
 /// Budget exhaustion can only lose evidence.
-fn stored_data(function: &Function, body: &[ValueId]) -> BTreeSet<ValueId> {
+fn stored_data(function: &Function, stores: impl Iterator<Item = ValueId>) -> BTreeSet<ValueId> {
     let mut seen = BTreeSet::new();
     let mut work = Vec::new();
-    for &id in body {
-        if let Op::Store { v, .. } = function.value(id).op {
+    for id in stores {
+        let Op::Store { mem_in, v, .. } = function.value(id).op else {
+            continue;
+        };
+        // VSTR.64 writes two words. Only a matched pair of extracts from
+        // the same instruction establishes use of the entire double.
+        if let Op::Extract { lo: 32, v: root } = function.value(v).op
+            && function.value(v).bits == 32
+            && function.value(root).bits == 64
+            && let Op::Store { v: low, .. } = function.value(mem_in).op
+            && function.value(id).origin == function.value(mem_in).origin
+            && function.value(low).bits == 32
+            && matches!(function.value(low).op, Op::Extract { lo: 0, v } if v == root)
+        {
+            work.push(root);
+        } else {
             work.push(v);
-            if work.len() == MAX_FOLLOWED {
-                break;
-            }
+        }
+        if work.len() == MAX_FOLLOWED {
+            break;
         }
     }
     for _ in 0..MAX_FOLLOWED {
@@ -1052,31 +1096,31 @@ fn show_stored_vfp(function: &mut Function) {
         else {
             continue;
         };
-        let data = stored_data(function, &block.body);
+        let data = stored_data(function, block.body.iter().rev().copied());
         let mut shown = Vec::new();
         let mut all = true;
         let mut steps = result_addresses::MAX_STEPS;
         for (place, &(loc, value)) in values.iter().enumerate() {
             let RetLoc::Live(var) = loc else { continue };
-            if !matches!(
-                function.var_name_ref(var).as_ref(),
-                "arm_d0" | "arm_d1" | "arm_d2" | "arm_d3"
-            ) || matches!(function.value(value).op, Op::Unknown { .. } | Op::LiveIn(_))
-            {
+            if matches!(function.value(value).op, Op::Unknown { .. } | Op::LiveIn(_)) {
                 continue;
             }
-            let Some((_, operand)) = stored_vfp_lane(function, var, value) else {
-                all = false;
+            let Some(found) = stored_vfp_lanes(function, values, var, value) else {
                 continue;
             };
-            // Only a store on this exit path counts. A different store
-            // of the same register before its last write proves nothing.
-            let stored = data.contains(&operand)
-                && result_addresses::is_known(function, operand, &mut steps);
-            if stored {
+            // The store must also be in this return block. A predecessor's
+            // store cannot supply evidence for a lane at a shared return.
+            if found.lanes.iter().flatten().any(|&(_, operand)| {
+                !data.contains(&operand)
+                    || !result_addresses::is_known(function, operand, &mut steps)
+            }) {
+                all = false;
+                continue;
+            }
+            if found.lanes.iter().any(Option::is_some) {
                 shown.push((place, var));
             }
-            all &= stored && other_half_unwritten(function, var, value);
+            all &= found.complete;
         }
         if shown.is_empty() {
             continue;
@@ -1174,17 +1218,37 @@ pub(crate) fn settle(
     };
 }
 
+/// Each named operand, with the lane name for VFP registers. The printer
+/// and operand accounting must agree on the set.
+pub(super) fn named_operands<'a>(
+    function: &'a Function,
+    values: &'a [(RetLoc, ValueId)],
+) -> impl Iterator<Item = (VarId, ValueId, Option<&'static str>)> + 'a {
+    values
+        .iter()
+        .filter_map(|&(loc, value)| match loc {
+            RetLoc::Left(var) => Some((var, value)),
+            _ => None,
+        })
+        .flat_map(move |(var, value)| {
+            let items = match stored_vfp_lanes(function, values, var, value) {
+                Some(found) => found
+                    .lanes
+                    .map(|lane| lane.map(|(name, v)| (var, v, Some(name)))),
+                None => [Some((var, value, None)), None],
+            };
+            items.into_iter().flatten()
+        })
+}
+
 /// The values of this layer that a return or a jump out of the function names.
 /// Those of the 68000 family are `m68k_results`'.
 pub(crate) fn shown<'a>(
     function: &'a Function,
     values: &'a [(RetLoc, ValueId)],
 ) -> impl Iterator<Item = ValueId> + 'a {
-    values.iter().filter_map(|&(loc, value)| match loc {
-        RetLoc::Left(var) if !function.var_name_ref(var).starts_with("m68k_") => {
-            Some(stored_vfp_lane(function, var, value).map_or(value, |(_, lane)| lane))
-        }
-        _ => None,
+    named_operands(function, values).filter_map(|(var, value, _)| {
+        (!function.var_name_ref(var).starts_with("m68k_")).then_some(value)
     })
 }
 

@@ -265,10 +265,15 @@ fn thumb_context_evidence(
     target: u64,
     isa: InstructionSet,
 ) -> Option<(String, bool)> {
-    if isa != InstructionSet::Arm32(ArmMode::Thumb) || image.info.format != "elf" {
+    if isa != InstructionSet::Arm32(ArmMode::Thumb) || !image.is_arm32_static_executable() {
         return None;
     }
     let read = |address: u64, dst: &mut [u8], code: bool| {
+        // Both the instructions and the pool supplying the absolute
+        // address must be fixed. The saved words themselves are runtime data.
+        if !super::thumb_adr::read_only(image, address, address + dst.len() as u64) {
+            return false;
+        }
         if code
             && (!is_candidate(image, address, isa)
                 || observed_arm_mode_with(image, address, true) != Some(ArmMode::Thumb)
@@ -297,12 +302,15 @@ fn thumb_context_evidence(
             return None;
         }
         let ctx = thumb_context::derive(next, read, call)?;
-        if (ctx.base..ctx.base + 44).contains(&status) {
+        if (ctx.base..ctx.end).contains(&status) {
             return None;
         }
         (ctx, format!(" via direct helper 0x{next:x}"))
     };
-    if image.is_executable_address(ctx.base) {
+    if image.info.segments.iter().any(|s| {
+        let end = s.address.saturating_add(s.file_size.min(s.memory_size));
+        s.executable && ctx.base.max(s.address) < ctx.end.min(end)
+    }) {
         return None;
     }
     Some((
