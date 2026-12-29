@@ -84,8 +84,21 @@ def xid(source):
     return source
 
 
+def ohci(source):
+    # Resetting root port power clears the connection bit, even with a
+    # controller still plugged in. Report the connection on the next power-up.
+    return once(source, 'm_Registers.RhPort[i].HcRhPortStatus |= OHCI_PORT_PPS;',
+                '''m_Registers.RhPort[i].HcRhPortStatus |= OHCI_PORT_PPS;
+        auto& port = m_Registers.RhPort[i];
+        if (port.UsbPort.Dev && port.UsbPort.Dev->Attached &&
+            !(port.HcRhPortStatus & OHCI_PORT_CCS)) {
+            OHCI_Attach(&port.UsbPort);
+        }''')
+
+
 def apply(root):
-    paths = [(root/"src/devices/usb/XidGamepad.cpp", xid),
+    paths = [(root/"src/devices/usb/OHCI.cpp", ohci),
+             (root/"src/devices/usb/XidGamepad.cpp", xid),
              (root/"src/core/kernel/init/CxbxKrnl.cpp", kernel)]
     updates = {}
     for path, transform in paths:
