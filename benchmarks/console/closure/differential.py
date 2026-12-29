@@ -77,7 +77,7 @@ def run_c(kind, module, states):
         yield pc,setup,dest,op,next(records),next(records)
 
 
-def oracle(kind, image, graph, module, dest):
+def oracle(kind, image, graph, module, dest, observations=None):
     x86 = kind == "xbox"
     ee = kind == "ps2"
     get = dispatch.dispatch_xbox.cases if x86 else dispatch.dispatch_ps2.cases if ee else dispatch.power
@@ -88,7 +88,7 @@ def oracle(kind, image, graph, module, dest):
     edges = sorted((int(site),target) for site,targets in graph["runtime_bindings"].items()
                    for target in targets)
     from audit import sets
-    observed = sorted(sets(kind)[2])
+    observed = sorted(sets(kind)[2] if observations is None else observations)
     require(edges==[(a,b) for a,b,op in observed], "bindings do not match manifests")
     trials.extend((a,init[a],b,op) for a,b,op in observed)
     if x86:

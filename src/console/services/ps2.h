@@ -14,9 +14,12 @@ typedef struct {
     u32 head[2][16], intc_mask;
     struct { u32 count, max; } sema[256];
     u32 thread, stack_base, stack_size, gp, root, wake_count, exit_status;
-    /* Optional frozen T2_COUNT sample. No simulated clock advancement. */
+    /* Optional frozen T1_COUNT (historical field name timer2, second timer). */
     bool timer2_valid;
     u16 timer2;
+    /* Opt-in timer programming and synchronous idle SIF0 register model. */
+    bool register_io, sif0_listening;
+    u16 timer1_mode, timer1_compare;
     u32 heap_end, osd, sif[3], sif_valid;
     bool heap_valid, osd_valid;
 
@@ -232,7 +235,7 @@ static inline int ze_supports(i32 selector) {
     case 0x23: case 0x2f: case -0x2f: case 0x32: case 0x3c: case 0x3d: case 0x3e:
     case 0x40: case 0x41: case 0x42: case -0x43: case 0x44:
     case 0x4a: case 0x4b: case 0x64: case -0x68:
-    case 0x76: case -0x76: case 0x77: case -0x77: case 0x79: case 0x7a: case 0x7f:
+    case 0x76: case -0x76: case 0x77: case -0x77: case 0x78: case 0x79: case 0x7a: case 0x7f:
         return 1;
     default: return 0;
     }
@@ -279,6 +282,11 @@ static inline int ze_syscall(CPU *s, ZEE *e, i32 call) {
         if (!e->iop || !a || a > e->dma_completed) return 1;
         return ze_return(s, UINT32_MAX);
     case 0x77: case -0x77: return ze_dma(s, e, a, b);
+    case 0x78: /* SifSetDChain, normal context only. Play! PS2OS.cpp
+                * has no return value or transfer until the IOP posts data. */
+        if (!e->register_io || !e->iop || !e->iop_size) return 1;
+        e->sif0_listening = true;
+        return 0;
     case 0x79: case 0x7a: { /* Software SIF registers only. */
         u32 index = a - 0x80000000u;
         if (index >= 3) return 1;
@@ -313,15 +321,47 @@ static inline int ze_service(CPU *s, const char *name, u32 param) {
 
 static inline bool ze_io_read(CPU *s,u32 a,u32 n,u64 *value) {
     const ZEE *e=(const ZEE *)s->platform;
-    if (!e || !e->timer2_valid || a!=0x10000800u || n!=4) return false;
-    *value=e->timer2;
-    return true;
+    if (!e || n!=4) return false;
+    if (a==0x10000800u && e->timer2_valid) { *value=e->timer2; return true; }
+    if (!e->register_io) return false;
+    switch (a) {
+    case 0x10000810u: *value=e->timer1_mode; return true;
+    case 0x10000820u: *value=e->timer1_compare; return true;
+    case 0x1000e010u: *value=s->ee_d_stat; return true;
+    /* The synchronous profile never schedules incoming IOP packets. */
+    case 0x1000c000u:
+        if (!e->iop || !e->iop_size) return false;
+        *value=e->sif0_listening ? 0x104u : 0u;
+        return true;
+    default: return false;
+    }
+}
+
+/* See Play! Source/ee/{Timer,DMAC}.cpp. Timer flags acknowledge ones.
+ * The timer count stays frozen until another explicit write. */
+static inline bool ze_io_write(CPU *s,u32 a,u32 n,u64 value) {
+    ZEE *e=(ZEE *)s->platform;
+    if (!e || !e->register_io || n!=4) return false;
+    u32 v=(u32)value;
+    switch (a) {
+    case 0x10000800u: e->timer2=(u16)v; e->timer2_valid=true; return true;
+    case 0x10000810u:
+        if (v & ~0xfffu) return false;
+        e->timer1_mode=(u16)((e->timer1_mode & 0xc00u & ~v) | (v & 0x3ffu));
+        return true;
+    case 0x10000820u: e->timer1_compare=(u16)v; return true;
+    case 0x1000e010u:
+        if (v & ~0x63ffe3ffu) return false;
+        s->ee_d_stat=(s->ee_d_stat ^ (v & 0xffff0000u)) & ~(v & 0xffffu);
+        return true;
+    default: return false;
+    }
 }
 
 static inline void ze_bind(CPU *s, ZEE *state) {
     s->platform = state;
     s->mapped = NULL;
-    s->io_write = NULL;
+    s->io_write = ze_io_write;
     s->io_read = ze_io_read;
     s->service = ze_service;
 }

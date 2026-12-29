@@ -1,0 +1,257 @@
+{
+  "archive_sha256": "0f4f0e431b107f0be9bc95dcce05085cd2567143e8b92acb861caea7fbab16a2",
+  "dll_sha256": "d0cadf9e6960d15e0aed318758aae3093ecb5fb1e82613dda2eae8471a883030",
+  "xbe_sha256_before_after": [
+    "10c7c715239ce10daca8679cd693af8e4f6867a40ab729269a05ff5cef50ab47",
+    "10c7c715239ce10daca8679cd693af8e4f6867a40ab729269a05ff5cef50ab47"
+  ],
+  "profile_sha256": "19f1baec3be25d7bf01f0ae9960a35e431f07729adb09c1eb6facf6c0fd5b669",
+  "samples_sha256": "0584a92bf9995a89e27405e2ea4981734c50e04733b88abe587582af07305ba6",
+  "xid_samples": 1657,
+  "samples": 1664,
+  "title_frames": 13,
+  "inputs": [
+    {
+      "t": "29.362",
+      "state": "0x211474",
+      "frame": "12",
+      "key": "a",
+      "action": "press"
+    },
+    {
+      "t": "29.537",
+      "state": "0x211408",
+      "frame": "13",
+      "key": "a",
+      "action": "release"
+    },
+    {
+      "t": "36.239",
+      "state": "0x211408",
+      "frame": "21",
+      "key": "a",
+      "action": "press"
+    },
+    {
+      "t": "37.286",
+      "state": "0x211440",
+      "frame": "22",
+      "key": "a",
+      "action": "release"
+    },
+    {
+      "t": "40.38",
+      "state": "0x211440",
+      "frame": "26",
+      "key": "a",
+      "action": "press"
+    },
+    {
+      "t": "43.437",
+      "state": "0x211440",
+      "frame": "27",
+      "key": "a",
+      "action": "release"
+    },
+    {
+      "t": "45.526",
+      "state": "0x211440",
+      "frame": "27",
+      "key": "a",
+      "action": "press"
+    },
+    {
+      "t": "48.602",
+      "state": "0x211440",
+      "frame": "27",
+      "key": "a",
+      "action": "release"
+    },
+    {
+      "t": "50.682",
+      "state": "0x211440",
+      "frame": "27",
+      "key": "a",
+      "action": "press"
+    },
+    {
+      "t": "53.714",
+      "state": "0x211440",
+      "frame": "27",
+      "key": "a",
+      "action": "release"
+    },
+    {
+      "t": "55.758",
+      "state": "0x211440",
+      "frame": "27",
+      "key": "a",
+      "action": "press"
+    },
+    {
+      "t": "58.998",
+      "state": "0x211440",
+      "frame": "27",
+      "key": "a",
+      "action": "release"
+    },
+    {
+      "t": "61.037",
+      "state": "0x211440",
+      "frame": "27",
+      "key": "a",
+      "action": "press"
+    },
+    {
+      "t": "62.071",
+      "state": "0x211250",
+      "frame": "27",
+      "key": "a",
+      "action": "release"
+    },
+    {
+      "t": "69.96",
+      "state": "0x211250",
+      "frame": "34",
+      "key": "a",
+      "action": "press"
+    },
+    {
+      "t": "70.796",
+      "state": "0x211328",
+      "frame": "35",
+      "key": "a",
+      "action": "release"
+    },
+    {
+      "t": "75.777",
+      "state": "0x211328",
+      "frame": "41",
+      "key": "a",
+      "action": "press"
+    },
+    {
+      "t": "76.626",
+      "state": "0x211390",
+      "frame": "42",
+      "key": "a",
+      "action": "release"
+    },
+    {
+      "t": "78.649",
+      "state": "0x211390",
+      "frame": "44",
+      "key": "i",
+      "action": "press"
+    },
+    {
+      "t": "112.645",
+      "state": "0x211390",
+      "frame": "77",
+      "key": "i",
+      "action": "release"
+    },
+    {
+      "t": "120.863",
+      "state": "0x211390",
+      "frame": "86",
+      "key": "j",
+      "action": "press"
+    },
+    {
+      "t": "175.921",
+      "state": "0x211390",
+      "frame": "143",
+      "key": "j",
+      "action": "release"
+    },
+    {
+      "t": "185.19",
+      "state": "0x211390",
+      "frame": "153",
+      "key": "d",
+      "action": "press"
+    },
+    {
+      "t": "210.13",
+      "state": "0x211390",
+      "frame": "178",
+      "key": "d",
+      "action": "release"
+    },
+    {
+      "t": "212.243",
+      "state": "0x211390",
+      "frame": "180",
+      "key": "s",
+      "action": "press"
+    },
+    {
+      "t": "257.287",
+      "state": "0x211390",
+      "frame": "227",
+      "key": "s",
+      "action": "release"
+    }
+  ],
+  "transitions": [
+    {
+      "state": "title",
+      "frame": 0,
+      "elapsed": 16.563
+    },
+    {
+      "state": "set",
+      "frame": 13,
+      "elapsed": 29.537
+    },
+    {
+      "state": "start",
+      "frame": 22,
+      "elapsed": 37.286
+    },
+    {
+      "state": "level",
+      "frame": 27,
+      "elapsed": 62.071
+    },
+    {
+      "state": "ready",
+      "frame": 35,
+      "elapsed": 70.796
+    },
+    {
+      "state": "playing",
+      "frame": 42,
+      "elapsed": 76.626
+    }
+  ],
+  "first": {
+    "frame": 42,
+    "elapsed": 76.626,
+    "game_seconds": 0.0,
+    "xyz": [
+      1.0,
+      0.25049999356269836,
+      -1.0
+    ]
+  },
+  "last": {
+    "frame": 256,
+    "elapsed": 287.098,
+    "game_seconds": 1.1899996995925903,
+    "xyz": [
+      0.883777379989624,
+      0.25048065185546875,
+      -0.3561962842941284
+    ]
+  },
+  "sampled_play_frames": 215,
+  "distinct_play_screen_hashes": 49,
+  "matched_scanout_indices": 215,
+  "nonblack_pixel_range": [
+    300282,
+    305996
+  ],
+  "display_hashes_sha256": "eb82011a56bc3c460b482644c4727e6fb06492da88ed030a2b4075e2c079d9b9"
+}

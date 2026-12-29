@@ -1,0 +1,882 @@
+{
+  "xbe_sha256": "10c7c715239ce10daca8679cd693af8e4f6867a40ab729269a05ff5cef50ab47",
+  "samples": [
+    {
+      "label": "zip_zero_struct",
+      "pc": 481536,
+      "instructions": 346,
+      "transfers": 0,
+      "pairs": 0
+    },
+    {
+      "label": "reader_init_mem",
+      "pc": 487504,
+      "instructions": 10707,
+      "transfers": 9,
+      "pairs": 7
+    },
+    {
+      "label": "validate_archive",
+      "pc": 509872,
+      "instructions": 275321,
+      "transfers": 25,
+      "pairs": 11
+    },
+    {
+      "label": "extract_to_heap",
+      "pc": 495936,
+      "instructions": 7868,
+      "transfers": 3,
+      "pairs": 3
+    },
+    {
+      "label": "free",
+      "pc": 839152,
+      "instructions": 89,
+      "transfers": 0,
+      "pairs": 0
+    },
+    {
+      "label": "extract_iter_new",
+      "pc": 500576,
+      "instructions": 955,
+      "transfers": 2,
+      "pairs": 2
+    },
+    {
+      "label": "extract_iter_read",
+      "pc": 502096,
+      "instructions": 2707,
+      "transfers": 0,
+      "pairs": 0
+    },
+    {
+      "label": "extract_iter_read",
+      "pc": 502096,
+      "instructions": 2707,
+      "transfers": 0,
+      "pairs": 0
+    },
+    {
+      "label": "extract_iter_read",
+      "pc": 502096,
+      "instructions": 1667,
+      "transfers": 0,
+      "pairs": 0
+    },
+    {
+      "label": "extract_iter_free",
+      "pc": 503392,
+      "instructions": 169,
+      "transfers": 1,
+      "pairs": 1
+    },
+    {
+      "label": "extract_to_file",
+      "pc": 503760,
+      "instructions": 6131,
+      "transfers": 2,
+      "pairs": 2
+    },
+    {
+      "label": "extract_to_heap",
+      "pc": 495936,
+      "instructions": 124943,
+      "transfers": 3,
+      "pairs": 3
+    },
+    {
+      "label": "free",
+      "pc": 839152,
+      "instructions": 89,
+      "transfers": 0,
+      "pairs": 0
+    },
+    {
+      "label": "extract_iter_new",
+      "pc": 500576,
+      "instructions": 1075,
+      "transfers": 3,
+      "pairs": 3
+    },
+    {
+      "label": "extract_iter_read",
+      "pc": 502096,
+      "instructions": 119051,
+      "transfers": 1,
+      "pairs": 1
+    },
+    {
+      "label": "extract_iter_read",
+      "pc": 502096,
+      "instructions": 2714,
+      "transfers": 0,
+      "pairs": 0
+    },
+    {
+      "label": "extract_iter_read",
+      "pc": 502096,
+      "instructions": 2714,
+      "transfers": 0,
+      "pairs": 0
+    },
+    {
+      "label": "extract_iter_read",
+      "pc": 502096,
+      "instructions": 2714,
+      "transfers": 0,
+      "pairs": 0
+    },
+    {
+      "label": "extract_iter_read",
+      "pc": 502096,
+      "instructions": 675,
+      "transfers": 0,
+      "pairs": 0
+    },
+    {
+      "label": "extract_iter_free",
+      "pc": 503392,
+      "instructions": 280,
+      "transfers": 2,
+      "pairs": 2
+    },
+    {
+      "label": "extract_to_file",
+      "pc": 503760,
+      "instructions": 125513,
+      "transfers": 5,
+      "pairs": 5
+    },
+    {
+      "label": "extract_to_heap",
+      "pc": 495936,
+      "instructions": 122830,
+      "transfers": 3,
+      "pairs": 3
+    },
+    {
+      "label": "free",
+      "pc": 839152,
+      "instructions": 89,
+      "transfers": 0,
+      "pairs": 0
+    },
+    {
+      "label": "extract_iter_new",
+      "pc": 500576,
+      "instructions": 1061,
+      "transfers": 3,
+      "pairs": 3
+    },
+    {
+      "label": "extract_iter_read",
+      "pc": 502096,
+      "instructions": 119877,
+      "transfers": 1,
+      "pairs": 1
+    },
+    {
+      "label": "extract_iter_read",
+      "pc": 502096,
+      "instructions": 2714,
+      "transfers": 0,
+      "pairs": 0
+    },
+    {
+      "label": "extract_iter_read",
+      "pc": 502096,
+      "instructions": 1566,
+      "transfers": 0,
+      "pairs": 0
+    },
+    {
+      "label": "extract_iter_free",
+      "pc": 503392,
+      "instructions": 280,
+      "transfers": 2,
+      "pairs": 2
+    },
+    {
+      "label": "extract_to_file",
+      "pc": 503760,
+      "instructions": 123386,
+      "transfers": 5,
+      "pairs": 5
+    },
+    {
+      "label": "reader_end",
+      "pc": 481600,
+      "instructions": 938,
+      "transfers": 4,
+      "pairs": 4
+    },
+    {
+      "label": "zip_zero_struct",
+      "pc": 481536,
+      "instructions": 346,
+      "transfers": 0,
+      "pairs": 0
+    },
+    {
+      "label": "reader_init_file",
+      "pc": 488032,
+      "instructions": 3914,
+      "transfers": 9,
+      "pairs": 7
+    },
+    {
+      "label": "validate_archive",
+      "pc": 509872,
+      "instructions": 275486,
+      "transfers": 34,
+      "pairs": 15
+    },
+    {
+      "label": "extract_to_heap",
+      "pc": 495936,
+      "instructions": 5695,
+      "transfers": 3,
+      "pairs": 3
+    },
+    {
+      "label": "free",
+      "pc": 839152,
+      "instructions": 89,
+      "transfers": 0,
+      "pairs": 0
+    },
+    {
+      "label": "extract_iter_new",
+      "pc": 500576,
+      "instructions": 808,
+      "transfers": 2,
+      "pairs": 2
+    },
+    {
+      "label": "extract_iter_read",
+      "pc": 502096,
+      "instructions": 1995,
+      "transfers": 1,
+      "pairs": 1
+    },
+    {
+      "label": "extract_iter_read",
+      "pc": 502096,
+      "instructions": 1982,
+      "transfers": 1,
+      "pairs": 1
+    },
+    {
+      "label": "extract_iter_read",
+      "pc": 502096,
+      "instructions": 1262,
+      "transfers": 1,
+      "pairs": 1
+    },
+    {
+      "label": "extract_iter_free",
+      "pc": 503392,
+      "instructions": 200,
+      "transfers": 2,
+      "pairs": 2
+    },
+    {
+      "label": "extract_to_file",
+      "pc": 503760,
+      "instructions": 6341,
+      "transfers": 5,
+      "pairs": 5
+    },
+    {
+      "label": "extract_to_heap",
+      "pc": 495936,
+      "instructions": 125180,
+      "transfers": 6,
+      "pairs": 6
+    },
+    {
+      "label": "free",
+      "pc": 839152,
+      "instructions": 89,
+      "transfers": 0,
+      "pairs": 0
+    },
+    {
+      "label": "extract_iter_new",
+      "pc": 500576,
+      "instructions": 1078,
+      "transfers": 4,
+      "pairs": 4
+    },
+    {
+      "label": "extract_iter_read",
+      "pc": 502096,
+      "instructions": 119198,
+      "transfers": 2,
+      "pairs": 2
+    },
+    {
+      "label": "extract_iter_read",
+      "pc": 502096,
+      "instructions": 2714,
+      "transfers": 0,
+      "pairs": 0
+    },
+    {
+      "label": "extract_iter_read",
+      "pc": 502096,
+      "instructions": 2714,
+      "transfers": 0,
+      "pairs": 0
+    },
+    {
+      "label": "extract_iter_read",
+      "pc": 502096,
+      "instructions": 2714,
+      "transfers": 0,
+      "pairs": 0
+    },
+    {
+      "label": "extract_iter_read",
+      "pc": 502096,
+      "instructions": 675,
+      "transfers": 0,
+      "pairs": 0
+    },
+    {
+      "label": "extract_iter_free",
+      "pc": 503392,
+      "instructions": 489,
+      "transfers": 3,
+      "pairs": 3
+    },
+    {
+      "label": "extract_to_file",
+      "pc": 503760,
+      "instructions": 125851,
+      "transfers": 8,
+      "pairs": 8
+    },
+    {
+      "label": "extract_to_heap",
+      "pc": 495936,
+      "instructions": 123067,
+      "transfers": 6,
+      "pairs": 6
+    },
+    {
+      "label": "free",
+      "pc": 839152,
+      "instructions": 89,
+      "transfers": 0,
+      "pairs": 0
+    },
+    {
+      "label": "extract_iter_new",
+      "pc": 500576,
+      "instructions": 1064,
+      "transfers": 4,
+      "pairs": 4
+    },
+    {
+      "label": "extract_iter_read",
+      "pc": 502096,
+      "instructions": 120024,
+      "transfers": 2,
+      "pairs": 2
+    },
+    {
+      "label": "extract_iter_read",
+      "pc": 502096,
+      "instructions": 2714,
+      "transfers": 0,
+      "pairs": 0
+    },
+    {
+      "label": "extract_iter_read",
+      "pc": 502096,
+      "instructions": 1566,
+      "transfers": 0,
+      "pairs": 0
+    },
+    {
+      "label": "extract_iter_free",
+      "pc": 503392,
+      "instructions": 489,
+      "transfers": 3,
+      "pairs": 3
+    },
+    {
+      "label": "extract_to_file",
+      "pc": 503760,
+      "instructions": 123724,
+      "transfers": 8,
+      "pairs": 8
+    },
+    {
+      "label": "reader_end",
+      "pc": 481600,
+      "instructions": 951,
+      "transfers": 4,
+      "pairs": 4
+    },
+    {
+      "label": "zip_zero_struct",
+      "pc": 481536,
+      "instructions": 346,
+      "transfers": 0,
+      "pairs": 0
+    },
+    {
+      "label": "reader_init_mem stream",
+      "pc": 487504,
+      "instructions": 3634,
+      "transfers": 8,
+      "pairs": 6
+    },
+    {
+      "label": "validate descriptor",
+      "pc": 509872,
+      "instructions": 126553,
+      "transfers": 10,
+      "pairs": 10
+    },
+    {
+      "label": "iterator past last member",
+      "pc": 500576,
+      "instructions": 321,
+      "transfers": 2,
+      "pairs": 2
+    },
+    {
+      "label": "reader_end",
+      "pc": 481600,
+      "instructions": 938,
+      "transfers": 4,
+      "pairs": 4
+    },
+    {
+      "label": "zip_zero_struct",
+      "pc": 481536,
+      "instructions": 346,
+      "transfers": 0,
+      "pairs": 0
+    },
+    {
+      "label": "reader_init_mem stream",
+      "pc": 487504,
+      "instructions": 3884,
+      "transfers": 8,
+      "pairs": 6
+    },
+    {
+      "label": "unsupported BZIP2 iterator",
+      "pc": 500576,
+      "instructions": 756,
+      "transfers": 2,
+      "pairs": 2
+    },
+    {
+      "label": "unsupported BZIP2 heap",
+      "pc": 495936,
+      "instructions": 933,
+      "transfers": 2,
+      "pairs": 2
+    },
+    {
+      "label": "reader_end",
+      "pc": 481600,
+      "instructions": 938,
+      "transfers": 4,
+      "pairs": 4
+    }
+  ],
+  "stdio": {
+    "fopen": 7,
+    "fwrite": 6,
+    "fclose": 7,
+    "fseek": 29,
+    "ftell": 39,
+    "fread": 38
+  },
+  "zip_sha256": "10c74b746715fde3d93ecfadeeeadf2f5c791890de484fd52555d1038f1b64ad",
+  "member_sha256": [
+    "7745b5f1421978c28ca5912fef409afd5f8f05e06b243ae7fd81b7b09a381f88",
+    "c577e6ccff951e7ff49690875cda2854d62a9b9fc04a0cefcd0eeb850a368e68",
+    "40b59bedd2991b4da8157102fb9b28b44cb95fbe3b07dd17d5d9752cc1ec36d4"
+  ],
+  "transfers": 222,
+  "pairs": 60,
+  "sites": 45,
+  "services": {
+    "54": 246,
+    "128": 1,
+    "103": 1,
+    "184": 1,
+    "104": 28
+  },
+  "instructions": 2252333,
+  "observations": [
+    {
+      "site": 471131,
+      "kind": "jump",
+      "target": 471133,
+      "count": 17
+    },
+    {
+      "site": 481817,
+      "kind": "call",
+      "target": 455376,
+      "count": 4
+    },
+    {
+      "site": 481887,
+      "kind": "call",
+      "target": 455376,
+      "count": 4
+    },
+    {
+      "site": 481957,
+      "kind": "call",
+      "target": 455376,
+      "count": 4
+    },
+    {
+      "site": 482082,
+      "kind": "call",
+      "target": 455376,
+      "count": 4
+    },
+    {
+      "site": 482559,
+      "kind": "call",
+      "target": 455328,
+      "count": 4
+    },
+    {
+      "site": 483197,
+      "kind": "call",
+      "target": 487808,
+      "count": 3
+    },
+    {
+      "site": 483197,
+      "kind": "call",
+      "target": 488768,
+      "count": 1
+    },
+    {
+      "site": 483434,
+      "kind": "call",
+      "target": 487808,
+      "count": 3
+    },
+    {
+      "site": 483434,
+      "kind": "call",
+      "target": 488768,
+      "count": 1
+    },
+    {
+      "site": 483644,
+      "kind": "call",
+      "target": 487808,
+      "count": 1
+    },
+    {
+      "site": 483644,
+      "kind": "call",
+      "target": 488768,
+      "count": 1
+    },
+    {
+      "site": 485583,
+      "kind": "call",
+      "target": 487808,
+      "count": 3
+    },
+    {
+      "site": 485583,
+      "kind": "call",
+      "target": 488768,
+      "count": 1
+    },
+    {
+      "site": 493251,
+      "kind": "call",
+      "target": 487808,
+      "count": 3
+    },
+    {
+      "site": 493251,
+      "kind": "call",
+      "target": 488768,
+      "count": 3
+    },
+    {
+      "site": 493654,
+      "kind": "call",
+      "target": 487808,
+      "count": 1
+    },
+    {
+      "site": 493654,
+      "kind": "call",
+      "target": 488768,
+      "count": 1
+    },
+    {
+      "site": 494321,
+      "kind": "call",
+      "target": 455328,
+      "count": 2
+    },
+    {
+      "site": 494683,
+      "kind": "call",
+      "target": 488768,
+      "count": 2
+    },
+    {
+      "site": 495384,
+      "kind": "call",
+      "target": 455376,
+      "count": 2
+    },
+    {
+      "site": 496316,
+      "kind": "call",
+      "target": 455328,
+      "count": 7
+    },
+    {
+      "site": 496442,
+      "kind": "call",
+      "target": 455376,
+      "count": 1
+    },
+    {
+      "site": 497230,
+      "kind": "call",
+      "target": 487808,
+      "count": 7
+    },
+    {
+      "site": 497230,
+      "kind": "call",
+      "target": 488768,
+      "count": 6
+    },
+    {
+      "site": 497780,
+      "kind": "call",
+      "target": 455328,
+      "count": 6
+    },
+    {
+      "site": 498090,
+      "kind": "call",
+      "target": 504176,
+      "count": 1
+    },
+    {
+      "site": 498090,
+      "kind": "call",
+      "target": 509776,
+      "count": 1
+    },
+    {
+      "site": 498546,
+      "kind": "call",
+      "target": 488768,
+      "count": 2
+    },
+    {
+      "site": 498749,
+      "kind": "call",
+      "target": 504176,
+      "count": 1
+    },
+    {
+      "site": 498749,
+      "kind": "call",
+      "target": 509776,
+      "count": 1
+    },
+    {
+      "site": 499028,
+      "kind": "call",
+      "target": 455328,
+      "count": 9
+    },
+    {
+      "site": 499368,
+      "kind": "call",
+      "target": 488768,
+      "count": 4
+    },
+    {
+      "site": 499815,
+      "kind": "call",
+      "target": 504176,
+      "count": 4
+    },
+    {
+      "site": 499815,
+      "kind": "call",
+      "target": 509776,
+      "count": 5
+    },
+    {
+      "site": 500342,
+      "kind": "call",
+      "target": 455376,
+      "count": 6
+    },
+    {
+      "site": 500380,
+      "kind": "call",
+      "target": 455376,
+      "count": 9
+    },
+    {
+      "site": 500661,
+      "kind": "call",
+      "target": 455328,
+      "count": 8
+    },
+    {
+      "site": 500767,
+      "kind": "call",
+      "target": 455376,
+      "count": 1
+    },
+    {
+      "site": 500947,
+      "kind": "call",
+      "target": 455376,
+      "count": 1
+    },
+    {
+      "site": 501130,
+      "kind": "call",
+      "target": 487808,
+      "count": 3
+    },
+    {
+      "site": 501130,
+      "kind": "call",
+      "target": 488768,
+      "count": 3
+    },
+    {
+      "site": 501628,
+      "kind": "call",
+      "target": 455328,
+      "count": 2
+    },
+    {
+      "site": 501839,
+      "kind": "call",
+      "target": 455328,
+      "count": 4
+    },
+    {
+      "site": 502373,
+      "kind": "call",
+      "target": 488768,
+      "count": 3
+    },
+    {
+      "site": 502775,
+      "kind": "call",
+      "target": 488768,
+      "count": 2
+    },
+    {
+      "site": 503639,
+      "kind": "call",
+      "target": 455376,
+      "count": 3
+    },
+    {
+      "site": 503685,
+      "kind": "call",
+      "target": 455376,
+      "count": 4
+    },
+    {
+      "site": 503722,
+      "kind": "call",
+      "target": 455376,
+      "count": 6
+    },
+    {
+      "site": 505650,
+      "kind": "call",
+      "target": 487808,
+      "count": 4
+    },
+    {
+      "site": 505650,
+      "kind": "call",
+      "target": 488768,
+      "count": 3
+    },
+    {
+      "site": 506548,
+      "kind": "call",
+      "target": 487808,
+      "count": 4
+    },
+    {
+      "site": 506548,
+      "kind": "call",
+      "target": 488768,
+      "count": 3
+    },
+    {
+      "site": 506884,
+      "kind": "call",
+      "target": 487808,
+      "count": 1
+    },
+    {
+      "site": 506884,
+      "kind": "call",
+      "target": 488768,
+      "count": 1
+    },
+    {
+      "site": 507569,
+      "kind": "call",
+      "target": 487808,
+      "count": 1
+    },
+    {
+      "site": 508142,
+      "kind": "call",
+      "target": 455376,
+      "count": 7
+    },
+    {
+      "site": 521991,
+      "kind": "call",
+      "target": 487808,
+      "count": 3
+    },
+    {
+      "site": 521991,
+      "kind": "call",
+      "target": 488768,
+      "count": 1
+    },
+    {
+      "site": 525807,
+      "kind": "call",
+      "target": 455408,
+      "count": 19
+    }
+  ]
+}

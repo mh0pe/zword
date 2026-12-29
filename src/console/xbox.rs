@@ -829,6 +829,8 @@ fn floating(i: &Instruction) -> Res<String> {
             "{{u32 cw={}; if(s->fault)return s->fault; if((cw&0x3fu)!=0x3fu)return s->fault=9; s->x87_control=cw;}}",
             read(i, 0)?
         ),
+        // EMMS marks all x87 tags empty. Preserve TOP, data, status and control.
+        Emms => "s->depth=0;".into(),
         Fninit => "s->top=s->depth=s->x87_status=0;s->x87_control=0x37f;".into(),
         Wait | Fnop => String::new(),
         _ => sse(i)?,

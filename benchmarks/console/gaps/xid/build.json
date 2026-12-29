@@ -1,0 +1,8 @@
+{
+  "compiler": "c++ (Ubuntu 13.3.0-6ubuntu2~24.04.2) 13.3.0",
+  "patch_script_sha256": "603acc56a01caf844ea38d0ac6164f36c4115deb63cbcb31d2debed033bbcfb8",
+  "patched_gamepad_sha256": "72d10498e871a49630eccad0f38cb407a562df63789719be13155388c6a89268",
+  "patched_ohci_sha256": "957a04ccd5fe2b4e7c480c9e9562229e4390dd3bbca4160ca5f119c6e7576686",
+  "revision": "585c49a50af1255ab155099e06f24505f9c5a800",
+  "so_sha256": "2a77a371d84cd39e622b22c3bc141b627f288c30f5b05f610f5f509924203bb8"
+}

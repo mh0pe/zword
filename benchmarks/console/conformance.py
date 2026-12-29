@@ -102,6 +102,12 @@ int main(void) {
             s->x87_control=0x37e; s->depth=2; s->st[0]=1;
             assert(zrun(s,2)==9 && s->st[0]==1);
             """)
+        check("emms-clear-tags","xbox","0f77 c3","""
+        s->top=3;s->depth=8;s->st[3]=7.25L;s->x87_status=0x4500;s->x87_control=0xb7f;
+        s->flags=0x241;
+        assert(!zrun(s,3)&&s->depth==0&&s->top==3&&s->st[3]==7.25L);
+        assert(s->x87_status==0x4500&&s->x87_control==0xb7f&&s->flags==0x241);
+        """)
         check("sse","xbox","0f1000 0f584010 0f114020 c3","""
         for(int i=0;i<8;i++)wr32(s,i*4,0x3f800000);
         assert(!zrun(s,8));

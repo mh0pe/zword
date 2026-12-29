@@ -1,0 +1,20 @@
+{
+  "gamecube": {
+    "site": "0x8000a42c",
+    "physical": "0xa430",
+    "real_instructions": 53,
+    "physical_rfi": "0xa500",
+    "resume": "0x8000a808",
+    "msr_before": 64,
+    "msr_after": 112
+  },
+  "wii": {
+    "site": "0x8000c92c",
+    "physical": "0xc930",
+    "real_instructions": 76,
+    "physical_rfi": "0xca5c",
+    "resume": "0x8000cd74",
+    "msr_before": 64,
+    "msr_after": 112
+  }
+}

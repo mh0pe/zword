@@ -1,0 +1,3169 @@
+{
+  "xbe_sha256": "10c7c715239ce10daca8679cd693af8e4f6867a40ab729269a05ff5cef50ab47",
+  "frames": [
+    {
+      "label": "clear",
+      "colors": 1,
+      "sha256": "52416be1388812d9d5158f7d629c6836900fb56c79a3c4feffe8227193b353b9"
+    },
+    {
+      "label": "primitives",
+      "colors": 2,
+      "sha256": "a40dbafab688df38e387e22018cd786a14bc32129598c5b72a80b44a0f8d7910"
+    },
+    {
+      "label": "normal and flipped ramp",
+      "colors": 66,
+      "sha256": "35d5038a2c16df4bd78a435f8068ca50061f18ebc540bd45a4d7e7849c46fe40"
+    },
+    {
+      "label": "double scale, blend mode 1",
+      "colors": 74,
+      "sha256": "e7b6b64c01d87fc2d9b2258c478f3e6ce8a343b340320663fc63c20b01722235"
+    },
+    {
+      "label": "double scale, blend mode 2",
+      "colors": 73,
+      "sha256": "235d5ad748696746074d0042f8bc5b80f42aafc1c64573d18ae39075a4008d01"
+    },
+    {
+      "label": "double scale, blend mode 4",
+      "colors": 73,
+      "sha256": "c46cb708279a2ac5970612720495e7d890910d6c8a1b90577c2a5edccbfe9ba6"
+    },
+    {
+      "label": "RGB555",
+      "colors": 11,
+      "sha256": "238e6e21d07573ccea4440b2aab1dbe485f56964f17c28f9897228b0eab0d61e"
+    },
+    {
+      "label": "RGB565",
+      "colors": 11,
+      "sha256": "43a83b7224600b280685f4f46d5ab9a2e4f7f8f32f67a9aba8fde4899a6bee62"
+    },
+    {
+      "label": "BGR565",
+      "colors": 11,
+      "sha256": "637295b058167e34ef4dcbee8950757a3ff4562565a985e46b19287843d2dfde"
+    },
+    {
+      "label": "ARGB8888",
+      "colors": 11,
+      "sha256": "686e8710f187ef1d858e7045704aa2e8013fedb5cd2c25a2618981fd49f2fbbb"
+    },
+    {
+      "label": "RGB888",
+      "colors": 11,
+      "sha256": "686e8710f187ef1d858e7045704aa2e8013fedb5cd2c25a2618981fd49f2fbbb"
+    },
+    {
+      "label": "BGR888",
+      "colors": 11,
+      "sha256": "686e8710f187ef1d858e7045704aa2e8013fedb5cd2c25a2618981fd49f2fbbb"
+    },
+    {
+      "label": "ARGB1555",
+      "colors": 4,
+      "sha256": "6301b20f859caaaff8c51556111d0aa8525b954ac4abd742f7fae1a196ce5ce5"
+    },
+    {
+      "label": "ABGR8888",
+      "colors": 11,
+      "sha256": "686e8710f187ef1d858e7045704aa2e8013fedb5cd2c25a2618981fd49f2fbbb"
+    },
+    {
+      "label": "RGBA4444",
+      "colors": 4,
+      "sha256": "061daf7aacf4ffb923d0e10ec4f084aa0613dfdce6d2b34149244883b0a81748"
+    }
+  ],
+  "samples": [
+    {
+      "label": "CreateRGBSurface",
+      "pc": 997344,
+      "instructions": 52640,
+      "transfers": 6,
+      "pairs": 4
+    },
+    {
+      "label": "CreateSoftwareRenderer",
+      "pc": 1309888,
+      "instructions": 3275,
+      "transfers": 8,
+      "pairs": 6
+    },
+    {
+      "label": "GetRendererOutputSize",
+      "pc": 1310032,
+      "instructions": 38,
+      "transfers": 1,
+      "pairs": 1
+    },
+    {
+      "label": "CreateTexture streaming",
+      "pc": 1310288,
+      "instructions": 3440,
+      "transfers": 8,
+      "pairs": 6
+    },
+    {
+      "label": "SetRenderDrawColor",
+      "pc": 1320336,
+      "instructions": 15,
+      "transfers": 0,
+      "pairs": 0
+    },
+    {
+      "label": "RenderClear",
+      "pc": 1320688,
+      "instructions": 2931,
+      "transfers": 3,
+      "pairs": 3
+    },
+    {
+      "label": "RenderReadPixels",
+      "pc": 1330832,
+      "instructions": 62716,
+      "transfers": 1,
+      "pairs": 1
+    },
+    {
+      "label": "SetRenderDrawColor",
+      "pc": 1320336,
+      "instructions": 15,
+      "transfers": 0,
+      "pairs": 0
+    },
+    {
+      "label": "RenderDrawPoints i",
+      "pc": 1322368,
+      "instructions": 2756,
+      "transfers": 16,
+      "pairs": 13
+    },
+    {
+      "label": "RenderDrawLines i",
+      "pc": 1325088,
+      "instructions": 1970,
+      "transfers": 12,
+      "pairs": 12
+    },
+    {
+      "label": "RenderFillRects i",
+      "pc": 1328464,
+      "instructions": 2992,
+      "transfers": 12,
+      "pairs": 11
+    },
+    {
+      "label": "RenderDrawPoints f",
+      "pc": 1321120,
+      "instructions": 1565,
+      "transfers": 12,
+      "pairs": 11
+    },
+    {
+      "label": "RenderDrawLines f",
+      "pc": 1323776,
+      "instructions": 1967,
+      "transfers": 12,
+      "pairs": 12
+    },
+    {
+      "label": "RenderFillRects f",
+      "pc": 1327520,
+      "instructions": 2984,
+      "transfers": 12,
+      "pairs": 11
+    },
+    {
+      "label": "RenderReadPixels",
+      "pc": 1330832,
+      "instructions": 62716,
+      "transfers": 1,
+      "pairs": 1
+    },
+    {
+      "label": "LockTexture",
+      "pc": 1314880,
+      "instructions": 81,
+      "transfers": 1,
+      "pairs": 1
+    },
+    {
+      "label": "UnlockTexture",
+      "pc": 1315440,
+      "instructions": 29,
+      "transfers": 1,
+      "pairs": 1
+    },
+    {
+      "label": "RenderCopyF",
+      "pc": 1329360,
+      "instructions": 3415,
+      "transfers": 11,
+      "pairs": 11
+    },
+    {
+      "label": "UpdateTexture",
+      "pc": 1312464,
+      "instructions": 1584,
+      "transfers": 1,
+      "pairs": 1
+    },
+    {
+      "label": "RenderCopyExF horizontal flip",
+      "pc": 1330112,
+      "instructions": 31161,
+      "transfers": 66,
+      "pairs": 24
+    },
+    {
+      "label": "RenderReadPixels",
+      "pc": 1330832,
+      "instructions": 62716,
+      "transfers": 1,
+      "pairs": 1
+    },
+    {
+      "label": "CreateTexture target",
+      "pc": 1310288,
+      "instructions": 3441,
+      "transfers": 8,
+      "pairs": 6
+    },
+    {
+      "label": "SetRenderTarget",
+      "pc": 1315856,
+      "instructions": 947,
+      "transfers": 5,
+      "pairs": 5
+    },
+    {
+      "label": "RenderClear",
+      "pc": 1320688,
+      "instructions": 747,
+      "transfers": 3,
+      "pairs": 3
+    },
+    {
+      "label": "RenderReadPixels target",
+      "pc": 1330832,
+      "instructions": 1636,
+      "transfers": 1,
+      "pairs": 1
+    },
+    {
+      "label": "SetRenderTarget default",
+      "pc": 1315856,
+      "instructions": 841,
+      "transfers": 5,
+      "pairs": 5
+    },
+    {
+      "label": "DestroyTexture target",
+      "pc": 1311056,
+      "instructions": 969,
+      "transfers": 5,
+      "pairs": 2
+    },
+    {
+      "label": "RenderSetScale 2x",
+      "pc": 1317824,
+      "instructions": 11,
+      "transfers": 0,
+      "pairs": 0
+    },
+    {
+      "label": "SetRenderDrawColor",
+      "pc": 1320336,
+      "instructions": 15,
+      "transfers": 0,
+      "pairs": 0
+    },
+    {
+      "label": "SetRenderDrawBlendMode",
+      "pc": 1320528,
+      "instructions": 17,
+      "transfers": 0,
+      "pairs": 0
+    },
+    {
+      "label": "RenderDrawPointsF",
+      "pc": 1321120,
+      "instructions": 2847,
+      "transfers": 22,
+      "pairs": 12
+    },
+    {
+      "label": "RenderDrawLinesF",
+      "pc": 1323776,
+      "instructions": 7049,
+      "transfers": 34,
+      "pairs": 16
+    },
+    {
+      "label": "RenderFillRectsF",
+      "pc": 1327520,
+      "instructions": 3950,
+      "transfers": 15,
+      "pairs": 12
+    },
+    {
+      "label": "RenderReadPixels",
+      "pc": 1330832,
+      "instructions": 62716,
+      "transfers": 1,
+      "pairs": 1
+    },
+    {
+      "label": "SetRenderDrawBlendMode",
+      "pc": 1320528,
+      "instructions": 17,
+      "transfers": 0,
+      "pairs": 0
+    },
+    {
+      "label": "RenderDrawPointsF",
+      "pc": 1321120,
+      "instructions": 2571,
+      "transfers": 22,
+      "pairs": 12
+    },
+    {
+      "label": "RenderDrawLinesF",
+      "pc": 1323776,
+      "instructions": 5593,
+      "transfers": 33,
+      "pairs": 15
+    },
+    {
+      "label": "RenderFillRectsF",
+      "pc": 1327520,
+      "instructions": 3111,
+      "transfers": 15,
+      "pairs": 12
+    },
+    {
+      "label": "RenderReadPixels",
+      "pc": 1330832,
+      "instructions": 62716,
+      "transfers": 1,
+      "pairs": 1
+    },
+    {
+      "label": "SetRenderDrawBlendMode",
+      "pc": 1320528,
+      "instructions": 17,
+      "transfers": 0,
+      "pairs": 0
+    },
+    {
+      "label": "RenderDrawPointsF",
+      "pc": 1321120,
+      "instructions": 2515,
+      "transfers": 22,
+      "pairs": 12
+    },
+    {
+      "label": "RenderDrawLinesF",
+      "pc": 1323776,
+      "instructions": 5449,
+      "transfers": 33,
+      "pairs": 15
+    },
+    {
+      "label": "RenderFillRectsF",
+      "pc": 1327520,
+      "instructions": 3008,
+      "transfers": 15,
+      "pairs": 12
+    },
+    {
+      "label": "RenderReadPixels",
+      "pc": 1330832,
+      "instructions": 62716,
+      "transfers": 1,
+      "pairs": 1
+    },
+    {
+      "label": "RenderSetScale 1x",
+      "pc": 1317824,
+      "instructions": 11,
+      "transfers": 0,
+      "pairs": 0
+    },
+    {
+      "label": "SetRenderDrawBlendMode",
+      "pc": 1320528,
+      "instructions": 17,
+      "transfers": 0,
+      "pairs": 0
+    },
+    {
+      "label": "RenderPresent",
+      "pc": 1331344,
+      "instructions": 20,
+      "transfers": 1,
+      "pairs": 1
+    },
+    {
+      "label": "DestroyTexture",
+      "pc": 1311056,
+      "instructions": 1471,
+      "transfers": 5,
+      "pairs": 2
+    },
+    {
+      "label": "DestroyRenderer",
+      "pc": 1331584,
+      "instructions": 2274,
+      "transfers": 10,
+      "pairs": 2
+    },
+    {
+      "label": "FreeSurface",
+      "pc": 996816,
+      "instructions": 1025,
+      "transfers": 4,
+      "pairs": 1
+    },
+    {
+      "label": "CreateRGBSurface RGB555",
+      "pc": 997344,
+      "instructions": 5168,
+      "transfers": 6,
+      "pairs": 4
+    },
+    {
+      "label": "CreateSoftwareRenderer RGB555",
+      "pc": 1309888,
+      "instructions": 3275,
+      "transfers": 8,
+      "pairs": 6
+    },
+    {
+      "label": "SetRenderDrawColor",
+      "pc": 1320336,
+      "instructions": 15,
+      "transfers": 0,
+      "pairs": 0
+    },
+    {
+      "label": "RenderClear",
+      "pc": 1320688,
+      "instructions": 775,
+      "transfers": 3,
+      "pairs": 3
+    },
+    {
+      "label": "SetRenderDrawColor",
+      "pc": 1320336,
+      "instructions": 15,
+      "transfers": 0,
+      "pairs": 0
+    },
+    {
+      "label": "SetRenderDrawBlendMode",
+      "pc": 1320528,
+      "instructions": 17,
+      "transfers": 0,
+      "pairs": 0
+    },
+    {
+      "label": "RenderFillRects",
+      "pc": 1328464,
+      "instructions": 5955,
+      "transfers": 30,
+      "pairs": 17
+    },
+    {
+      "label": "RenderDrawPoints",
+      "pc": 1322368,
+      "instructions": 1754,
+      "transfers": 12,
+      "pairs": 11
+    },
+    {
+      "label": "RenderDrawLines",
+      "pc": 1325088,
+      "instructions": 2068,
+      "transfers": 11,
+      "pairs": 11
+    },
+    {
+      "label": "SetRenderDrawBlendMode",
+      "pc": 1320528,
+      "instructions": 17,
+      "transfers": 0,
+      "pairs": 0
+    },
+    {
+      "label": "RenderFillRects",
+      "pc": 1328464,
+      "instructions": 4333,
+      "transfers": 26,
+      "pairs": 15
+    },
+    {
+      "label": "RenderDrawPoints",
+      "pc": 1322368,
+      "instructions": 1738,
+      "transfers": 12,
+      "pairs": 11
+    },
+    {
+      "label": "RenderDrawLines",
+      "pc": 1325088,
+      "instructions": 2029,
+      "transfers": 11,
+      "pairs": 11
+    },
+    {
+      "label": "SetRenderDrawBlendMode",
+      "pc": 1320528,
+      "instructions": 17,
+      "transfers": 0,
+      "pairs": 0
+    },
+    {
+      "label": "RenderFillRects",
+      "pc": 1328464,
+      "instructions": 4131,
+      "transfers": 26,
+      "pairs": 15
+    },
+    {
+      "label": "RenderDrawPoints",
+      "pc": 1322368,
+      "instructions": 1713,
+      "transfers": 12,
+      "pairs": 11
+    },
+    {
+      "label": "RenderDrawLines",
+      "pc": 1325088,
+      "instructions": 2049,
+      "transfers": 11,
+      "pairs": 11
+    },
+    {
+      "label": "BlendFillRects none RGB555",
+      "pc": 1894880,
+      "instructions": 898,
+      "transfers": 16,
+      "pairs": 5
+    },
+    {
+      "label": "RenderPresent",
+      "pc": 1331344,
+      "instructions": 20,
+      "transfers": 1,
+      "pairs": 1
+    },
+    {
+      "label": "RenderReadPixels RGB555",
+      "pc": 1330832,
+      "instructions": 29716,
+      "transfers": 785,
+      "pairs": 22
+    },
+    {
+      "label": "DestroyRenderer",
+      "pc": 1331584,
+      "instructions": 1305,
+      "transfers": 9,
+      "pairs": 2
+    },
+    {
+      "label": "FreeSurface",
+      "pc": 996816,
+      "instructions": 1025,
+      "transfers": 4,
+      "pairs": 1
+    },
+    {
+      "label": "CreateRGBSurface RGB565",
+      "pc": 997344,
+      "instructions": 5232,
+      "transfers": 6,
+      "pairs": 4
+    },
+    {
+      "label": "CreateSoftwareRenderer RGB565",
+      "pc": 1309888,
+      "instructions": 3275,
+      "transfers": 8,
+      "pairs": 6
+    },
+    {
+      "label": "SetRenderDrawColor",
+      "pc": 1320336,
+      "instructions": 15,
+      "transfers": 0,
+      "pairs": 0
+    },
+    {
+      "label": "RenderClear",
+      "pc": 1320688,
+      "instructions": 775,
+      "transfers": 3,
+      "pairs": 3
+    },
+    {
+      "label": "SetRenderDrawColor",
+      "pc": 1320336,
+      "instructions": 15,
+      "transfers": 0,
+      "pairs": 0
+    },
+    {
+      "label": "SetRenderDrawBlendMode",
+      "pc": 1320528,
+      "instructions": 17,
+      "transfers": 0,
+      "pairs": 0
+    },
+    {
+      "label": "RenderFillRects",
+      "pc": 1328464,
+      "instructions": 6098,
+      "transfers": 30,
+      "pairs": 17
+    },
+    {
+      "label": "RenderDrawPoints",
+      "pc": 1322368,
+      "instructions": 1752,
+      "transfers": 12,
+      "pairs": 11
+    },
+    {
+      "label": "RenderDrawLines",
+      "pc": 1325088,
+      "instructions": 2071,
+      "transfers": 11,
+      "pairs": 11
+    },
+    {
+      "label": "SetRenderDrawBlendMode",
+      "pc": 1320528,
+      "instructions": 17,
+      "transfers": 0,
+      "pairs": 0
+    },
+    {
+      "label": "RenderFillRects",
+      "pc": 1328464,
+      "instructions": 4331,
+      "transfers": 26,
+      "pairs": 15
+    },
+    {
+      "label": "RenderDrawPoints",
+      "pc": 1322368,
+      "instructions": 1736,
+      "transfers": 12,
+      "pairs": 11
+    },
+    {
+      "label": "RenderDrawLines",
+      "pc": 1325088,
+      "instructions": 2028,
+      "transfers": 11,
+      "pairs": 11
+    },
+    {
+      "label": "SetRenderDrawBlendMode",
+      "pc": 1320528,
+      "instructions": 17,
+      "transfers": 0,
+      "pairs": 0
+    },
+    {
+      "label": "RenderFillRects",
+      "pc": 1328464,
+      "instructions": 4150,
+      "transfers": 26,
+      "pairs": 15
+    },
+    {
+      "label": "RenderDrawPoints",
+      "pc": 1322368,
+      "instructions": 1709,
+      "transfers": 12,
+      "pairs": 11
+    },
+    {
+      "label": "RenderDrawLines",
+      "pc": 1325088,
+      "instructions": 2047,
+      "transfers": 11,
+      "pairs": 11
+    },
+    {
+      "label": "BlendFillRects none RGB565",
+      "pc": 1894880,
+      "instructions": 896,
+      "transfers": 16,
+      "pairs": 5
+    },
+    {
+      "label": "RenderPresent",
+      "pc": 1331344,
+      "instructions": 20,
+      "transfers": 1,
+      "pairs": 1
+    },
+    {
+      "label": "RenderReadPixels RGB565",
+      "pc": 1330832,
+      "instructions": 6021,
+      "transfers": 17,
+      "pairs": 6
+    },
+    {
+      "label": "DestroyRenderer",
+      "pc": 1331584,
+      "instructions": 1305,
+      "transfers": 9,
+      "pairs": 2
+    },
+    {
+      "label": "FreeSurface",
+      "pc": 996816,
+      "instructions": 1025,
+      "transfers": 4,
+      "pairs": 1
+    },
+    {
+      "label": "CreateRGBSurface BGR565",
+      "pc": 997344,
+      "instructions": 5237,
+      "transfers": 6,
+      "pairs": 4
+    },
+    {
+      "label": "CreateSoftwareRenderer BGR565",
+      "pc": 1309888,
+      "instructions": 3275,
+      "transfers": 8,
+      "pairs": 6
+    },
+    {
+      "label": "SetRenderDrawColor",
+      "pc": 1320336,
+      "instructions": 15,
+      "transfers": 0,
+      "pairs": 0
+    },
+    {
+      "label": "RenderClear",
+      "pc": 1320688,
+      "instructions": 775,
+      "transfers": 3,
+      "pairs": 3
+    },
+    {
+      "label": "SetRenderDrawColor",
+      "pc": 1320336,
+      "instructions": 15,
+      "transfers": 0,
+      "pairs": 0
+    },
+    {
+      "label": "SetRenderDrawBlendMode",
+      "pc": 1320528,
+      "instructions": 17,
+      "transfers": 0,
+      "pairs": 0
+    },
+    {
+      "label": "RenderFillRects",
+      "pc": 1328464,
+      "instructions": 7879,
+      "transfers": 30,
+      "pairs": 17
+    },
+    {
+      "label": "RenderDrawPoints",
+      "pc": 1322368,
+      "instructions": 1818,
+      "transfers": 12,
+      "pairs": 11
+    },
+    {
+      "label": "RenderDrawLines",
+      "pc": 1325088,
+      "instructions": 2187,
+      "transfers": 11,
+      "pairs": 11
+    },
+    {
+      "label": "SetRenderDrawBlendMode",
+      "pc": 1320528,
+      "instructions": 17,
+      "transfers": 0,
+      "pairs": 0
+    },
+    {
+      "label": "RenderFillRects",
+      "pc": 1328464,
+      "instructions": 6171,
+      "transfers": 26,
+      "pairs": 15
+    },
+    {
+      "label": "RenderDrawPoints",
+      "pc": 1322368,
+      "instructions": 1802,
+      "transfers": 12,
+      "pairs": 11
+    },
+    {
+      "label": "RenderDrawLines",
+      "pc": 1325088,
+      "instructions": 2165,
+      "transfers": 11,
+      "pairs": 11
+    },
+    {
+      "label": "SetRenderDrawBlendMode",
+      "pc": 1320528,
+      "instructions": 17,
+      "transfers": 0,
+      "pairs": 0
+    },
+    {
+      "label": "RenderFillRects",
+      "pc": 1328464,
+      "instructions": 6133,
+      "transfers": 26,
+      "pairs": 15
+    },
+    {
+      "label": "RenderDrawPoints",
+      "pc": 1322368,
+      "instructions": 1781,
+      "transfers": 12,
+      "pairs": 11
+    },
+    {
+      "label": "RenderDrawLines",
+      "pc": 1325088,
+      "instructions": 2217,
+      "transfers": 11,
+      "pairs": 11
+    },
+    {
+      "label": "BlendFillRects none BGR565",
+      "pc": 1894880,
+      "instructions": 2286,
+      "transfers": 16,
+      "pairs": 5
+    },
+    {
+      "label": "RenderPresent",
+      "pc": 1331344,
+      "instructions": 20,
+      "transfers": 1,
+      "pairs": 1
+    },
+    {
+      "label": "RenderReadPixels BGR565",
+      "pc": 1330832,
+      "instructions": 29724,
+      "transfers": 785,
+      "pairs": 22
+    },
+    {
+      "label": "DestroyRenderer",
+      "pc": 1331584,
+      "instructions": 1305,
+      "transfers": 9,
+      "pairs": 2
+    },
+    {
+      "label": "FreeSurface",
+      "pc": 996816,
+      "instructions": 1025,
+      "transfers": 4,
+      "pairs": 1
+    },
+    {
+      "label": "CreateRGBSurface ARGB8888",
+      "pc": 997344,
+      "instructions": 8573,
+      "transfers": 6,
+      "pairs": 4
+    },
+    {
+      "label": "CreateSoftwareRenderer ARGB8888",
+      "pc": 1309888,
+      "instructions": 3275,
+      "transfers": 8,
+      "pairs": 6
+    },
+    {
+      "label": "SetRenderDrawColor",
+      "pc": 1320336,
+      "instructions": 15,
+      "transfers": 0,
+      "pairs": 0
+    },
+    {
+      "label": "RenderClear",
+      "pc": 1320688,
+      "instructions": 855,
+      "transfers": 3,
+      "pairs": 3
+    },
+    {
+      "label": "SetRenderDrawColor",
+      "pc": 1320336,
+      "instructions": 15,
+      "transfers": 0,
+      "pairs": 0
+    },
+    {
+      "label": "SetRenderDrawBlendMode",
+      "pc": 1320528,
+      "instructions": 17,
+      "transfers": 0,
+      "pairs": 0
+    },
+    {
+      "label": "RenderFillRects",
+      "pc": 1328464,
+      "instructions": 6196,
+      "transfers": 30,
+      "pairs": 17
+    },
+    {
+      "label": "RenderDrawPoints",
+      "pc": 1322368,
+      "instructions": 1744,
+      "transfers": 12,
+      "pairs": 11
+    },
+    {
+      "label": "RenderDrawLines",
+      "pc": 1325088,
+      "instructions": 2046,
+      "transfers": 11,
+      "pairs": 11
+    },
+    {
+      "label": "SetRenderDrawBlendMode",
+      "pc": 1320528,
+      "instructions": 17,
+      "transfers": 0,
+      "pairs": 0
+    },
+    {
+      "label": "RenderFillRects",
+      "pc": 1328464,
+      "instructions": 3983,
+      "transfers": 26,
+      "pairs": 15
+    },
+    {
+      "label": "RenderDrawPoints",
+      "pc": 1322368,
+      "instructions": 1720,
+      "transfers": 12,
+      "pairs": 11
+    },
+    {
+      "label": "RenderDrawLines",
+      "pc": 1325088,
+      "instructions": 1984,
+      "transfers": 11,
+      "pairs": 11
+    },
+    {
+      "label": "SetRenderDrawBlendMode",
+      "pc": 1320528,
+      "instructions": 17,
+      "transfers": 0,
+      "pairs": 0
+    },
+    {
+      "label": "RenderFillRects",
+      "pc": 1328464,
+      "instructions": 3851,
+      "transfers": 26,
+      "pairs": 15
+    },
+    {
+      "label": "RenderDrawPoints",
+      "pc": 1322368,
+      "instructions": 1699,
+      "transfers": 12,
+      "pairs": 11
+    },
+    {
+      "label": "RenderDrawLines",
+      "pc": 1325088,
+      "instructions": 2019,
+      "transfers": 11,
+      "pairs": 11
+    },
+    {
+      "label": "BlendFillRects none ARGB8888",
+      "pc": 1894880,
+      "instructions": 894,
+      "transfers": 16,
+      "pairs": 5
+    },
+    {
+      "label": "RenderPresent",
+      "pc": 1331344,
+      "instructions": 20,
+      "transfers": 1,
+      "pairs": 1
+    },
+    {
+      "label": "RenderReadPixels ARGB8888",
+      "pc": 1330832,
+      "instructions": 8128,
+      "transfers": 1,
+      "pairs": 1
+    },
+    {
+      "label": "DestroyRenderer",
+      "pc": 1331584,
+      "instructions": 1305,
+      "transfers": 9,
+      "pairs": 2
+    },
+    {
+      "label": "FreeSurface",
+      "pc": 996816,
+      "instructions": 1025,
+      "transfers": 4,
+      "pairs": 1
+    },
+    {
+      "label": "CreateRGBSurface RGB888",
+      "pc": 997344,
+      "instructions": 8330,
+      "transfers": 6,
+      "pairs": 4
+    },
+    {
+      "label": "CreateSoftwareRenderer RGB888",
+      "pc": 1309888,
+      "instructions": 3275,
+      "transfers": 8,
+      "pairs": 6
+    },
+    {
+      "label": "SetRenderDrawColor",
+      "pc": 1320336,
+      "instructions": 15,
+      "transfers": 0,
+      "pairs": 0
+    },
+    {
+      "label": "RenderClear",
+      "pc": 1320688,
+      "instructions": 855,
+      "transfers": 3,
+      "pairs": 3
+    },
+    {
+      "label": "SetRenderDrawColor",
+      "pc": 1320336,
+      "instructions": 15,
+      "transfers": 0,
+      "pairs": 0
+    },
+    {
+      "label": "SetRenderDrawBlendMode",
+      "pc": 1320528,
+      "instructions": 17,
+      "transfers": 0,
+      "pairs": 0
+    },
+    {
+      "label": "RenderFillRects",
+      "pc": 1328464,
+      "instructions": 5391,
+      "transfers": 30,
+      "pairs": 17
+    },
+    {
+      "label": "RenderDrawPoints",
+      "pc": 1322368,
+      "instructions": 1726,
+      "transfers": 12,
+      "pairs": 11
+    },
+    {
+      "label": "RenderDrawLines",
+      "pc": 1325088,
+      "instructions": 1996,
+      "transfers": 11,
+      "pairs": 11
+    },
+    {
+      "label": "SetRenderDrawBlendMode",
+      "pc": 1320528,
+      "instructions": 17,
+      "transfers": 0,
+      "pairs": 0
+    },
+    {
+      "label": "RenderFillRects",
+      "pc": 1328464,
+      "instructions": 3661,
+      "transfers": 26,
+      "pairs": 15
+    },
+    {
+      "label": "RenderDrawPoints",
+      "pc": 1322368,
+      "instructions": 1712,
+      "transfers": 12,
+      "pairs": 11
+    },
+    {
+      "label": "RenderDrawLines",
+      "pc": 1325088,
+      "instructions": 1983,
+      "transfers": 11,
+      "pairs": 11
+    },
+    {
+      "label": "SetRenderDrawBlendMode",
+      "pc": 1320528,
+      "instructions": 17,
+      "transfers": 0,
+      "pairs": 0
+    },
+    {
+      "label": "RenderFillRects",
+      "pc": 1328464,
+      "instructions": 3616,
+      "transfers": 26,
+      "pairs": 15
+    },
+    {
+      "label": "RenderDrawPoints",
+      "pc": 1322368,
+      "instructions": 1691,
+      "transfers": 12,
+      "pairs": 11
+    },
+    {
+      "label": "RenderDrawLines",
+      "pc": 1325088,
+      "instructions": 1992,
+      "transfers": 11,
+      "pairs": 11
+    },
+    {
+      "label": "BlendFillRects none RGB888",
+      "pc": 1894880,
+      "instructions": 866,
+      "transfers": 16,
+      "pairs": 5
+    },
+    {
+      "label": "RenderPresent",
+      "pc": 1331344,
+      "instructions": 20,
+      "transfers": 1,
+      "pairs": 1
+    },
+    {
+      "label": "RenderReadPixels RGB888",
+      "pc": 1330832,
+      "instructions": 5429,
+      "transfers": 17,
+      "pairs": 6
+    },
+    {
+      "label": "DestroyRenderer",
+      "pc": 1331584,
+      "instructions": 1305,
+      "transfers": 9,
+      "pairs": 2
+    },
+    {
+      "label": "FreeSurface",
+      "pc": 996816,
+      "instructions": 1025,
+      "transfers": 4,
+      "pairs": 1
+    },
+    {
+      "label": "CreateRGBSurface BGR888",
+      "pc": 997344,
+      "instructions": 8350,
+      "transfers": 6,
+      "pairs": 4
+    },
+    {
+      "label": "CreateSoftwareRenderer BGR888",
+      "pc": 1309888,
+      "instructions": 3275,
+      "transfers": 8,
+      "pairs": 6
+    },
+    {
+      "label": "SetRenderDrawColor",
+      "pc": 1320336,
+      "instructions": 15,
+      "transfers": 0,
+      "pairs": 0
+    },
+    {
+      "label": "RenderClear",
+      "pc": 1320688,
+      "instructions": 855,
+      "transfers": 3,
+      "pairs": 3
+    },
+    {
+      "label": "SetRenderDrawColor",
+      "pc": 1320336,
+      "instructions": 15,
+      "transfers": 0,
+      "pairs": 0
+    },
+    {
+      "label": "SetRenderDrawBlendMode",
+      "pc": 1320528,
+      "instructions": 17,
+      "transfers": 0,
+      "pairs": 0
+    },
+    {
+      "label": "RenderFillRects",
+      "pc": 1328464,
+      "instructions": 7868,
+      "transfers": 30,
+      "pairs": 17
+    },
+    {
+      "label": "RenderDrawPoints",
+      "pc": 1322368,
+      "instructions": 1807,
+      "transfers": 12,
+      "pairs": 11
+    },
+    {
+      "label": "RenderDrawLines",
+      "pc": 1325088,
+      "instructions": 2176,
+      "transfers": 11,
+      "pairs": 11
+    },
+    {
+      "label": "SetRenderDrawBlendMode",
+      "pc": 1320528,
+      "instructions": 17,
+      "transfers": 0,
+      "pairs": 0
+    },
+    {
+      "label": "RenderFillRects",
+      "pc": 1328464,
+      "instructions": 6172,
+      "transfers": 26,
+      "pairs": 15
+    },
+    {
+      "label": "RenderDrawPoints",
+      "pc": 1322368,
+      "instructions": 1795,
+      "transfers": 12,
+      "pairs": 11
+    },
+    {
+      "label": "RenderDrawLines",
+      "pc": 1325088,
+      "instructions": 2156,
+      "transfers": 11,
+      "pairs": 11
+    },
+    {
+      "label": "SetRenderDrawBlendMode",
+      "pc": 1320528,
+      "instructions": 17,
+      "transfers": 0,
+      "pairs": 0
+    },
+    {
+      "label": "RenderFillRects",
+      "pc": 1328464,
+      "instructions": 6122,
+      "transfers": 26,
+      "pairs": 15
+    },
+    {
+      "label": "RenderDrawPoints",
+      "pc": 1322368,
+      "instructions": 1774,
+      "transfers": 12,
+      "pairs": 11
+    },
+    {
+      "label": "RenderDrawLines",
+      "pc": 1325088,
+      "instructions": 2208,
+      "transfers": 11,
+      "pairs": 11
+    },
+    {
+      "label": "BlendFillRects none BGR888",
+      "pc": 1894880,
+      "instructions": 2275,
+      "transfers": 16,
+      "pairs": 5
+    },
+    {
+      "label": "RenderPresent",
+      "pc": 1331344,
+      "instructions": 20,
+      "transfers": 1,
+      "pairs": 1
+    },
+    {
+      "label": "RenderReadPixels BGR888",
+      "pc": 1330832,
+      "instructions": 7814,
+      "transfers": 17,
+      "pairs": 6
+    },
+    {
+      "label": "DestroyRenderer",
+      "pc": 1331584,
+      "instructions": 1305,
+      "transfers": 9,
+      "pairs": 2
+    },
+    {
+      "label": "FreeSurface",
+      "pc": 996816,
+      "instructions": 1025,
+      "transfers": 4,
+      "pairs": 1
+    },
+    {
+      "label": "CreateRGBSurface ARGB1555",
+      "pc": 997344,
+      "instructions": 5318,
+      "transfers": 6,
+      "pairs": 4
+    },
+    {
+      "label": "CreateSoftwareRenderer ARGB1555",
+      "pc": 1309888,
+      "instructions": 3275,
+      "transfers": 8,
+      "pairs": 6
+    },
+    {
+      "label": "SetRenderDrawColor",
+      "pc": 1320336,
+      "instructions": 15,
+      "transfers": 0,
+      "pairs": 0
+    },
+    {
+      "label": "RenderClear",
+      "pc": 1320688,
+      "instructions": 775,
+      "transfers": 3,
+      "pairs": 3
+    },
+    {
+      "label": "SetRenderDrawColor",
+      "pc": 1320336,
+      "instructions": 15,
+      "transfers": 0,
+      "pairs": 0
+    },
+    {
+      "label": "SetRenderDrawBlendMode",
+      "pc": 1320528,
+      "instructions": 17,
+      "transfers": 0,
+      "pairs": 0
+    },
+    {
+      "label": "RenderFillRects",
+      "pc": 1328464,
+      "instructions": 9401,
+      "transfers": 20,
+      "pairs": 13
+    },
+    {
+      "label": "RenderDrawPoints",
+      "pc": 1322368,
+      "instructions": 2768,
+      "transfers": 12,
+      "pairs": 11
+    },
+    {
+      "label": "RenderDrawLines",
+      "pc": 1325088,
+      "instructions": 2649,
+      "transfers": 11,
+      "pairs": 11
+    },
+    {
+      "label": "SetRenderDrawBlendMode",
+      "pc": 1320528,
+      "instructions": 17,
+      "transfers": 0,
+      "pairs": 0
+    },
+    {
+      "label": "RenderFillRects",
+      "pc": 1328464,
+      "instructions": 4321,
+      "transfers": 14,
+      "pairs": 11
+    },
+    {
+      "label": "RenderDrawPoints",
+      "pc": 1322368,
+      "instructions": 2779,
+      "transfers": 12,
+      "pairs": 11
+    },
+    {
+      "label": "RenderDrawLines",
+      "pc": 1325088,
+      "instructions": 2616,
+      "transfers": 11,
+      "pairs": 11
+    },
+    {
+      "label": "SetRenderDrawBlendMode",
+      "pc": 1320528,
+      "instructions": 17,
+      "transfers": 0,
+      "pairs": 0
+    },
+    {
+      "label": "RenderFillRects",
+      "pc": 1328464,
+      "instructions": 4309,
+      "transfers": 14,
+      "pairs": 11
+    },
+    {
+      "label": "RenderDrawPoints",
+      "pc": 1322368,
+      "instructions": 2766,
+      "transfers": 12,
+      "pairs": 11
+    },
+    {
+      "label": "RenderDrawLines",
+      "pc": 1325088,
+      "instructions": 2644,
+      "transfers": 11,
+      "pairs": 11
+    },
+    {
+      "label": "RenderPresent",
+      "pc": 1331344,
+      "instructions": 20,
+      "transfers": 1,
+      "pairs": 1
+    },
+    {
+      "label": "RenderReadPixels ARGB1555",
+      "pc": 1330832,
+      "instructions": 35545,
+      "transfers": 773,
+      "pairs": 6
+    },
+    {
+      "label": "DestroyRenderer",
+      "pc": 1331584,
+      "instructions": 2045,
+      "transfers": 9,
+      "pairs": 2
+    },
+    {
+      "label": "FreeSurface",
+      "pc": 996816,
+      "instructions": 1375,
+      "transfers": 4,
+      "pairs": 1
+    },
+    {
+      "label": "CreateRGBSurface ABGR8888",
+      "pc": 997344,
+      "instructions": 9099,
+      "transfers": 6,
+      "pairs": 4
+    },
+    {
+      "label": "CreateSoftwareRenderer ABGR8888",
+      "pc": 1309888,
+      "instructions": 3573,
+      "transfers": 8,
+      "pairs": 6
+    },
+    {
+      "label": "SetRenderDrawColor",
+      "pc": 1320336,
+      "instructions": 15,
+      "transfers": 0,
+      "pairs": 0
+    },
+    {
+      "label": "RenderClear",
+      "pc": 1320688,
+      "instructions": 855,
+      "transfers": 3,
+      "pairs": 3
+    },
+    {
+      "label": "SetRenderDrawColor",
+      "pc": 1320336,
+      "instructions": 15,
+      "transfers": 0,
+      "pairs": 0
+    },
+    {
+      "label": "SetRenderDrawBlendMode",
+      "pc": 1320528,
+      "instructions": 17,
+      "transfers": 0,
+      "pairs": 0
+    },
+    {
+      "label": "RenderFillRects",
+      "pc": 1328464,
+      "instructions": 9598,
+      "transfers": 30,
+      "pairs": 17
+    },
+    {
+      "label": "RenderDrawPoints",
+      "pc": 1322368,
+      "instructions": 1748,
+      "transfers": 12,
+      "pairs": 11
+    },
+    {
+      "label": "RenderDrawLines",
+      "pc": 1325088,
+      "instructions": 2278,
+      "transfers": 11,
+      "pairs": 11
+    },
+    {
+      "label": "SetRenderDrawBlendMode",
+      "pc": 1320528,
+      "instructions": 17,
+      "transfers": 0,
+      "pairs": 0
+    },
+    {
+      "label": "RenderFillRects",
+      "pc": 1328464,
+      "instructions": 7116,
+      "transfers": 26,
+      "pairs": 15
+    },
+    {
+      "label": "RenderDrawPoints",
+      "pc": 1322368,
+      "instructions": 1718,
+      "transfers": 12,
+      "pairs": 11
+    },
+    {
+      "label": "RenderDrawLines",
+      "pc": 1325088,
+      "instructions": 2227,
+      "transfers": 11,
+      "pairs": 11
+    },
+    {
+      "label": "SetRenderDrawBlendMode",
+      "pc": 1320528,
+      "instructions": 17,
+      "transfers": 0,
+      "pairs": 0
+    },
+    {
+      "label": "RenderFillRects",
+      "pc": 1328464,
+      "instructions": 7263,
+      "transfers": 26,
+      "pairs": 15
+    },
+    {
+      "label": "RenderDrawPoints",
+      "pc": 1322368,
+      "instructions": 1695,
+      "transfers": 12,
+      "pairs": 11
+    },
+    {
+      "label": "RenderDrawLines",
+      "pc": 1325088,
+      "instructions": 2295,
+      "transfers": 11,
+      "pairs": 11
+    },
+    {
+      "label": "BlendFillRects none ABGR8888",
+      "pc": 1894880,
+      "instructions": 2590,
+      "transfers": 16,
+      "pairs": 5
+    },
+    {
+      "label": "RenderPresent",
+      "pc": 1331344,
+      "instructions": 20,
+      "transfers": 1,
+      "pairs": 1
+    },
+    {
+      "label": "RenderReadPixels ABGR8888",
+      "pc": 1330832,
+      "instructions": 9036,
+      "transfers": 17,
+      "pairs": 6
+    },
+    {
+      "label": "DestroyRenderer",
+      "pc": 1331584,
+      "instructions": 1750,
+      "transfers": 9,
+      "pairs": 2
+    },
+    {
+      "label": "FreeSurface",
+      "pc": 996816,
+      "instructions": 1014,
+      "transfers": 4,
+      "pairs": 1
+    },
+    {
+      "label": "CreateRGBSurface RGBA4444",
+      "pc": 997344,
+      "instructions": 5486,
+      "transfers": 6,
+      "pairs": 4
+    },
+    {
+      "label": "CreateSoftwareRenderer RGBA4444",
+      "pc": 1309888,
+      "instructions": 3471,
+      "transfers": 8,
+      "pairs": 6
+    },
+    {
+      "label": "SetRenderDrawColor",
+      "pc": 1320336,
+      "instructions": 15,
+      "transfers": 0,
+      "pairs": 0
+    },
+    {
+      "label": "RenderClear",
+      "pc": 1320688,
+      "instructions": 775,
+      "transfers": 3,
+      "pairs": 3
+    },
+    {
+      "label": "SetRenderDrawColor",
+      "pc": 1320336,
+      "instructions": 15,
+      "transfers": 0,
+      "pairs": 0
+    },
+    {
+      "label": "SetRenderDrawBlendMode",
+      "pc": 1320528,
+      "instructions": 17,
+      "transfers": 0,
+      "pairs": 0
+    },
+    {
+      "label": "RenderFillRects",
+      "pc": 1328464,
+      "instructions": 5701,
+      "transfers": 18,
+      "pairs": 13
+    },
+    {
+      "label": "RenderDrawPoints",
+      "pc": 1322368,
+      "instructions": 2739,
+      "transfers": 12,
+      "pairs": 11
+    },
+    {
+      "label": "RenderDrawLines",
+      "pc": 1325088,
+      "instructions": 2699,
+      "transfers": 11,
+      "pairs": 11
+    },
+    {
+      "label": "SetRenderDrawBlendMode",
+      "pc": 1320528,
+      "instructions": 17,
+      "transfers": 0,
+      "pairs": 0
+    },
+    {
+      "label": "RenderFillRects",
+      "pc": 1328464,
+      "instructions": 4360,
+      "transfers": 14,
+      "pairs": 11
+    },
+    {
+      "label": "RenderDrawPoints",
+      "pc": 1322368,
+      "instructions": 2739,
+      "transfers": 12,
+      "pairs": 11
+    },
+    {
+      "label": "RenderDrawLines",
+      "pc": 1325088,
+      "instructions": 2685,
+      "transfers": 11,
+      "pairs": 11
+    },
+    {
+      "label": "SetRenderDrawBlendMode",
+      "pc": 1320528,
+      "instructions": 17,
+      "transfers": 0,
+      "pairs": 0
+    },
+    {
+      "label": "RenderFillRects",
+      "pc": 1328464,
+      "instructions": 4348,
+      "transfers": 14,
+      "pairs": 11
+    },
+    {
+      "label": "RenderDrawPoints",
+      "pc": 1322368,
+      "instructions": 2726,
+      "transfers": 12,
+      "pairs": 11
+    },
+    {
+      "label": "RenderDrawLines",
+      "pc": 1325088,
+      "instructions": 2741,
+      "transfers": 11,
+      "pairs": 11
+    },
+    {
+      "label": "RenderPresent",
+      "pc": 1331344,
+      "instructions": 20,
+      "transfers": 1,
+      "pairs": 1
+    },
+    {
+      "label": "RenderReadPixels RGBA4444",
+      "pc": 1330832,
+      "instructions": 35513,
+      "transfers": 773,
+      "pairs": 7
+    },
+    {
+      "label": "DestroyRenderer",
+      "pc": 1331584,
+      "instructions": 1849,
+      "transfers": 9,
+      "pairs": 2
+    },
+    {
+      "label": "FreeSurface",
+      "pc": 996816,
+      "instructions": 1375,
+      "transfers": 4,
+      "pairs": 1
+    }
+  ],
+  "transfers": 5311,
+  "pairs": 225,
+  "sites": 99,
+  "services": {
+    "54": 962,
+    "128": 1,
+    "103": 1,
+    "184": 1,
+    "291": 10,
+    "277": 3,
+    "294": 3
+  },
+  "instructions": 1104570,
+  "observations": [
+    {
+      "site": 997249,
+      "kind": "jump",
+      "target": 997256,
+      "count": 1
+    },
+    {
+      "site": 997249,
+      "kind": "jump",
+      "target": 997274,
+      "count": 1
+    },
+    {
+      "site": 997249,
+      "kind": "jump",
+      "target": 997285,
+      "count": 2
+    },
+    {
+      "site": 997249,
+      "kind": "jump",
+      "target": 997306,
+      "count": 6
+    },
+    {
+      "site": 999035,
+      "kind": "call",
+      "target": 1529504,
+      "count": 4
+    },
+    {
+      "site": 1003985,
+      "kind": "call",
+      "target": 1529504,
+      "count": 8
+    },
+    {
+      "site": 1237564,
+      "kind": "call",
+      "target": 832400,
+      "count": 133
+    },
+    {
+      "site": 1237634,
+      "kind": "call",
+      "target": 844816,
+      "count": 97
+    },
+    {
+      "site": 1237709,
+      "kind": "call",
+      "target": 844960,
+      "count": 11
+    },
+    {
+      "site": 1237769,
+      "kind": "call",
+      "target": 839152,
+      "count": 239
+    },
+    {
+      "site": 1242979,
+      "kind": "jump",
+      "target": 1242986,
+      "count": 7
+    },
+    {
+      "site": 1242979,
+      "kind": "jump",
+      "target": 1243000,
+      "count": 4
+    },
+    {
+      "site": 1242979,
+      "kind": "jump",
+      "target": 1243004,
+      "count": 14
+    },
+    {
+      "site": 1242979,
+      "kind": "jump",
+      "target": 1243021,
+      "count": 2
+    },
+    {
+      "site": 1242979,
+      "kind": "jump",
+      "target": 1243073,
+      "count": 2
+    },
+    {
+      "site": 1243146,
+      "kind": "jump",
+      "target": 1243163,
+      "count": 4
+    },
+    {
+      "site": 1243146,
+      "kind": "jump",
+      "target": 1243224,
+      "count": 12
+    },
+    {
+      "site": 1243146,
+      "kind": "jump",
+      "target": 1243699,
+      "count": 1
+    },
+    {
+      "site": 1271570,
+      "kind": "jump",
+      "target": 1271738,
+      "count": 11
+    },
+    {
+      "site": 1271570,
+      "kind": "jump",
+      "target": 1271777,
+      "count": 5
+    },
+    {
+      "site": 1308077,
+      "kind": "call",
+      "target": 1558768,
+      "count": 10
+    },
+    {
+      "site": 1308302,
+      "kind": "call",
+      "target": 1557296,
+      "count": 10
+    },
+    {
+      "site": 1310113,
+      "kind": "jump",
+      "target": 1557296,
+      "count": 1
+    },
+    {
+      "site": 1310794,
+      "kind": "call",
+      "target": 1557408,
+      "count": 2
+    },
+    {
+      "site": 1311400,
+      "kind": "call",
+      "target": 1562304,
+      "count": 2
+    },
+    {
+      "site": 1312904,
+      "kind": "call",
+      "target": 1557600,
+      "count": 1
+    },
+    {
+      "site": 1315397,
+      "kind": "call",
+      "target": 1557760,
+      "count": 1
+    },
+    {
+      "site": 1315710,
+      "kind": "call",
+      "target": 1557824,
+      "count": 1
+    },
+    {
+      "site": 1316150,
+      "kind": "call",
+      "target": 1557840,
+      "count": 2
+    },
+    {
+      "site": 1316801,
+      "kind": "call",
+      "target": 1558768,
+      "count": 2
+    },
+    {
+      "site": 1317115,
+      "kind": "call",
+      "target": 1557888,
+      "count": 110
+    },
+    {
+      "site": 1317486,
+      "kind": "call",
+      "target": 1558768,
+      "count": 92
+    },
+    {
+      "site": 1320904,
+      "kind": "call",
+      "target": 1558768,
+      "count": 11
+    },
+    {
+      "site": 1321426,
+      "kind": "call",
+      "target": 1558096,
+      "count": 3
+    },
+    {
+      "site": 1321498,
+      "kind": "call",
+      "target": 1558768,
+      "count": 3
+    },
+    {
+      "site": 1323662,
+      "kind": "call",
+      "target": 1557904,
+      "count": 29
+    },
+    {
+      "site": 1324294,
+      "kind": "call",
+      "target": 1557904,
+      "count": 3
+    },
+    {
+      "site": 1324383,
+      "kind": "call",
+      "target": 1558096,
+      "count": 3
+    },
+    {
+      "site": 1324483,
+      "kind": "call",
+      "target": 1558768,
+      "count": 3
+    },
+    {
+      "site": 1326366,
+      "kind": "call",
+      "target": 1557904,
+      "count": 29
+    },
+    {
+      "site": 1327774,
+      "kind": "call",
+      "target": 1558096,
+      "count": 4
+    },
+    {
+      "site": 1328730,
+      "kind": "call",
+      "target": 1558096,
+      "count": 28
+    },
+    {
+      "site": 1329890,
+      "kind": "call",
+      "target": 1558368,
+      "count": 1
+    },
+    {
+      "site": 1330792,
+      "kind": "call",
+      "target": 1558544,
+      "count": 1
+    },
+    {
+      "site": 1331331,
+      "kind": "call",
+      "target": 1562096,
+      "count": 16
+    },
+    {
+      "site": 1331578,
+      "kind": "jump",
+      "target": 1562272,
+      "count": 10
+    },
+    {
+      "site": 1331911,
+      "kind": "jump",
+      "target": 1557216,
+      "count": 10
+    },
+    {
+      "site": 1333833,
+      "kind": "call",
+      "target": 1557888,
+      "count": 98
+    },
+    {
+      "site": 1529806,
+      "kind": "call",
+      "target": 1725840,
+      "count": 1
+    },
+    {
+      "site": 1529806,
+      "kind": "call",
+      "target": 1745888,
+      "count": 2
+    },
+    {
+      "site": 1529806,
+      "kind": "call",
+      "target": 1757856,
+      "count": 2
+    },
+    {
+      "site": 1529806,
+      "kind": "call",
+      "target": 1759200,
+      "count": 1
+    },
+    {
+      "site": 1529806,
+      "kind": "call",
+      "target": 1764752,
+      "count": 1
+    },
+    {
+      "site": 1529806,
+      "kind": "call",
+      "target": 1778896,
+      "count": 1
+    },
+    {
+      "site": 1529806,
+      "kind": "call",
+      "target": 1779888,
+      "count": 2
+    },
+    {
+      "site": 1529806,
+      "kind": "call",
+      "target": 1815216,
+      "count": 1
+    },
+    {
+      "site": 1529806,
+      "kind": "call",
+      "target": 1838176,
+      "count": 1
+    },
+    {
+      "site": 1559045,
+      "kind": "jump",
+      "target": 1558900,
+      "count": 11
+    },
+    {
+      "site": 1559045,
+      "kind": "jump",
+      "target": 1559026,
+      "count": 98
+    },
+    {
+      "site": 1559045,
+      "kind": "jump",
+      "target": 1559052,
+      "count": 110
+    },
+    {
+      "site": 1559045,
+      "kind": "jump",
+      "target": 1559068,
+      "count": 38
+    },
+    {
+      "site": 1559045,
+      "kind": "jump",
+      "target": 1559145,
+      "count": 100
+    },
+    {
+      "site": 1559045,
+      "kind": "jump",
+      "target": 1559213,
+      "count": 1
+    },
+    {
+      "site": 1559045,
+      "kind": "jump",
+      "target": 1559426,
+      "count": 1
+    },
+    {
+      "site": 1559045,
+      "kind": "jump",
+      "target": 1559881,
+      "count": 29
+    },
+    {
+      "site": 1559045,
+      "kind": "jump",
+      "target": 1559961,
+      "count": 32
+    },
+    {
+      "site": 1747265,
+      "kind": "jump",
+      "target": 1747280,
+      "count": 24
+    },
+    {
+      "site": 1747314,
+      "kind": "jump",
+      "target": 1747392,
+      "count": 96
+    },
+    {
+      "site": 1747508,
+      "kind": "jump",
+      "target": 1747648,
+      "count": 96
+    },
+    {
+      "site": 1747838,
+      "kind": "jump",
+      "target": 1747920,
+      "count": 96
+    },
+    {
+      "site": 1748036,
+      "kind": "jump",
+      "target": 1748176,
+      "count": 96
+    },
+    {
+      "site": 1748366,
+      "kind": "jump",
+      "target": 1748448,
+      "count": 96
+    },
+    {
+      "site": 1748564,
+      "kind": "jump",
+      "target": 1748704,
+      "count": 96
+    },
+    {
+      "site": 1748894,
+      "kind": "jump",
+      "target": 1748976,
+      "count": 96
+    },
+    {
+      "site": 1749092,
+      "kind": "jump",
+      "target": 1749232,
+      "count": 96
+    },
+    {
+      "site": 1749422,
+      "kind": "jump",
+      "target": 1749504,
+      "count": 96
+    },
+    {
+      "site": 1749620,
+      "kind": "jump",
+      "target": 1749760,
+      "count": 96
+    },
+    {
+      "site": 1749950,
+      "kind": "jump",
+      "target": 1750032,
+      "count": 96
+    },
+    {
+      "site": 1750148,
+      "kind": "jump",
+      "target": 1750288,
+      "count": 96
+    },
+    {
+      "site": 1750478,
+      "kind": "jump",
+      "target": 1750560,
+      "count": 96
+    },
+    {
+      "site": 1750676,
+      "kind": "jump",
+      "target": 1750816,
+      "count": 96
+    },
+    {
+      "site": 1751006,
+      "kind": "jump",
+      "target": 1751088,
+      "count": 96
+    },
+    {
+      "site": 1751204,
+      "kind": "jump",
+      "target": 1751344,
+      "count": 96
+    },
+    {
+      "site": 1758132,
+      "kind": "jump",
+      "target": 1758196,
+      "count": 768
+    },
+    {
+      "site": 1758381,
+      "kind": "jump",
+      "target": 1758464,
+      "count": 768
+    },
+    {
+      "site": 1759331,
+      "kind": "jump",
+      "target": 1759344,
+      "count": 12
+    },
+    {
+      "site": 1764935,
+      "kind": "jump",
+      "target": 1764944,
+      "count": 8
+    },
+    {
+      "site": 1779080,
+      "kind": "jump",
+      "target": 1779088,
+      "count": 12
+    },
+    {
+      "site": 1780045,
+      "kind": "jump",
+      "target": 1780064,
+      "count": 12
+    },
+    {
+      "site": 1780577,
+      "kind": "jump",
+      "target": 1780592,
+      "count": 12
+    },
+    {
+      "site": 1876213,
+      "kind": "jump",
+      "target": 1876217,
+      "count": 3
+    },
+    {
+      "site": 1876213,
+      "kind": "jump",
+      "target": 1876329,
+      "count": 3
+    },
+    {
+      "site": 1876213,
+      "kind": "jump",
+      "target": 1876441,
+      "count": 3
+    },
+    {
+      "site": 1876213,
+      "kind": "jump",
+      "target": 1876553,
+      "count": 3
+    },
+    {
+      "site": 1876825,
+      "kind": "jump",
+      "target": 1876829,
+      "count": 3
+    },
+    {
+      "site": 1876825,
+      "kind": "jump",
+      "target": 1876934,
+      "count": 3
+    },
+    {
+      "site": 1876825,
+      "kind": "jump",
+      "target": 1877039,
+      "count": 3
+    },
+    {
+      "site": 1876825,
+      "kind": "jump",
+      "target": 1877144,
+      "count": 3
+    },
+    {
+      "site": 1877408,
+      "kind": "jump",
+      "target": 1877412,
+      "count": 3
+    },
+    {
+      "site": 1877408,
+      "kind": "jump",
+      "target": 1877510,
+      "count": 3
+    },
+    {
+      "site": 1877408,
+      "kind": "jump",
+      "target": 1877608,
+      "count": 3
+    },
+    {
+      "site": 1877408,
+      "kind": "jump",
+      "target": 1877706,
+      "count": 3
+    },
+    {
+      "site": 1877950,
+      "kind": "jump",
+      "target": 1877952,
+      "count": 3
+    },
+    {
+      "site": 1877950,
+      "kind": "jump",
+      "target": 1877958,
+      "count": 3
+    },
+    {
+      "site": 1877950,
+      "kind": "jump",
+      "target": 1877964,
+      "count": 3
+    },
+    {
+      "site": 1877950,
+      "kind": "jump",
+      "target": 1877970,
+      "count": 3
+    },
+    {
+      "site": 1878224,
+      "kind": "jump",
+      "target": 1878228,
+      "count": 3
+    },
+    {
+      "site": 1878224,
+      "kind": "jump",
+      "target": 1878351,
+      "count": 3
+    },
+    {
+      "site": 1878224,
+      "kind": "jump",
+      "target": 1878474,
+      "count": 3
+    },
+    {
+      "site": 1878224,
+      "kind": "jump",
+      "target": 1878597,
+      "count": 3
+    },
+    {
+      "site": 1878889,
+      "kind": "jump",
+      "target": 1878893,
+      "count": 3
+    },
+    {
+      "site": 1878889,
+      "kind": "jump",
+      "target": 1879001,
+      "count": 3
+    },
+    {
+      "site": 1878889,
+      "kind": "jump",
+      "target": 1879109,
+      "count": 3
+    },
+    {
+      "site": 1878889,
+      "kind": "jump",
+      "target": 1879217,
+      "count": 3
+    },
+    {
+      "site": 1879490,
+      "kind": "jump",
+      "target": 1879494,
+      "count": 3
+    },
+    {
+      "site": 1879490,
+      "kind": "jump",
+      "target": 1879593,
+      "count": 3
+    },
+    {
+      "site": 1879490,
+      "kind": "jump",
+      "target": 1879692,
+      "count": 3
+    },
+    {
+      "site": 1879490,
+      "kind": "jump",
+      "target": 1879791,
+      "count": 3
+    },
+    {
+      "site": 1880030,
+      "kind": "jump",
+      "target": 1880032,
+      "count": 3
+    },
+    {
+      "site": 1880030,
+      "kind": "jump",
+      "target": 1880038,
+      "count": 3
+    },
+    {
+      "site": 1880030,
+      "kind": "jump",
+      "target": 1880044,
+      "count": 3
+    },
+    {
+      "site": 1880030,
+      "kind": "jump",
+      "target": 1880050,
+      "count": 3
+    },
+    {
+      "site": 1880312,
+      "kind": "jump",
+      "target": 1880316,
+      "count": 3
+    },
+    {
+      "site": 1880312,
+      "kind": "jump",
+      "target": 1880395,
+      "count": 3
+    },
+    {
+      "site": 1880312,
+      "kind": "jump",
+      "target": 1880474,
+      "count": 3
+    },
+    {
+      "site": 1880312,
+      "kind": "jump",
+      "target": 1880553,
+      "count": 3
+    },
+    {
+      "site": 1880789,
+      "kind": "jump",
+      "target": 1880793,
+      "count": 3
+    },
+    {
+      "site": 1880789,
+      "kind": "jump",
+      "target": 1880856,
+      "count": 3
+    },
+    {
+      "site": 1880789,
+      "kind": "jump",
+      "target": 1880919,
+      "count": 3
+    },
+    {
+      "site": 1880789,
+      "kind": "jump",
+      "target": 1880982,
+      "count": 3
+    },
+    {
+      "site": 1881183,
+      "kind": "jump",
+      "target": 1881187,
+      "count": 3
+    },
+    {
+      "site": 1881183,
+      "kind": "jump",
+      "target": 1881258,
+      "count": 3
+    },
+    {
+      "site": 1881183,
+      "kind": "jump",
+      "target": 1881329,
+      "count": 3
+    },
+    {
+      "site": 1881183,
+      "kind": "jump",
+      "target": 1881400,
+      "count": 3
+    },
+    {
+      "site": 1881582,
+      "kind": "jump",
+      "target": 1881584,
+      "count": 3
+    },
+    {
+      "site": 1881582,
+      "kind": "jump",
+      "target": 1881589,
+      "count": 3
+    },
+    {
+      "site": 1881582,
+      "kind": "jump",
+      "target": 1881594,
+      "count": 3
+    },
+    {
+      "site": 1881582,
+      "kind": "jump",
+      "target": 1881599,
+      "count": 3
+    },
+    {
+      "site": 1881860,
+      "kind": "jump",
+      "target": 1881864,
+      "count": 3
+    },
+    {
+      "site": 1881860,
+      "kind": "jump",
+      "target": 1881979,
+      "count": 3
+    },
+    {
+      "site": 1881860,
+      "kind": "jump",
+      "target": 1882094,
+      "count": 33
+    },
+    {
+      "site": 1881860,
+      "kind": "jump",
+      "target": 1882209,
+      "count": 3
+    },
+    {
+      "site": 1882481,
+      "kind": "jump",
+      "target": 1882485,
+      "count": 3
+    },
+    {
+      "site": 1882481,
+      "kind": "jump",
+      "target": 1882567,
+      "count": 3
+    },
+    {
+      "site": 1882481,
+      "kind": "jump",
+      "target": 1882649,
+      "count": 33
+    },
+    {
+      "site": 1882481,
+      "kind": "jump",
+      "target": 1882731,
+      "count": 3
+    },
+    {
+      "site": 1882980,
+      "kind": "jump",
+      "target": 1882984,
+      "count": 3
+    },
+    {
+      "site": 1882980,
+      "kind": "jump",
+      "target": 1883066,
+      "count": 3
+    },
+    {
+      "site": 1882980,
+      "kind": "jump",
+      "target": 1883148,
+      "count": 33
+    },
+    {
+      "site": 1882980,
+      "kind": "jump",
+      "target": 1883230,
+      "count": 3
+    },
+    {
+      "site": 1883454,
+      "kind": "jump",
+      "target": 1883456,
+      "count": 3
+    },
+    {
+      "site": 1883454,
+      "kind": "jump",
+      "target": 1883461,
+      "count": 3
+    },
+    {
+      "site": 1883454,
+      "kind": "jump",
+      "target": 1883466,
+      "count": 3
+    },
+    {
+      "site": 1883454,
+      "kind": "jump",
+      "target": 1883471,
+      "count": 3
+    },
+    {
+      "site": 1883744,
+      "kind": "jump",
+      "target": 1883748,
+      "count": 3
+    },
+    {
+      "site": 1883744,
+      "kind": "jump",
+      "target": 1883972,
+      "count": 3
+    },
+    {
+      "site": 1883744,
+      "kind": "jump",
+      "target": 1884196,
+      "count": 3
+    },
+    {
+      "site": 1883744,
+      "kind": "jump",
+      "target": 1884420,
+      "count": 3
+    },
+    {
+      "site": 1884848,
+      "kind": "jump",
+      "target": 1884852,
+      "count": 3
+    },
+    {
+      "site": 1884848,
+      "kind": "jump",
+      "target": 1885074,
+      "count": 3
+    },
+    {
+      "site": 1884848,
+      "kind": "jump",
+      "target": 1885296,
+      "count": 3
+    },
+    {
+      "site": 1884848,
+      "kind": "jump",
+      "target": 1885518,
+      "count": 3
+    },
+    {
+      "site": 1885904,
+      "kind": "jump",
+      "target": 1885908,
+      "count": 3
+    },
+    {
+      "site": 1885904,
+      "kind": "jump",
+      "target": 1886110,
+      "count": 3
+    },
+    {
+      "site": 1885904,
+      "kind": "jump",
+      "target": 1886316,
+      "count": 3
+    },
+    {
+      "site": 1885904,
+      "kind": "jump",
+      "target": 1886522,
+      "count": 3
+    },
+    {
+      "site": 1886880,
+      "kind": "jump",
+      "target": 1886884,
+      "count": 3
+    },
+    {
+      "site": 1886880,
+      "kind": "jump",
+      "target": 1887088,
+      "count": 3
+    },
+    {
+      "site": 1886880,
+      "kind": "jump",
+      "target": 1887292,
+      "count": 3
+    },
+    {
+      "site": 1886880,
+      "kind": "jump",
+      "target": 1887496,
+      "count": 3
+    },
+    {
+      "site": 1887857,
+      "kind": "jump",
+      "target": 1887861,
+      "count": 3
+    },
+    {
+      "site": 1887857,
+      "kind": "jump",
+      "target": 1888069,
+      "count": 3
+    },
+    {
+      "site": 1887857,
+      "kind": "jump",
+      "target": 1888277,
+      "count": 3
+    },
+    {
+      "site": 1887857,
+      "kind": "jump",
+      "target": 1888485,
+      "count": 3
+    },
+    {
+      "site": 1888836,
+      "kind": "jump",
+      "target": 1888840,
+      "count": 3
+    },
+    {
+      "site": 1888836,
+      "kind": "jump",
+      "target": 1888903,
+      "count": 3
+    },
+    {
+      "site": 1888836,
+      "kind": "jump",
+      "target": 1888966,
+      "count": 3
+    },
+    {
+      "site": 1888836,
+      "kind": "jump",
+      "target": 1889029,
+      "count": 3
+    },
+    {
+      "site": 1889249,
+      "kind": "jump",
+      "target": 1889253,
+      "count": 3
+    },
+    {
+      "site": 1889249,
+      "kind": "jump",
+      "target": 1889459,
+      "count": 3
+    },
+    {
+      "site": 1889249,
+      "kind": "jump",
+      "target": 1889665,
+      "count": 3
+    },
+    {
+      "site": 1889249,
+      "kind": "jump",
+      "target": 1889871,
+      "count": 3
+    },
+    {
+      "site": 1890228,
+      "kind": "jump",
+      "target": 1890232,
+      "count": 3
+    },
+    {
+      "site": 1890228,
+      "kind": "jump",
+      "target": 1890294,
+      "count": 3
+    },
+    {
+      "site": 1890228,
+      "kind": "jump",
+      "target": 1890356,
+      "count": 3
+    },
+    {
+      "site": 1890228,
+      "kind": "jump",
+      "target": 1890418,
+      "count": 3
+    },
+    {
+      "site": 1890771,
+      "kind": "jump",
+      "target": 1890775,
+      "count": 3
+    },
+    {
+      "site": 1890771,
+      "kind": "jump",
+      "target": 1891093,
+      "count": 3
+    },
+    {
+      "site": 1890771,
+      "kind": "jump",
+      "target": 1891411,
+      "count": 3
+    },
+    {
+      "site": 1890771,
+      "kind": "jump",
+      "target": 1891729,
+      "count": 3
+    },
+    {
+      "site": 1892195,
+      "kind": "jump",
+      "target": 1892199,
+      "count": 3
+    },
+    {
+      "site": 1892195,
+      "kind": "jump",
+      "target": 1892445,
+      "count": 3
+    },
+    {
+      "site": 1892195,
+      "kind": "jump",
+      "target": 1892691,
+      "count": 3
+    },
+    {
+      "site": 1892195,
+      "kind": "jump",
+      "target": 1892937,
+      "count": 3
+    },
+    {
+      "site": 1893331,
+      "kind": "jump",
+      "target": 1893335,
+      "count": 3
+    },
+    {
+      "site": 1893331,
+      "kind": "jump",
+      "target": 1893597,
+      "count": 3
+    },
+    {
+      "site": 1893331,
+      "kind": "jump",
+      "target": 1893859,
+      "count": 3
+    },
+    {
+      "site": 1893331,
+      "kind": "jump",
+      "target": 1894121,
+      "count": 3
+    },
+    {
+      "site": 1894527,
+      "kind": "jump",
+      "target": 1894531,
+      "count": 3
+    },
+    {
+      "site": 1894527,
+      "kind": "jump",
+      "target": 1894606,
+      "count": 3
+    },
+    {
+      "site": 1894527,
+      "kind": "jump",
+      "target": 1894681,
+      "count": 3
+    },
+    {
+      "site": 1894527,
+      "kind": "jump",
+      "target": 1894764,
+      "count": 3
+    },
+    {
+      "site": 1895217,
+      "kind": "call",
+      "target": 1875984,
+      "count": 16
+    },
+    {
+      "site": 1895217,
+      "kind": "call",
+      "target": 1878000,
+      "count": 16
+    },
+    {
+      "site": 1895217,
+      "kind": "call",
+      "target": 1880080,
+      "count": 16
+    },
+    {
+      "site": 1895217,
+      "kind": "call",
+      "target": 1881632,
+      "count": 37
+    },
+    {
+      "site": 1895217,
+      "kind": "call",
+      "target": 1883504,
+      "count": 32
+    },
+    {
+      "site": 1895217,
+      "kind": "call",
+      "target": 1890512,
+      "count": 40
+    },
+    {
+      "site": 1900769,
+      "kind": "call",
+      "target": 1895776,
+      "count": 6
+    },
+    {
+      "site": 1900769,
+      "kind": "call",
+      "target": 1896288,
+      "count": 6
+    },
+    {
+      "site": 1900769,
+      "kind": "call",
+      "target": 1896800,
+      "count": 6
+    },
+    {
+      "site": 1900769,
+      "kind": "call",
+      "target": 1897184,
+      "count": 6
+    },
+    {
+      "site": 1900769,
+      "kind": "call",
+      "target": 1897632,
+      "count": 12
+    },
+    {
+      "site": 1900769,
+      "kind": "call",
+      "target": 1899280,
+      "count": 18
+    },
+    {
+      "site": 1901280,
+      "kind": "call",
+      "target": 1901456,
+      "count": 6
+    },
+    {
+      "site": 1901280,
+      "kind": "call",
+      "target": 1905472,
+      "count": 3
+    },
+    {
+      "site": 1901280,
+      "kind": "call",
+      "target": 1909616,
+      "count": 6
+    },
+    {
+      "site": 1901280,
+      "kind": "call",
+      "target": 1915104,
+      "count": 6
+    },
+    {
+      "site": 1901280,
+      "kind": "call",
+      "target": 1918976,
+      "count": 3
+    },
+    {
+      "site": 1901280,
+      "kind": "call",
+      "target": 1922544,
+      "count": 3
+    },
+    {
+      "site": 1901280,
+      "kind": "call",
+      "target": 1929104,
+      "count": 3
+    },
+    {
+      "site": 1934588,
+      "kind": "jump",
+      "target": 1934616,
+      "count": 2
+    },
+    {
+      "site": 1934855,
+      "kind": "jump",
+      "target": 1934762,
+      "count": 4
+    },
+    {
+      "site": 1935251,
+      "kind": "call",
+      "target": 1937312,
+      "count": 2
+    },
+    {
+      "site": 1941644,
+      "kind": "jump",
+      "target": 1941651,
+      "count": 2
+    }
+  ]
+}

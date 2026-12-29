@@ -1,0 +1,57 @@
+{
+  "so_sha256": "2a77a371d84cd39e622b22c3bc141b627f288c30f5b05f610f5f509924203bb8",
+  "init": 0,
+  "port_before_off_on_reset": [
+    "0x10101",
+    "0x10100",
+    "0x10101",
+    "0x110103"
+  ],
+  "enumeration_frames": 10,
+  "port": 1,
+  "address": 1,
+  "configuration": 1,
+  "descriptors": {
+    "device": "12011001000000405e040202000101020301",
+    "configuration": "0902200001010080320904000002584200000705820320000407050203200004",
+    "xid": "1042000101011406ffffffffffffffff",
+    "capabilities": "0014ffffffffffffffffffffffffffffffffffff"
+  },
+  "samples": {
+    "idle": {
+      "length": 20,
+      "interrupt_in": "0014000000000000000000000000000000000000",
+      "frame": 23
+    },
+    "positive": {
+      "length": 20,
+      "interrupt_in": "001400000000000000000000ff7f004000000000",
+      "frame": 28
+    },
+    "negative": {
+      "length": 20,
+      "interrupt_in": "001400000000000000000000008000c000000000",
+      "frame": 33
+    },
+    "start_and_A": {
+      "length": 20,
+      "interrupt_in": "00141000ff000000000000000000000000000000",
+      "frame": 38
+    },
+    "release": {
+      "length": 20,
+      "interrupt_in": "0014000000000000000000000000000000000000",
+      "frame": 43
+    }
+  },
+  "length_or_usb_error": {
+    "short_interrupt": 8,
+    "short_control": 8,
+    "oversize_control": -3,
+    "wrong_endpoint": -3,
+    "zero_interrupt": -3,
+    "recovered": 20
+  },
+  "frames": 55,
+  "host_polls": 18
+}

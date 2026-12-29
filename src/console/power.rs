@@ -119,6 +119,54 @@ pub fn load(data: &[u8]) -> Res<Image> {
     }
 }
 
+/// A second instruction view for real-mode MEM1 fetches following rfi.
+/// Keep physical PCs intact so branches and link registers use low addresses.
+/// No data sections, MMIO or MEM2 aliases are inferred here.
+pub fn dol_mem1_text(data: &[u8]) -> Res<Image> {
+    let checked = dol(data)?;
+    let mut image = Image {
+        entry: checked.entry.wrapping_sub(0x8000_0000),
+        sections: vec![],
+        symbols: Default::default(),
+    };
+    for i in 0..7 {
+        let n = word(data, 0x90 + i * 4)? as usize;
+        if n == 0 {
+            continue;
+        }
+        let va = word(data, 0x48 + i * 4)?;
+        if va < 0x8000_0000 || va as u64 + n as u64 > 0x8180_0000 {
+            return Err("DOL text outside cached MEM1".into());
+        }
+        let src = word(data, i * 4)? as usize;
+        add(&mut image, va - 0x8000_0000, n, Some(span(data, src, n)?))?;
+    }
+    Ok(image)
+}
+
+#[test]
+fn physical_text_preserves_offsets_and_omits_data() {
+    let mut data = vec![0; 0x108];
+    let mut put = |offset: usize, value: u32| {
+        data[offset..offset + 4].copy_from_slice(&value.to_be_bytes());
+    };
+    put(0, 0x100);
+    put(0x48, 0x8000_3100);
+    put(0x90, 4);
+    put(0xe0, 0x8000_3100);
+    put(0x1c, 0x104);
+    put(0x64, 0x8000_3200);
+    put(0xac, 4);
+    put(0x100, 0x4e80_0020);
+    let image = dol_mem1_text(&data).unwrap();
+    assert_eq!(image.entry, 0x3100);
+    assert_eq!(image.bytes(0x3100), Some(&data[0x100..0x104]));
+    assert!(image.bytes(0x3200).is_none());
+    data[0x48..0x4c].copy_from_slice(&0x9000_3100u32.to_be_bytes());
+    data[0xe0..0xe4].copy_from_slice(&0x9000_3100u32.to_be_bytes());
+    assert!(dol_mem1_text(&data).is_err());
+}
+
 pub fn dol(data: &[u8]) -> Res<Image> {
     span(data, 0, 0x100)?;
     let entry = word(data, 0xe0)?;
@@ -1017,12 +1065,14 @@ pub fn lift(bytes: &[u8], pc: u32) -> Res<Step> {
             // have been initialized explicitly, either by the caller or
             // mtsrr0/mtsrr1. Restore only the execution-state fields saved
             // in SRR1 (IBM 750CL manual, pp. 162-166); allow EE, PR and RI
-            // to change in this profile. Reject new translation, endian,
-            // tracing and floating-point modes before dispatch.
+            // to change by default. Translation changes need an explicit
+            // platform check of the installed mappings before dispatch.
             flow = Flow::Indirect("s->ppc_srr0 & ~3u".into());
             c = "u32 restored=(s->ppc_msr&~0x07c0ffffu)|(s->ppc_srr1&0x07c0ffffu);
                if((s->ppc_srr_valid&3u)!=3u || (s->ppc_msr&0x4000u) ||
-                  ((restored^s->ppc_msr)&~0xc002u) || (restored&1u)) s->fault=1;
+                  ((restored^s->ppc_msr)&~0xc032u) || (restored&1u)) s->fault=1;
+               else if (((restored^s->ppc_msr)&0x30u) &&
+                       (!s->service || s->service(s,\"ppc.rfi.translation\",restored))) s->fault=1;
                else {s->ppc_msr=restored; atomic_thread_fence(memory_order_seq_cst);}"
                 .into();
         }
@@ -1102,8 +1152,16 @@ pub fn lift(bytes: &[u8], pc: u32) -> Res<Step> {
             ));
             flow = Flow::Service(name);
         }
+        31 if x == 210 && a < 16 && b == 0 && w & 1 == 0 => {
+            let name = format!("ppc.mtsr.{a}");
+            reads = mask(d);
+            c = format!(
+                r#"if(s->ppc_msr&0x4000u) s->fault=1; else if(!s->service||s->service(s,"{name}",{rd})){{if(!s->fault)s->fault=10;}}"#
+            );
+            flow = Flow::Service(name);
+        }
         31 if x == 467
-            && matches!(b * 32 + a, 22 | 920 | 921 | 952..=958 | 1008 | 1011 | 1017)
+            && matches!(b * 32 + a, 22 | 528..=543 | 560..=575 | 920 | 921 | 952..=958 | 1008 | 1011 | 1017)
             && w & 1 == 0 =>
         {
             let name = format!("ppc.mtspr.{}", b * 32 + a);

@@ -64,7 +64,7 @@ def contexts(k, sections, spans):
             yield 0x32a40, 0x32100, a, 0x1500000
 
 
-def run(k, fixtures, out, output, budget=4096):
+def run(k, fixtures, out, output, budget=4096, startup=False):
     image = fixtures/corpus.FILES[k]
     if hashlib.sha256(image.read_bytes()).hexdigest() != HASHES[k]:
         raise ValueError(f"unexpected {k} image")
@@ -96,6 +96,9 @@ def run(k, fixtures, out, output, budget=4096):
         if k != "xbox":
             cfg += "static const u32 text_ranges[][2]={" + ",".join(
                 "{%du,%du}" % (a, b-a) for a, b in spans) + "};\n"
+        if startup:
+            from gaps.startup import configuration
+            cfg += configuration(k, image)
         (td/"profile_config.h").write_text(cfg)
         src = HERE/("test_"+("power" if power else k)+"_services.c")
         cc = [corpus.CC, "-O2", "-std=c11", "-ffp-contract=off", "-I", mod, "-I", td,
@@ -272,6 +275,7 @@ if __name__ == "__main__":
     p.add_argument("corpus", type=Path)
     p.add_argument("output", type=Path)
     p.add_argument("--budget", type=int, default=4096)
+    p.add_argument("--startup", action="store_true", help="seed image-specific ABI registers and Pentium III identification")
     p.add_argument("--check", action="store_true",
                    help="require every observed pair to be applied and entered with no stale pairs")
     args = p.parse_args()
@@ -279,7 +283,7 @@ if __name__ == "__main__":
         p.error("budget must be in 1..10000000")
     args.output.mkdir(parents=True)
     with ThreadPoolExecutor(4) as pool:
-        list(pool.map(lambda k: run(k,args.fixtures,args.corpus,args.output,args.budget), corpus.FILES))
+        list(pool.map(lambda k: run(k,args.fixtures,args.corpus,args.output,args.budget,args.startup), corpus.FILES))
     result = report(args.fixtures, args.corpus, args.output)
     for k, row in result.items():
         print(k, row["sites"], "sites", row["pairs"], "pairs", row["new_pairs"], "new",

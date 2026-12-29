@@ -1,0 +1,467 @@
+{
+  "edges": [
+    {
+      "kind": "jump",
+      "site": 2147551032,
+      "target": 2147620948
+    },
+    {
+      "kind": "jump",
+      "site": 2147551032,
+      "target": 2147640224
+    },
+    {
+      "kind": "jump",
+      "site": 2147551032,
+      "target": 2147640716
+    },
+    {
+      "kind": "jump",
+      "site": 2147551032,
+      "target": 2147640996
+    },
+    {
+      "kind": "jump",
+      "site": 2147609576,
+      "target": 2147606564
+    },
+    {
+      "kind": "jump",
+      "site": 2147609576,
+      "target": 2147617032
+    },
+    {
+      "kind": "jump",
+      "site": 2147609576,
+      "target": 2147619108
+    },
+    {
+      "kind": "call",
+      "site": 2147612968,
+      "target": 2147605896
+    },
+    {
+      "kind": "call",
+      "site": 2147613752,
+      "target": 2147605896
+    },
+    {
+      "kind": "call",
+      "site": 2147613912,
+      "target": 2147605896
+    },
+    {
+      "kind": "call",
+      "site": 2147614392,
+      "target": 2147605896
+    },
+    {
+      "kind": "call",
+      "site": 2147617176,
+      "target": 2147605896
+    },
+    {
+      "kind": "call",
+      "site": 2147617372,
+      "target": 2147605896
+    },
+    {
+      "kind": "call",
+      "site": 2147617668,
+      "target": 2147605896
+    },
+    {
+      "kind": "call",
+      "site": 2147618340,
+      "target": 2147605896
+    },
+    {
+      "kind": "call",
+      "site": 2147683880,
+      "target": 2147722424
+    },
+    {
+      "kind": "call",
+      "site": 2147686644,
+      "target": 2147692556
+    },
+    {
+      "kind": "call",
+      "site": 2147692784,
+      "target": 2147722216
+    },
+    {
+      "kind": "call",
+      "site": 2147693160,
+      "target": 2147692556
+    },
+    {
+      "kind": "call",
+      "site": 2147693176,
+      "target": 2147721812
+    },
+    {
+      "kind": "call",
+      "site": 2147694408,
+      "target": 2147692556
+    },
+    {
+      "kind": "call",
+      "site": 2147697104,
+      "target": 2147733536
+    },
+    {
+      "kind": "call",
+      "site": 2147697700,
+      "target": 2147733840
+    },
+    {
+      "kind": "call",
+      "site": 2147699664,
+      "target": 2147732204
+    },
+    {
+      "kind": "call",
+      "site": 2147700324,
+      "target": 2147733776
+    },
+    {
+      "kind": "call",
+      "site": 2147700412,
+      "target": 2147724288
+    },
+    {
+      "kind": "call",
+      "site": 2147700412,
+      "target": 2147726284
+    },
+    {
+      "kind": "call",
+      "site": 2147700500,
+      "target": 2147731560
+    },
+    {
+      "kind": "call",
+      "site": 2147701480,
+      "target": 2147724352
+    },
+    {
+      "kind": "call",
+      "site": 2147701480,
+      "target": 2147726348
+    },
+    {
+      "kind": "call",
+      "site": 2147701612,
+      "target": 2147731624
+    },
+    {
+      "kind": "call",
+      "site": 2147701736,
+      "target": 2147734300
+    },
+    {
+      "kind": "call",
+      "site": 2147805864,
+      "target": 2147806044
+    },
+    {
+      "kind": "call",
+      "site": 2147806220,
+      "target": 2147806096
+    },
+    {
+      "kind": "call",
+      "site": 2147833288,
+      "target": 2147678244
+    },
+    {
+      "kind": "call",
+      "site": 2147833420,
+      "target": 2147678244
+    },
+    {
+      "kind": "call",
+      "site": 2147833764,
+      "target": 2147678244
+    },
+    {
+      "kind": "call",
+      "site": 2147833872,
+      "target": 2147678244
+    },
+    {
+      "kind": "call",
+      "site": 2147848528,
+      "target": 2147843176
+    },
+    {
+      "kind": "call",
+      "site": 2147848528,
+      "target": 2147844668
+    },
+    {
+      "kind": "call",
+      "site": 2147848528,
+      "target": 2147845860
+    },
+    {
+      "kind": "call",
+      "site": 2147881996,
+      "target": 2147563508
+    },
+    {
+      "kind": "jump",
+      "site": 2147882304,
+      "target": 2147564252
+    },
+    {
+      "kind": "jump",
+      "site": 2147882700,
+      "target": 2147565596
+    },
+    {
+      "kind": "call",
+      "site": 2147882896,
+      "target": 2147565216
+    },
+    {
+      "kind": "call",
+      "site": 2147883188,
+      "target": 2147565792
+    },
+    {
+      "kind": "call",
+      "site": 2147883940,
+      "target": 2147885740
+    },
+    {
+      "kind": "call",
+      "site": 2147884076,
+      "target": 2147911152
+    },
+    {
+      "kind": "call",
+      "site": 2147884580,
+      "target": 2147911040
+    },
+    {
+      "kind": "call",
+      "site": 2147884676,
+      "target": 2147911040
+    },
+    {
+      "kind": "call",
+      "site": 2147884940,
+      "target": 2147910856
+    },
+    {
+      "kind": "call",
+      "site": 2147889872,
+      "target": 2147911040
+    },
+    {
+      "kind": "call",
+      "site": 2147890040,
+      "target": 2147911040
+    },
+    {
+      "kind": "call",
+      "site": 2147890404,
+      "target": 2147911040
+    },
+    {
+      "kind": "call",
+      "site": 2147891204,
+      "target": 2147911040
+    },
+    {
+      "kind": "call",
+      "site": 2147891392,
+      "target": 2147909108
+    },
+    {
+      "kind": "call",
+      "site": 2147891568,
+      "target": 2147883952
+    },
+    {
+      "kind": "call",
+      "site": 2147897500,
+      "target": 2147897948
+    },
+    {
+      "kind": "call",
+      "site": 2147897748,
+      "target": 2147897948
+    },
+    {
+      "kind": "call",
+      "site": 2147909008,
+      "target": 2147885740
+    },
+    {
+      "kind": "call",
+      "site": 2147909316,
+      "target": 2147910732
+    },
+    {
+      "kind": "call",
+      "site": 2147920944,
+      "target": 2147897948
+    },
+    {
+      "kind": "call",
+      "site": 2147935944,
+      "target": 2147897948
+    },
+    {
+      "kind": "call",
+      "site": 2147936028,
+      "target": 2147897948
+    },
+    {
+      "kind": "call",
+      "site": 2147943580,
+      "target": 2147897948
+    },
+    {
+      "kind": "call",
+      "site": 2147943664,
+      "target": 2147897948
+    },
+    {
+      "kind": "jump",
+      "site": 2147950132,
+      "target": 2147950136
+    },
+    {
+      "kind": "jump",
+      "site": 2147950132,
+      "target": 2147952500
+    },
+    {
+      "kind": "jump",
+      "site": 2147950132,
+      "target": 2147952512
+    },
+    {
+      "kind": "jump",
+      "site": 2147950132,
+      "target": 2147952852
+    },
+    {
+      "kind": "call",
+      "site": 2147955988,
+      "target": 2147956304
+    },
+    {
+      "kind": "call",
+      "site": 2147964172,
+      "target": 2147910856
+    },
+    {
+      "kind": "call",
+      "site": 2147964956,
+      "target": 2147910856
+    },
+    {
+      "kind": "call",
+      "site": 2147965144,
+      "target": 2147910856
+    },
+    {
+      "kind": "call",
+      "site": 2147978860,
+      "target": 2147897948
+    },
+    {
+      "kind": "jump",
+      "site": 2147980264,
+      "target": 2147980268
+    },
+    {
+      "kind": "jump",
+      "site": 2147980264,
+      "target": 2147980332
+    },
+    {
+      "kind": "jump",
+      "site": 2147980264,
+      "target": 2147980480
+    },
+    {
+      "kind": "jump",
+      "site": 2147980264,
+      "target": 2147980516
+    },
+    {
+      "kind": "jump",
+      "site": 2147980264,
+      "target": 2147980548
+    },
+    {
+      "kind": "jump",
+      "site": 2147980264,
+      "target": 2147980564
+    },
+    {
+      "kind": "jump",
+      "site": 2147980264,
+      "target": 2147980600
+    },
+    {
+      "kind": "call",
+      "site": 2147980392,
+      "target": 2147920604
+    },
+    {
+      "kind": "call",
+      "site": 2147980392,
+      "target": 2147977256
+    },
+    {
+      "kind": "call",
+      "site": 2147981724,
+      "target": 2147956304
+    },
+    {
+      "kind": "call",
+      "site": 2147988000,
+      "target": 2147956304
+    },
+    {
+      "kind": "call",
+      "site": 2147993352,
+      "target": 2147568356
+    },
+    {
+      "kind": "jump",
+      "site": 2147993584,
+      "target": 2147571800
+    },
+    {
+      "kind": "jump",
+      "site": 2147993840,
+      "target": 2147571296
+    },
+    {
+      "kind": "call",
+      "site": 2147994064,
+      "target": 2147567004
+    },
+    {
+      "kind": "jump",
+      "site": 2147994340,
+      "target": 2147568552
+    },
+    {
+      "kind": "jump",
+      "site": 2147994560,
+      "target": 2147563288
+    }
+  ],
+  "platform": "gamecube",
+  "sha256": "ea9d0577523c1b476bcd3be98dcb4e1612c5d689e7617ecd27cd69cc042c2e30",
+  "version": 1
+}

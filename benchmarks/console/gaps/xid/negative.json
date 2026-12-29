@@ -1,0 +1,13 @@
+{
+  "archive_sha256": "529410d9fcc95f53be5c1ef8b2c53ee70c0d9e0629f80bb0f001c30d35779794",
+  "dll_sha256": "60fd126dc62f3a2732b0bc17651c60e4b0721cfbd250eea944a47d4cb674ca8c",
+  "xbe_sha256_before_after": [
+    "10c7c715239ce10daca8679cd693af8e4f6867a40ab729269a05ff5cef50ab47",
+    "10c7c715239ce10daca8679cd693af8e4f6867a40ab729269a05ff5cef50ab47"
+  ],
+  "profile_sha256": "19f1baec3be25d7bf01f0ae9960a35e431f07729adb09c1eb6facf6c0fd5b669",
+  "samples_sha256": "f4c372941f4b2570b0a37cdd2c54a2cd21319aa0265cef75184c950215046956",
+  "xid_samples": 0,
+  "samples": 1753,
+  "title_frames": 345
+}

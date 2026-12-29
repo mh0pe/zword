@@ -1,0 +1,101 @@
+{
+  "so_sha256": "2a77a371d84cd39e622b22c3bc141b627f288c30f5b05f610f5f509924203bb8",
+  "xbe_sha256": "10c7c715239ce10daca8679cd693af8e4f6867a40ab729269a05ff5cef50ab47",
+  "level_sha256": "cb218b3d6c69053795f06595feac65b1f4643f902231de3049beabd3bb865390",
+  "pre_enumerated": true,
+  "runs": [
+    {
+      "uid": 0,
+      "frames": 124,
+      "reports": 31,
+      "mmio_reads": 2296,
+      "mmio_writes": 2372,
+      "done_consumed": 31,
+      "dma_verified": 31,
+      "hcca": "0x1004000",
+      "first_ed": "0x1000380",
+      "first_td": "0x1000400",
+      "buffer": "0x1008000",
+      "ed_flags": "0x203100",
+      "td_flags": "0xf0160000",
+      "port_status": "0x103",
+      "axis_y": 0,
+      "final": {
+        "tick": 30,
+        "xyz": [
+          1.0,
+          0.2504299283027649,
+          -1.0
+        ],
+        "velocity": [
+          0.0,
+          -0.019306913018226624,
+          0.0
+        ],
+        "tilt_degrees": 0.0
+      }
+    },
+    {
+      "uid": 0,
+      "frames": 124,
+      "reports": 31,
+      "mmio_reads": 2304,
+      "mmio_writes": 2380,
+      "done_consumed": 31,
+      "dma_verified": 31,
+      "hcca": "0x1004000",
+      "first_ed": "0x1000380",
+      "first_td": "0x1000400",
+      "buffer": "0x1008000",
+      "ed_flags": "0x203100",
+      "td_flags": "0xf0160000",
+      "port_status": "0x103",
+      "axis_y": 24575,
+      "final": {
+        "tick": 30,
+        "xyz": [
+          1.0,
+          0.2504214346408844,
+          -0.9481741189956665
+        ],
+        "velocity": [
+          0.0,
+          -0.018907710909843445,
+          0.39747145771980286
+        ],
+        "tilt_degrees": -11.164849281311035
+      }
+    },
+    {
+      "uid": 0,
+      "frames": 124,
+      "reports": 31,
+      "mmio_reads": 2304,
+      "mmio_writes": 2380,
+      "done_consumed": 31,
+      "dma_verified": 31,
+      "hcca": "0x1004000",
+      "first_ed": "0x1000380",
+      "first_td": "0x1000400",
+      "buffer": "0x1008000",
+      "ed_flags": "0x203100",
+      "td_flags": "0xf0160000",
+      "port_status": "0x103",
+      "axis_y": -24576,
+      "final": {
+        "tick": 30,
+        "xyz": [
+          1.0,
+          0.2504214346408844,
+          -1.0518262386322021
+        ],
+        "velocity": [
+          0.0,
+          -0.018907666206359863,
+          -0.3974754810333252
+        ],
+        "tilt_degrees": 11.164963722229004
+      }
+    }
+  ]
+}

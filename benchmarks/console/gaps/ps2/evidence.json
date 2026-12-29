@@ -1,0 +1,1800 @@
+{
+  "added_edges": 0,
+  "callers": {
+    "0x102610": {
+      "data_words": [],
+      "direct": [
+        {
+          "pc": "0x102f94",
+          "source": "loadImageFromMemory(unsigned char const*, unsigned int, ImageData&, bool)"
+        }
+      ],
+      "symbol": "stbi_load_from_memory"
+    },
+    "0x102780": {
+      "data_words": [],
+      "direct": [],
+      "symbol": "stbi_load_from_callbacks"
+    },
+    "0x102ce0": {
+      "data_words": [],
+      "direct": [],
+      "symbol": "stbi_info_from_memory"
+    },
+    "0x102dc0": {
+      "data_words": [],
+      "direct": [],
+      "symbol": "stbi_info_from_callbacks"
+    },
+    "0x1035b8": {
+      "data_words": [],
+      "direct": [
+        {
+          "pc": "0x102694",
+          "source": "stbi_load_from_memory"
+        },
+        {
+          "pc": "0x10284c",
+          "source": "stbi_load_from_callbacks"
+        },
+        {
+          "pc": "0x104228",
+          "source": "(anonymous namespace)::stbi__jpeg_info_raw((anonymous namespace)::stbi__jpeg*, int*, int*, int*)"
+        },
+        {
+          "pc": "0x1076a0",
+          "source": "(anonymous namespace)::stbi__decode_jpeg_image((anonymous namespace)::stbi__jpeg*)"
+        }
+      ],
+      "symbol": "(anonymous namespace)::stbi__decode_jpeg_header((anonymous namespace)::stbi__jpeg*, int)"
+    },
+    "0x104548": {
+      "data_words": [],
+      "direct": [
+        {
+          "pc": "0x102700",
+          "source": "stbi_load_from_memory"
+        },
+        {
+          "pc": "0x1028c0",
+          "source": "stbi_load_from_callbacks"
+        },
+        {
+          "pc": "0x109448",
+          "source": "(anonymous namespace)::stbi__parse_png_file((anonymous namespace)::stbi__png*, int, int)"
+        }
+      ],
+      "symbol": "(anonymous namespace)::stbi__check_png_header((anonymous namespace)::stbi__context*)"
+    },
+    "0x1048d0": {
+      "data_words": [],
+      "direct": [
+        {
+          "pc": "0x102d94",
+          "source": "stbi_info_from_memory"
+        },
+        {
+          "pc": "0x102ebc",
+          "source": "stbi_info_from_callbacks"
+        }
+      ],
+      "symbol": "(anonymous namespace)::stbi__tga_info((anonymous namespace)::stbi__context*, int*, int*, int*)"
+    },
+    "0x104d50": {
+      "data_words": [],
+      "direct": [
+        {
+          "pc": "0x102738",
+          "source": "stbi_load_from_memory"
+        },
+        {
+          "pc": "0x1028f8",
+          "source": "stbi_load_from_callbacks"
+        }
+      ],
+      "symbol": "(anonymous namespace)::stbi__tga_test((anonymous namespace)::stbi__context*)"
+    },
+    "0x105380": {
+      "data_words": [],
+      "direct": [
+        {
+          "pc": "0x102770",
+          "source": "stbi_load_from_memory"
+        },
+        {
+          "pc": "0x10292c",
+          "source": "stbi_load_from_callbacks"
+        }
+      ],
+      "symbol": "(anonymous namespace)::stbi__tga_load((anonymous namespace)::stbi__context*, int*, int*, int*, int)"
+    },
+    "0x106308": {
+      "data_words": [],
+      "direct": [
+        {
+          "pc": "0x104a10",
+          "source": "(anonymous namespace)::stbi__tga_info((anonymous namespace)::stbi__context*, int*, int*, int*)"
+        },
+        {
+          "pc": "0x104a4c",
+          "source": "(anonymous namespace)::stbi__tga_info((anonymous namespace)::stbi__context*, int*, int*, int*)"
+        },
+        {
+          "pc": "0x104e30",
+          "source": "(anonymous namespace)::stbi__tga_test((anonymous namespace)::stbi__context*)"
+        },
+        {
+          "pc": "0x104e58",
+          "source": "(anonymous namespace)::stbi__tga_test((anonymous namespace)::stbi__context*)"
+        },
+        {
+          "pc": "0x104e98",
+          "source": "(anonymous namespace)::stbi__tga_test((anonymous namespace)::stbi__context*)"
+        },
+        {
+          "pc": "0x104ec0",
+          "source": "(anonymous namespace)::stbi__tga_test((anonymous namespace)::stbi__context*)"
+        },
+        {
+          "pc": "0x104eec",
+          "source": "(anonymous namespace)::stbi__tga_test((anonymous namespace)::stbi__context*)"
+        },
+        {
+          "pc": "0x104f24",
+          "source": "(anonymous namespace)::stbi__tga_test((anonymous namespace)::stbi__context*)"
+        },
+        {
+          "pc": "0x105440",
+          "source": "(anonymous namespace)::stbi__tga_load((anonymous namespace)::stbi__context*, int*, int*, int*, int)"
+        },
+        {
+          "pc": "0x105470",
+          "source": "(anonymous namespace)::stbi__tga_load((anonymous namespace)::stbi__context*, int*, int*, int*, int)"
+        },
+        {
+          "pc": "0x1054c4",
+          "source": "(anonymous namespace)::stbi__tga_load((anonymous namespace)::stbi__context*, int*, int*, int*, int)"
+        },
+        {
+          "pc": "0x1054ec",
+          "source": "(anonymous namespace)::stbi__tga_load((anonymous namespace)::stbi__context*, int*, int*, int*, int)"
+        },
+        {
+          "pc": "0x105518",
+          "source": "(anonymous namespace)::stbi__tga_load((anonymous namespace)::stbi__context*, int*, int*, int*, int)"
+        },
+        {
+          "pc": "0x10554c",
+          "source": "(anonymous namespace)::stbi__tga_load((anonymous namespace)::stbi__context*, int*, int*, int*, int)"
+        },
+        {
+          "pc": "0x106a38",
+          "source": "(anonymous namespace)::stbi__get_marker((anonymous namespace)::stbi__jpeg*)"
+        },
+        {
+          "pc": "0x106a50",
+          "source": "(anonymous namespace)::stbi__get_marker((anonymous namespace)::stbi__jpeg*)"
+        },
+        {
+          "pc": "0x106b0c",
+          "source": "(anonymous namespace)::stbi__process_marker((anonymous namespace)::stbi__jpeg*, int)"
+        },
+        {
+          "pc": "0x106b18",
+          "source": "(anonymous namespace)::stbi__process_marker((anonymous namespace)::stbi__jpeg*, int)"
+        },
+        {
+          "pc": "0x106b78",
+          "source": "(anonymous namespace)::stbi__process_marker((anonymous namespace)::stbi__jpeg*, int)"
+        },
+        {
+          "pc": "0x106b84",
+          "source": "(anonymous namespace)::stbi__process_marker((anonymous namespace)::stbi__jpeg*, int)"
+        },
+        {
+          "pc": "0x106ba0",
+          "source": "(anonymous namespace)::stbi__process_marker((anonymous namespace)::stbi__jpeg*, int)"
+        },
+        {
+          "pc": "0x106bd4",
+          "source": "(anonymous namespace)::stbi__process_marker((anonymous namespace)::stbi__jpeg*, int)"
+        },
+        {
+          "pc": "0x106be4",
+          "source": "(anonymous namespace)::stbi__process_marker((anonymous namespace)::stbi__jpeg*, int)"
+        },
+        {
+          "pc": "0x106bf4",
+          "source": "(anonymous namespace)::stbi__process_marker((anonymous namespace)::stbi__jpeg*, int)"
+        },
+        {
+          "pc": "0x106c04",
+          "source": "(anonymous namespace)::stbi__process_marker((anonymous namespace)::stbi__jpeg*, int)"
+        },
+        {
+          "pc": "0x106c14",
+          "source": "(anonymous namespace)::stbi__process_marker((anonymous namespace)::stbi__jpeg*, int)"
+        },
+        {
+          "pc": "0x106c24",
+          "source": "(anonymous namespace)::stbi__process_marker((anonymous namespace)::stbi__jpeg*, int)"
+        },
+        {
+          "pc": "0x106c34",
+          "source": "(anonymous namespace)::stbi__process_marker((anonymous namespace)::stbi__jpeg*, int)"
+        },
+        {
+          "pc": "0x106c44",
+          "source": "(anonymous namespace)::stbi__process_marker((anonymous namespace)::stbi__jpeg*, int)"
+        },
+        {
+          "pc": "0x106ca4",
+          "source": "(anonymous namespace)::stbi__process_marker((anonymous namespace)::stbi__jpeg*, int)"
+        },
+        {
+          "pc": "0x106cd4",
+          "source": "(anonymous namespace)::stbi__process_marker((anonymous namespace)::stbi__jpeg*, int)"
+        },
+        {
+          "pc": "0x106ce8",
+          "source": "(anonymous namespace)::stbi__process_marker((anonymous namespace)::stbi__jpeg*, int)"
+        },
+        {
+          "pc": "0x106cfc",
+          "source": "(anonymous namespace)::stbi__process_marker((anonymous namespace)::stbi__jpeg*, int)"
+        },
+        {
+          "pc": "0x106d0c",
+          "source": "(anonymous namespace)::stbi__process_marker((anonymous namespace)::stbi__jpeg*, int)"
+        },
+        {
+          "pc": "0x106d7c",
+          "source": "(anonymous namespace)::stbi__process_marker((anonymous namespace)::stbi__jpeg*, int)"
+        },
+        {
+          "pc": "0x106d94",
+          "source": "(anonymous namespace)::stbi__process_marker((anonymous namespace)::stbi__jpeg*, int)"
+        },
+        {
+          "pc": "0x106e10",
+          "source": "(anonymous namespace)::stbi__process_marker((anonymous namespace)::stbi__jpeg*, int)"
+        },
+        {
+          "pc": "0x106e1c",
+          "source": "(anonymous namespace)::stbi__process_marker((anonymous namespace)::stbi__jpeg*, int)"
+        },
+        {
+          "pc": "0x106e44",
+          "source": "(anonymous namespace)::stbi__process_marker((anonymous namespace)::stbi__jpeg*, int)"
+        },
+        {
+          "pc": "0x106e50",
+          "source": "(anonymous namespace)::stbi__process_marker((anonymous namespace)::stbi__jpeg*, int)"
+        },
+        {
+          "pc": "0x106e6c",
+          "source": "(anonymous namespace)::stbi__process_marker((anonymous namespace)::stbi__jpeg*, int)"
+        },
+        {
+          "pc": "0x106e78",
+          "source": "(anonymous namespace)::stbi__process_marker((anonymous namespace)::stbi__jpeg*, int)"
+        },
+        {
+          "pc": "0x106e90",
+          "source": "(anonymous namespace)::stbi__process_marker((anonymous namespace)::stbi__jpeg*, int)"
+        },
+        {
+          "pc": "0x106ed4",
+          "source": "(anonymous namespace)::stbi__process_marker((anonymous namespace)::stbi__jpeg*, int)"
+        },
+        {
+          "pc": "0x106ef0",
+          "source": "(anonymous namespace)::stbi__process_marker((anonymous namespace)::stbi__jpeg*, int)"
+        },
+        {
+          "pc": "0x106f0c",
+          "source": "(anonymous namespace)::stbi__process_marker((anonymous namespace)::stbi__jpeg*, int)"
+        },
+        {
+          "pc": "0x106f28",
+          "source": "(anonymous namespace)::stbi__process_marker((anonymous namespace)::stbi__jpeg*, int)"
+        },
+        {
+          "pc": "0x106f44",
+          "source": "(anonymous namespace)::stbi__process_marker((anonymous namespace)::stbi__jpeg*, int)"
+        },
+        {
+          "pc": "0x106f5c",
+          "source": "(anonymous namespace)::stbi__process_marker((anonymous namespace)::stbi__jpeg*, int)"
+        },
+        {
+          "pc": "0x106f78",
+          "source": "(anonymous namespace)::stbi__process_marker((anonymous namespace)::stbi__jpeg*, int)"
+        },
+        {
+          "pc": "0x106f98",
+          "source": "(anonymous namespace)::stbi__process_marker((anonymous namespace)::stbi__jpeg*, int)"
+        },
+        {
+          "pc": "0x107020",
+          "source": "(anonymous namespace)::stbi__process_frame_header((anonymous namespace)::stbi__jpeg*, int)"
+        },
+        {
+          "pc": "0x10702c",
+          "source": "(anonymous namespace)::stbi__process_frame_header((anonymous namespace)::stbi__jpeg*, int)"
+        },
+        {
+          "pc": "0x107090",
+          "source": "(anonymous namespace)::stbi__process_frame_header((anonymous namespace)::stbi__jpeg*, int)"
+        },
+        {
+          "pc": "0x1070b0",
+          "source": "(anonymous namespace)::stbi__process_frame_header((anonymous namespace)::stbi__jpeg*, int)"
+        },
+        {
+          "pc": "0x1070bc",
+          "source": "(anonymous namespace)::stbi__process_frame_header((anonymous namespace)::stbi__jpeg*, int)"
+        },
+        {
+          "pc": "0x1070e0",
+          "source": "(anonymous namespace)::stbi__process_frame_header((anonymous namespace)::stbi__jpeg*, int)"
+        },
+        {
+          "pc": "0x1070ec",
+          "source": "(anonymous namespace)::stbi__process_frame_header((anonymous namespace)::stbi__jpeg*, int)"
+        },
+        {
+          "pc": "0x107110",
+          "source": "(anonymous namespace)::stbi__process_frame_header((anonymous namespace)::stbi__jpeg*, int)"
+        },
+        {
+          "pc": "0x1071ec",
+          "source": "(anonymous namespace)::stbi__process_frame_header((anonymous namespace)::stbi__jpeg*, int)"
+        },
+        {
+          "pc": "0x107210",
+          "source": "(anonymous namespace)::stbi__process_frame_header((anonymous namespace)::stbi__jpeg*, int)"
+        },
+        {
+          "pc": "0x10724c",
+          "source": "(anonymous namespace)::stbi__process_frame_header((anonymous namespace)::stbi__jpeg*, int)"
+        },
+        {
+          "pc": "0x10779c",
+          "source": "(anonymous namespace)::stbi__decode_jpeg_image((anonymous namespace)::stbi__jpeg*)"
+        },
+        {
+          "pc": "0x1077cc",
+          "source": "(anonymous namespace)::stbi__decode_jpeg_image((anonymous namespace)::stbi__jpeg*)"
+        },
+        {
+          "pc": "0x109478",
+          "source": "(anonymous namespace)::stbi__parse_png_file((anonymous namespace)::stbi__png*, int, int)"
+        },
+        {
+          "pc": "0x109484",
+          "source": "(anonymous namespace)::stbi__parse_png_file((anonymous namespace)::stbi__png*, int, int)"
+        },
+        {
+          "pc": "0x109494",
+          "source": "(anonymous namespace)::stbi__parse_png_file((anonymous namespace)::stbi__png*, int, int)"
+        },
+        {
+          "pc": "0x1094a0",
+          "source": "(anonymous namespace)::stbi__parse_png_file((anonymous namespace)::stbi__png*, int, int)"
+        },
+        {
+          "pc": "0x1094b4",
+          "source": "(anonymous namespace)::stbi__parse_png_file((anonymous namespace)::stbi__png*, int, int)"
+        },
+        {
+          "pc": "0x1094c0",
+          "source": "(anonymous namespace)::stbi__parse_png_file((anonymous namespace)::stbi__png*, int, int)"
+        },
+        {
+          "pc": "0x1094d0",
+          "source": "(anonymous namespace)::stbi__parse_png_file((anonymous namespace)::stbi__png*, int, int)"
+        },
+        {
+          "pc": "0x1094dc",
+          "source": "(anonymous namespace)::stbi__parse_png_file((anonymous namespace)::stbi__png*, int, int)"
+        },
+        {
+          "pc": "0x109570",
+          "source": "(anonymous namespace)::stbi__parse_png_file((anonymous namespace)::stbi__png*, int, int)"
+        },
+        {
+          "pc": "0x109578",
+          "source": "(anonymous namespace)::stbi__parse_png_file((anonymous namespace)::stbi__png*, int, int)"
+        },
+        {
+          "pc": "0x109580",
+          "source": "(anonymous namespace)::stbi__parse_png_file((anonymous namespace)::stbi__png*, int, int)"
+        },
+        {
+          "pc": "0x109588",
+          "source": "(anonymous namespace)::stbi__parse_png_file((anonymous namespace)::stbi__png*, int, int)"
+        },
+        {
+          "pc": "0x109784",
+          "source": "(anonymous namespace)::stbi__parse_png_file((anonymous namespace)::stbi__png*, int, int)"
+        },
+        {
+          "pc": "0x109790",
+          "source": "(anonymous namespace)::stbi__parse_png_file((anonymous namespace)::stbi__png*, int, int)"
+        },
+        {
+          "pc": "0x1097a0",
+          "source": "(anonymous namespace)::stbi__parse_png_file((anonymous namespace)::stbi__png*, int, int)"
+        },
+        {
+          "pc": "0x1097ac",
+          "source": "(anonymous namespace)::stbi__parse_png_file((anonymous namespace)::stbi__png*, int, int)"
+        },
+        {
+          "pc": "0x1097c8",
+          "source": "(anonymous namespace)::stbi__parse_png_file((anonymous namespace)::stbi__png*, int, int)"
+        },
+        {
+          "pc": "0x1097d4",
+          "source": "(anonymous namespace)::stbi__parse_png_file((anonymous namespace)::stbi__png*, int, int)"
+        },
+        {
+          "pc": "0x1097e4",
+          "source": "(anonymous namespace)::stbi__parse_png_file((anonymous namespace)::stbi__png*, int, int)"
+        },
+        {
+          "pc": "0x1097f0",
+          "source": "(anonymous namespace)::stbi__parse_png_file((anonymous namespace)::stbi__png*, int, int)"
+        },
+        {
+          "pc": "0x10980c",
+          "source": "(anonymous namespace)::stbi__parse_png_file((anonymous namespace)::stbi__png*, int, int)"
+        },
+        {
+          "pc": "0x10983c",
+          "source": "(anonymous namespace)::stbi__parse_png_file((anonymous namespace)::stbi__png*, int, int)"
+        },
+        {
+          "pc": "0x109870",
+          "source": "(anonymous namespace)::stbi__parse_png_file((anonymous namespace)::stbi__png*, int, int)"
+        },
+        {
+          "pc": "0x109880",
+          "source": "(anonymous namespace)::stbi__parse_png_file((anonymous namespace)::stbi__png*, int, int)"
+        },
+        {
+          "pc": "0x109890",
+          "source": "(anonymous namespace)::stbi__parse_png_file((anonymous namespace)::stbi__png*, int, int)"
+        },
+        {
+          "pc": "0x109a3c",
+          "source": "(anonymous namespace)::stbi__parse_png_file((anonymous namespace)::stbi__png*, int, int)"
+        },
+        {
+          "pc": "0x109ad4",
+          "source": "(anonymous namespace)::stbi__parse_png_file((anonymous namespace)::stbi__png*, int, int)"
+        },
+        {
+          "pc": "0x109ae0",
+          "source": "(anonymous namespace)::stbi__parse_png_file((anonymous namespace)::stbi__png*, int, int)"
+        },
+        {
+          "pc": "0x109b7c",
+          "source": "(anonymous namespace)::stbi__parse_png_file((anonymous namespace)::stbi__png*, int, int)"
+        },
+        {
+          "pc": "0x109b88",
+          "source": "(anonymous namespace)::stbi__parse_png_file((anonymous namespace)::stbi__png*, int, int)"
+        },
+        {
+          "pc": "0x109b94",
+          "source": "(anonymous namespace)::stbi__parse_png_file((anonymous namespace)::stbi__png*, int, int)"
+        },
+        {
+          "pc": "0x10a458",
+          "source": "(anonymous namespace)::stbi__parse_entropy_coded_data((anonymous namespace)::stbi__jpeg*)"
+        },
+        {
+          "pc": "0x10a478",
+          "source": "(anonymous namespace)::stbi__parse_entropy_coded_data((anonymous namespace)::stbi__jpeg*)"
+        },
+        {
+          "pc": "0x10a638",
+          "source": "(anonymous namespace)::stbi__parse_entropy_coded_data((anonymous namespace)::stbi__jpeg*)"
+        },
+        {
+          "pc": "0x10a658",
+          "source": "(anonymous namespace)::stbi__parse_entropy_coded_data((anonymous namespace)::stbi__jpeg*)"
+        },
+        {
+          "pc": "0x10a884",
+          "source": "(anonymous namespace)::stbi__parse_entropy_coded_data((anonymous namespace)::stbi__jpeg*)"
+        },
+        {
+          "pc": "0x10a8a8",
+          "source": "(anonymous namespace)::stbi__parse_entropy_coded_data((anonymous namespace)::stbi__jpeg*)"
+        },
+        {
+          "pc": "0x10aa24",
+          "source": "(anonymous namespace)::stbi__parse_entropy_coded_data((anonymous namespace)::stbi__jpeg*)"
+        },
+        {
+          "pc": "0x10aa48",
+          "source": "(anonymous namespace)::stbi__parse_entropy_coded_data((anonymous namespace)::stbi__jpeg*)"
+        },
+        {
+          "pc": "0x10acbc",
+          "source": "(anonymous namespace)::stbi__process_scan_header((anonymous namespace)::stbi__jpeg*)"
+        },
+        {
+          "pc": "0x10acc8",
+          "source": "(anonymous namespace)::stbi__process_scan_header((anonymous namespace)::stbi__jpeg*)"
+        },
+        {
+          "pc": "0x10acd4",
+          "source": "(anonymous namespace)::stbi__process_scan_header((anonymous namespace)::stbi__jpeg*)"
+        },
+        {
+          "pc": "0x10ad68",
+          "source": "(anonymous namespace)::stbi__process_scan_header((anonymous namespace)::stbi__jpeg*)"
+        },
+        {
+          "pc": "0x10ad74",
+          "source": "(anonymous namespace)::stbi__process_scan_header((anonymous namespace)::stbi__jpeg*)"
+        },
+        {
+          "pc": "0x10ae50",
+          "source": "(anonymous namespace)::stbi__process_scan_header((anonymous namespace)::stbi__jpeg*)"
+        },
+        {
+          "pc": "0x10ae5c",
+          "source": "(anonymous namespace)::stbi__process_scan_header((anonymous namespace)::stbi__jpeg*)"
+        },
+        {
+          "pc": "0x10ae68",
+          "source": "(anonymous namespace)::stbi__process_scan_header((anonymous namespace)::stbi__jpeg*)"
+        },
+        {
+          "pc": "0x10c008",
+          "source": "(anonymous namespace)::stbi__jpeg_decode_block((anonymous namespace)::stbi__jpeg*, short*, (anonymous namespace)::stbi__huffman*, (anonymous namespace)::stbi__huffman*, short*, int, unsigned char*)"
+        },
+        {
+          "pc": "0x10c028",
+          "source": "(anonymous namespace)::stbi__jpeg_decode_block((anonymous namespace)::stbi__jpeg*, short*, (anonymous namespace)::stbi__huffman*, (anonymous namespace)::stbi__huffman*, short*, int, unsigned char*)"
+        },
+        {
+          "pc": "0x10c050",
+          "source": "(anonymous namespace)::stbi__jpeg_decode_block((anonymous namespace)::stbi__jpeg*, short*, (anonymous namespace)::stbi__huffman*, (anonymous namespace)::stbi__huffman*, short*, int, unsigned char*)"
+        },
+        {
+          "pc": "0x10c070",
+          "source": "(anonymous namespace)::stbi__jpeg_decode_block((anonymous namespace)::stbi__jpeg*, short*, (anonymous namespace)::stbi__huffman*, (anonymous namespace)::stbi__huffman*, short*, int, unsigned char*)"
+        },
+        {
+          "pc": "0x10c080",
+          "source": "(anonymous namespace)::stbi__jpeg_decode_block((anonymous namespace)::stbi__jpeg*, short*, (anonymous namespace)::stbi__huffman*, (anonymous namespace)::stbi__huffman*, short*, int, unsigned char*)"
+        },
+        {
+          "pc": "0x10c0a8",
+          "source": "(anonymous namespace)::stbi__jpeg_decode_block((anonymous namespace)::stbi__jpeg*, short*, (anonymous namespace)::stbi__huffman*, (anonymous namespace)::stbi__huffman*, short*, int, unsigned char*)"
+        },
+        {
+          "pc": "0x10c0b8",
+          "source": "(anonymous namespace)::stbi__jpeg_decode_block((anonymous namespace)::stbi__jpeg*, short*, (anonymous namespace)::stbi__huffman*, (anonymous namespace)::stbi__huffman*, short*, int, unsigned char*)"
+        },
+        {
+          "pc": "0x10c0d8",
+          "source": "(anonymous namespace)::stbi__jpeg_decode_block((anonymous namespace)::stbi__jpeg*, short*, (anonymous namespace)::stbi__huffman*, (anonymous namespace)::stbi__huffman*, short*, int, unsigned char*)"
+        },
+        {
+          "pc": "0x10c254",
+          "source": "(anonymous namespace)::stbi__jpeg_decode_block_prog_dc((anonymous namespace)::stbi__jpeg*, short*, (anonymous namespace)::stbi__huffman*, int)"
+        },
+        {
+          "pc": "0x10c278",
+          "source": "(anonymous namespace)::stbi__jpeg_decode_block_prog_dc((anonymous namespace)::stbi__jpeg*, short*, (anonymous namespace)::stbi__huffman*, int)"
+        },
+        {
+          "pc": "0x10c384",
+          "source": "(anonymous namespace)::stbi__jpeg_decode_block_prog_dc((anonymous namespace)::stbi__jpeg*, short*, (anonymous namespace)::stbi__huffman*, int)"
+        },
+        {
+          "pc": "0x10c3a8",
+          "source": "(anonymous namespace)::stbi__jpeg_decode_block_prog_dc((anonymous namespace)::stbi__jpeg*, short*, (anonymous namespace)::stbi__huffman*, int)"
+        },
+        {
+          "pc": "0x10c3c0",
+          "source": "(anonymous namespace)::stbi__jpeg_decode_block_prog_dc((anonymous namespace)::stbi__jpeg*, short*, (anonymous namespace)::stbi__huffman*, int)"
+        },
+        {
+          "pc": "0x10c3e0",
+          "source": "(anonymous namespace)::stbi__jpeg_decode_block_prog_dc((anonymous namespace)::stbi__jpeg*, short*, (anonymous namespace)::stbi__huffman*, int)"
+        },
+        {
+          "pc": "0x10c67c",
+          "source": "(anonymous namespace)::stbi__jpeg_decode_block_prog_ac((anonymous namespace)::stbi__jpeg*, short*, (anonymous namespace)::stbi__huffman*, short*)"
+        },
+        {
+          "pc": "0x10c6a0",
+          "source": "(anonymous namespace)::stbi__jpeg_decode_block_prog_ac((anonymous namespace)::stbi__jpeg*, short*, (anonymous namespace)::stbi__huffman*, short*)"
+        },
+        {
+          "pc": "0x10c79c",
+          "source": "(anonymous namespace)::stbi__jpeg_decode_block_prog_ac((anonymous namespace)::stbi__jpeg*, short*, (anonymous namespace)::stbi__huffman*, short*)"
+        },
+        {
+          "pc": "0x10c7c0",
+          "source": "(anonymous namespace)::stbi__jpeg_decode_block_prog_ac((anonymous namespace)::stbi__jpeg*, short*, (anonymous namespace)::stbi__huffman*, short*)"
+        },
+        {
+          "pc": "0x10c7e0",
+          "source": "(anonymous namespace)::stbi__jpeg_decode_block_prog_ac((anonymous namespace)::stbi__jpeg*, short*, (anonymous namespace)::stbi__huffman*, short*)"
+        },
+        {
+          "pc": "0x10c800",
+          "source": "(anonymous namespace)::stbi__jpeg_decode_block_prog_ac((anonymous namespace)::stbi__jpeg*, short*, (anonymous namespace)::stbi__huffman*, short*)"
+        },
+        {
+          "pc": "0x10c91c",
+          "source": "(anonymous namespace)::stbi__jpeg_decode_block_prog_ac((anonymous namespace)::stbi__jpeg*, short*, (anonymous namespace)::stbi__huffman*, short*)"
+        },
+        {
+          "pc": "0x10c940",
+          "source": "(anonymous namespace)::stbi__jpeg_decode_block_prog_ac((anonymous namespace)::stbi__jpeg*, short*, (anonymous namespace)::stbi__huffman*, short*)"
+        },
+        {
+          "pc": "0x10cb38",
+          "source": "(anonymous namespace)::stbi__jpeg_decode_block_prog_ac((anonymous namespace)::stbi__jpeg*, short*, (anonymous namespace)::stbi__huffman*, short*)"
+        },
+        {
+          "pc": "0x10cb60",
+          "source": "(anonymous namespace)::stbi__jpeg_decode_block_prog_ac((anonymous namespace)::stbi__jpeg*, short*, (anonymous namespace)::stbi__huffman*, short*)"
+        },
+        {
+          "pc": "0x10cb90",
+          "source": "(anonymous namespace)::stbi__jpeg_decode_block_prog_ac((anonymous namespace)::stbi__jpeg*, short*, (anonymous namespace)::stbi__huffman*, short*)"
+        },
+        {
+          "pc": "0x10cbb8",
+          "source": "(anonymous namespace)::stbi__jpeg_decode_block_prog_ac((anonymous namespace)::stbi__jpeg*, short*, (anonymous namespace)::stbi__huffman*, short*)"
+        },
+        {
+          "pc": "0x10cc5c",
+          "source": "(anonymous namespace)::stbi__jpeg_decode_block_prog_ac((anonymous namespace)::stbi__jpeg*, short*, (anonymous namespace)::stbi__huffman*, short*)"
+        },
+        {
+          "pc": "0x10cc80",
+          "source": "(anonymous namespace)::stbi__jpeg_decode_block_prog_ac((anonymous namespace)::stbi__jpeg*, short*, (anonymous namespace)::stbi__huffman*, short*)"
+        },
+        {
+          "pc": "0x10e508",
+          "source": "(anonymous namespace)::stbi__jpeg_huff_decode((anonymous namespace)::stbi__jpeg*, (anonymous namespace)::stbi__huffman*)"
+        },
+        {
+          "pc": "0x10e530",
+          "source": "(anonymous namespace)::stbi__jpeg_huff_decode((anonymous namespace)::stbi__jpeg*, (anonymous namespace)::stbi__huffman*)"
+        }
+      ],
+      "symbol": "(anonymous namespace)::stbi__get8((anonymous namespace)::stbi__context*)"
+    },
+    "0x1063c0": {
+      "data_words": [],
+      "direct": [
+        {
+          "pc": "0x105754",
+          "source": "(anonymous namespace)::stbi__tga_load((anonymous namespace)::stbi__context*, int*, int*, int*, int)"
+        },
+        {
+          "pc": "0x1058f4",
+          "source": "(anonymous namespace)::stbi__tga_load((anonymous namespace)::stbi__context*, int*, int*, int*, int)"
+        },
+        {
+          "pc": "0x1096e0",
+          "source": "(anonymous namespace)::stbi__parse_png_file((anonymous namespace)::stbi__png*, int, int)"
+        }
+      ],
+      "symbol": "(anonymous namespace)::stbi__getn((anonymous namespace)::stbi__context*, unsigned char*, int)"
+    },
+    "0x106a68": {
+      "data_words": [],
+      "direct": [
+        {
+          "pc": "0x103650",
+          "source": "(anonymous namespace)::stbi__decode_jpeg_header((anonymous namespace)::stbi__jpeg*, int)"
+        },
+        {
+          "pc": "0x107700",
+          "source": "(anonymous namespace)::stbi__decode_jpeg_image((anonymous namespace)::stbi__jpeg*)"
+        }
+      ],
+      "symbol": "(anonymous namespace)::stbi__process_marker((anonymous namespace)::stbi__jpeg*, int)"
+    },
+    "0x107678": {
+      "data_words": [],
+      "direct": [
+        {
+          "pc": "0x103c38",
+          "source": "(anonymous namespace)::load_jpeg_image((anonymous namespace)::stbi__jpeg*, int*, int*, int*, int)"
+        }
+      ],
+      "symbol": "(anonymous namespace)::stbi__decode_jpeg_image((anonymous namespace)::stbi__jpeg*)"
+    },
+    "0x1093e8": {
+      "data_words": [],
+      "direct": [
+        {
+          "pc": "0x104774",
+          "source": "(anonymous namespace)::stbi__do_png((anonymous namespace)::stbi__png*, int*, int*, int*, int)"
+        },
+        {
+          "pc": "0x104854",
+          "source": "(anonymous namespace)::stbi__png_info_raw((anonymous namespace)::stbi__png*, int*, int*, int*)"
+        }
+      ],
+      "symbol": "(anonymous namespace)::stbi__parse_png_file((anonymous namespace)::stbi__png*, int, int)"
+    },
+    "0x128780": {
+      "data_words": [],
+      "direct": [
+        {
+          "pc": "0x126f08",
+          "source": "_ps2sdk_libc_deinit"
+        }
+      ],
+      "symbol": "_ps2sdk_stdlib_deinit"
+    },
+    "0x12ea28": {
+      "data_words": [],
+      "direct": [],
+      "symbol": "audsrv_on_cdda_stop"
+    },
+    "0x12ea40": {
+      "data_words": [],
+      "direct": [],
+      "symbol": "audsrv_on_fillbuf"
+    },
+    "0x12eab0": {
+      "data_words": [],
+      "direct": [],
+      "symbol": "cdda_stopped"
+    },
+    "0x12eae8": {
+      "data_words": [],
+      "direct": [],
+      "symbol": "fillbuf_requested"
+    }
+  },
+  "contexts": [
+    {
+      "entry": "0x102ce0",
+      "name": "stbi_info_from_memory",
+      "stop": "0x104200",
+      "stores": {
+        "0x10": {
+          "pc": "0x102d24",
+          "value": 0
+        },
+        "0x20": {
+          "pc": "0x102d28",
+          "value": 0
+        }
+      }
+    },
+    {
+      "entry": "0x102610",
+      "name": "stbi_load_from_memory",
+      "stop": "0x1035b8",
+      "stores": {
+        "0x10": {
+          "pc": "0x102678",
+          "value": 0
+        },
+        "0x20": {
+          "pc": "0x10267c",
+          "value": 0
+        }
+      }
+    }
+  ],
+  "counts": {
+    "caller_supplied": 2,
+    "empty_exit_list": 1,
+    "initially_unregistered": 2,
+    "memory_reader_disabled": 43
+  },
+  "instructions": {
+    "0x102610": "27bdb7a0 addiu $sp, $sp, -0x4860",
+    "0x102614": "0080602d move $t4, $a0",
+    "0x102618": "00855821 addu $t3, $a0, $a1",
+    "0x10261c": "ffb44810 sd $s4, 0x4810($sp)",
+    "0x102620": "3c040010 lui $a0, 0x10",
+    "0x102624": "3c020010 lui $v0, 0x10",
+    "0x102628": "3c030010 lui $v1, 0x10",
+    "0x10262c": "27b400c0 addiu $s4, $sp, 0xc0",
+    "0x102630": "ffb74840 sd $s7, 0x4840($sp)",
+    "0x102634": "24050001 addiu $a1, $zero, 1",
+    "0x102638": "ffb64830 sd $s6, 0x4830($sp)",
+    "0x10263c": "24773720 addiu $s7, $v1, 0x3720",
+    "0x102640": "ffb54820 sd $s5, 0x4820($sp)",
+    "0x102644": "245638e0 addiu $s6, $v0, 0x38e0",
+    "0x102648": "249530b0 addiu $s5, $a0, 0x30b0",
+    "0x10264c": "ffb34800 sd $s3, 0x4800($sp)",
+    "0x102650": "0280202d move $a0, $s4",
+    "0x102654": "ffb247f0 sd $s2, 0x47f0($sp)",
+    "0x102658": "0100982d move $s3, $t0",
+    "0x10265c": "ffb147e0 sd $s1, 0x47e0($sp)",
+    "0x102660": "00e0902d move $s2, $a3",
+    "0x102664": "ffb047d0 sd $s0, 0x47d0($sp)",
+    "0x102668": "00c0882d move $s1, $a2",
+    "0x10266c": "ffbf4850 sd $ra, 0x4850($sp)",
+    "0x102670": "0120802d move $s0, $t1",
+    "0x102674": "afab00ac sw $t3, 0xac($sp)",
+    "0x102678": "afa00010 sw $zero, 0x10($sp)",
+    "0x10267c": "afa00020 sw $zero, 0x20($sp)",
+    "0x102680": "afac00b0 sw $t4, 0xb0($sp)",
+    "0x102684": "afac00a8 sw $t4, 0xa8($sp)",
+    "0x102688": "afbd00c0 sw $sp, 0xc0($sp)",
+    "0x10268c": "afb547c0 sw $s5, 0x47c0($sp)",
+    "0x102690": "afb647c4 sw $s6, 0x47c4($sp)",
+    "0x102694": "0c040d6e jal 0x1035b8",
+    "0x102698": "afb747c8 sw $s7, 0x47c8($sp)",
+    "0x102700": "0c041152 jal 0x104548",
+    "0x102738": "0c041354 jal 0x104d50",
+    "0x102770": "0c0414e0 jal 0x105380",
+    "0x1027c0": "68820007 ldl $v0, 7($a0)",
+    "0x1027c4": "6c820000 ldr $v0, ($a0)",
+    "0x1027c8": "8c830008 lw $v1, 8($a0)",
+    "0x1027cc": "b3a20017 sdl $v0, 0x17($sp)",
+    "0x1027d0": "b7a20010 sdr $v0, 0x10($sp)",
+    "0x1027d4": "afa30018 sw $v1, 0x18($sp)",
+    "0x1027f4": "8fb50010 lw $s5, 0x10($sp)",
+    "0x1027f8": "02a0f809 jalr $s5",
+    "0x10284c": "0c040d6e jal 0x1035b8",
+    "0x1028c0": "0c041152 jal 0x104548",
+    "0x1028f8": "0c041354 jal 0x104d50",
+    "0x10292c": "0c0414e0 jal 0x105380",
+    "0x102ce0": "27bdb7e0 addiu $sp, $sp, -0x4820",
+    "0x102ce4": "0080482d move $t1, $a0",
+    "0x102ce8": "ffb34800 sd $s3, 0x4800($sp)",
+    "0x102cec": "01251821 addu $v1, $t1, $a1",
+    "0x102cf0": "27b300c0 addiu $s3, $sp, 0xc0",
+    "0x102cf4": "ffb147e0 sd $s1, 0x47e0($sp)",
+    "0x102cf8": "ffb047d0 sd $s0, 0x47d0($sp)",
+    "0x102cfc": "0260202d move $a0, $s3",
+    "0x102d00": "00c0282d move $a1, $a2",
+    "0x102d04": "00c0802d move $s0, $a2",
+    "0x102d08": "00e0882d move $s1, $a3",
+    "0x102d0c": "00e0302d move $a2, $a3",
+    "0x102d10": "0100382d move $a3, $t0",
+    "0x102d14": "ffb247f0 sd $s2, 0x47f0($sp)",
+    "0x102d18": "ffbf4810 sd $ra, 0x4810($sp)",
+    "0x102d1c": "0100902d move $s2, $t0",
+    "0x102d20": "afa300ac sw $v1, 0xac($sp)",
+    "0x102d24": "afa00010 sw $zero, 0x10($sp)",
+    "0x102d28": "afa00020 sw $zero, 0x20($sp)",
+    "0x102d2c": "afa900b0 sw $t1, 0xb0($sp)",
+    "0x102d30": "afa900a8 sw $t1, 0xa8($sp)",
+    "0x102d34": "0c041080 jal 0x104200",
+    "0x102d38": "afbd00c0 sw $sp, 0xc0($sp)",
+    "0x102d94": "0c041234 jal 0x1048d0",
+    "0x102dec": "68820007 ldl $v0, 7($a0)",
+    "0x102df0": "6c820000 ldr $v0, ($a0)",
+    "0x102df4": "8c830008 lw $v1, 8($a0)",
+    "0x102df8": "b3a20017 sdl $v0, 0x17($sp)",
+    "0x102dfc": "b7a20010 sdr $v0, 0x10($sp)",
+    "0x102e00": "afa30018 sw $v1, 0x18($sp)",
+    "0x102e20": "8fa20010 lw $v0, 0x10($sp)",
+    "0x102e24": "0040f809 jalr $v0",
+    "0x102ebc": "0c041234 jal 0x1048d0",
+    "0x102f94": "0c040984 jal 0x102610",
+    "0x1035b8": "2403ffff addiu $v1, $zero, -1",
+    "0x103650": "0c041a9a jal 0x106a68",
+    "0x1036ac": "8e0b0010 lw $t3, 0x10($s0)",
+    "0x1036b0": "55600011 bnel $t3, $zero, 0x1036f8",
+    "0x1036b4": "8e020018 lw $v0, 0x18($s0)",
+    "0x1036b8": "8e0200ac lw $v0, 0xac($s0)",
+    "0x1036f8": "0040f809 jalr $v0",
+    "0x103c38": "0c041d9e jal 0x107678",
+    "0x104200": "27bdffb0 addiu $sp, $sp, -0x50",
+    "0x104228": "0c040d6e jal 0x1035b8",
+    "0x10459c": "5080003e beql $a0, $zero, 0x104698",
+    "0x1045a0": "8e060020 lw $a2, 0x20($s0)",
+    "0x1045b0": "02545821 addu $t3, $s2, $s4",
+    "0x1045e0": "02741821 addu $v1, $s3, $s4",
+    "0x104638": "8e0e0020 lw $t6, 0x20($s0)",
+    "0x10463c": "11c0ffe8 beqz $t6, 0x1045e0",
+    "0x104640": "0000202d move $a0, $zero",
+    "0x104648": "8e020010 lw $v0, 0x10($s0)",
+    "0x104654": "0040f809 jalr $v0",
+    "0x104698": "10c0ffc5 beqz $a2, 0x1045b0",
+    "0x10469c": "0000202d move $a0, $zero",
+    "0x1046a4": "8e130010 lw $s3, 0x10($s0)",
+    "0x1046b0": "0260f809 jalr $s3",
+    "0x104774": "0c0424fa jal 0x1093e8",
+    "0x104854": "0c0424fa jal 0x1093e8",
+    "0x104924": "514000d8 beql $t2, $zero, 0x104c88",
+    "0x104928": "8e2b0020 lw $t3, 0x20($s1)",
+    "0x104938": "28900002 slti $s0, $a0, 2",
+    "0x104950": "530000b5 beql $t8, $zero, 0x104c28",
+    "0x104954": "8e390020 lw $t9, 0x20($s1)",
+    "0x104964": "308300ff andi $v1, $a0, 0xff",
+    "0x1049c8": "8e330010 lw $s3, 0x10($s1)",
+    "0x1049cc": "12600094 beqz $s3, 0x104c20",
+    "0x1049d0": "8e2300a8 lw $v1, 0xa8($s1)",
+    "0x1049e0": "55800088 bnel $t4, $zero, 0x104c04",
+    "0x1049f8": "5200006b beql $s0, $zero, 0x104ba8",
+    "0x1049fc": "8e380020 lw $t8, 0x20($s1)",
+    "0x104a0c": "0220202d move $a0, $s1",
+    "0x104a10": "0c0418c2 jal 0x106308",
+    "0x104a34": "50800044 beql $a0, $zero, 0x104b48",
+    "0x104a38": "8e290020 lw $t1, 0x20($s1)",
+    "0x104a48": "0220202d move $a0, $s1",
+    "0x104a4c": "0c0418c2 jal 0x106308",
+    "0x104a70": "51e0001d beql $t7, $zero, 0x104ae8",
+    "0x104a74": "8e380020 lw $t8, 0x20($s1)",
+    "0x104a84": "308300ff andi $v1, $a0, 0xff",
+    "0x104ae8": "1300ffe6 beqz $t8, 0x104a84",
+    "0x104aec": "0000202d move $a0, $zero",
+    "0x104af4": "8e220010 lw $v0, 0x10($s1)",
+    "0x104b00": "0040f809 jalr $v0",
+    "0x104b48": "1120ffbf beqz $t1, 0x104a48",
+    "0x104b4c": "0000802d move $s0, $zero",
+    "0x104b54": "8e320010 lw $s2, 0x10($s1)",
+    "0x104b60": "0240f809 jalr $s2",
+    "0x104ba8": "1300ff98 beqz $t8, 0x104a0c",
+    "0x104bac": "0000802d move $s0, $zero",
+    "0x104bb4": "8e320010 lw $s2, 0x10($s1)",
+    "0x104bc0": "0240f809 jalr $s2",
+    "0x104c0c": "8e2d0014 lw $t5, 0x14($s1)",
+    "0x104c10": "01a0f809 jalr $t5",
+    "0x104c20": "1000ff71 b 0x1049e8",
+    "0x104c28": "1320ff4e beqz $t9, 0x104964",
+    "0x104c2c": "0000202d move $a0, $zero",
+    "0x104c34": "8e320010 lw $s2, 0x10($s1)",
+    "0x104c40": "0240f809 jalr $s2",
+    "0x104c88": "1160ff2b beqz $t3, 0x104938",
+    "0x104c8c": "0000202d move $a0, $zero",
+    "0x104c94": "8e330010 lw $s3, 0x10($s1)",
+    "0x104ca0": "0260f809 jalr $s3",
+    "0x104ce8": "8e260020 lw $a2, 0x20($s1)",
+    "0x104cec": "10c0ff0d beqz $a2, 0x104924",
+    "0x104cf0": "0064502b sltu $t2, $v1, $a0",
+    "0x104cf8": "8e320010 lw $s2, 0x10($s1)",
+    "0x104d04": "0240f809 jalr $s2",
+    "0x104d70": "50a00169 beql $a1, $zero, 0x105318",
+    "0x104d74": "8e260020 lw $a2, 0x20($s1)",
+    "0x104d88": "5140014b beql $t2, $zero, 0x1052b8",
+    "0x104d8c": "8e2b0020 lw $t3, 0x20($s1)",
+    "0x104d9c": "28900002 slti $s0, $a0, 2",
+    "0x104db4": "53000128 beql $t8, $zero, 0x105258",
+    "0x104db8": "8e250020 lw $a1, 0x20($s1)",
+    "0x104dc8": "308300ff andi $v1, $a0, 0xff",
+    "0x104e24": "8e2f0020 lw $t7, 0x20($s1)",
+    "0x104e28": "15e000f6 bnez $t7, 0x105204",
+    "0x104e2c": "26300028 addiu $s0, $s1, 0x28",
+    "0x104e30": "0c0418c2 jal 0x106308",
+    "0x104e4c": "8e230020 lw $v1, 0x20($s1)",
+    "0x104e50": "146000d8 bnez $v1, 0x1051b4",
+    "0x104e54": "26300028 addiu $s0, $s1, 0x28",
+    "0x104e58": "0c0418c2 jal 0x106308",
+    "0x104e6c": "516000b8 beql $t3, $zero, 0x105150",
+    "0x104e70": "8e2d0020 lw $t5, 0x20($s1)",
+    "0x104e84": "14a000ab bnez $a1, 0x105134",
+    "0x104e8c": "8e260020 lw $a2, 0x20($s1)",
+    "0x104e90": "14c0009a bnez $a2, 0x1050fc",
+    "0x104e94": "26300028 addiu $s0, $s1, 0x28",
+    "0x104e98": "0c0418c2 jal 0x106308",
+    "0x104eb4": "8e2b0020 lw $t3, 0x20($s1)",
+    "0x104eb8": "1560007c bnez $t3, 0x1050ac",
+    "0x104ebc": "26300028 addiu $s0, $s1, 0x28",
+    "0x104ec0": "0c0418c2 jal 0x106308",
+    "0x104edc": "8e390020 lw $t9, 0x20($s1)",
+    "0x104ee0": "1720005c bnez $t9, 0x105054",
+    "0x104ee4": "0000802d move $s0, $zero",
+    "0x104ee8": "0220202d move $a0, $s1",
+    "0x104eec": "0c0418c2 jal 0x106308",
+    "0x104f0c": "5100003a beql $t0, $zero, 0x104ff8",
+    "0x104f10": "8e2a0020 lw $t2, 0x20($s1)",
+    "0x104f20": "0220202d move $a0, $s1",
+    "0x104f24": "0c0418c2 jal 0x106308",
+    "0x104f44": "53000014 beql $t8, $zero, 0x104f98",
+    "0x104f48": "8e390020 lw $t9, 0x20($s1)",
+    "0x104f58": "308300ff andi $v1, $a0, 0xff",
+    "0x104f98": "1320ffef beqz $t9, 0x104f58",
+    "0x104f9c": "0000202d move $a0, $zero",
+    "0x104fa4": "8e220010 lw $v0, 0x10($s1)",
+    "0x104fb0": "0040f809 jalr $v0",
+    "0x104ff8": "1140ffc9 beqz $t2, 0x104f20",
+    "0x104ffc": "0000802d move $s0, $zero",
+    "0x105004": "8e220010 lw $v0, 0x10($s1)",
+    "0x105010": "0040f809 jalr $v0",
+    "0x105058": "8e220010 lw $v0, 0x10($s1)",
+    "0x105064": "0040f809 jalr $v0",
+    "0x1050ac": "8e220010 lw $v0, 0x10($s1)",
+    "0x1050b8": "0040f809 jalr $v0",
+    "0x1050fc": "8e220010 lw $v0, 0x10($s1)",
+    "0x105108": "0040f809 jalr $v0",
+    "0x105150": "11a0ff4c beqz $t5, 0x104e84",
+    "0x105154": "0064282b sltu $a1, $v1, $a0",
+    "0x10515c": "8e220010 lw $v0, 0x10($s1)",
+    "0x105168": "0040f809 jalr $v0",
+    "0x1051b4": "8e220010 lw $v0, 0x10($s1)",
+    "0x1051c0": "0040f809 jalr $v0",
+    "0x105204": "8e220010 lw $v0, 0x10($s1)",
+    "0x105210": "0040f809 jalr $v0",
+    "0x105258": "10a0fedb beqz $a1, 0x104dc8",
+    "0x10525c": "0000202d move $a0, $zero",
+    "0x105264": "8e220010 lw $v0, 0x10($s1)",
+    "0x105270": "0040f809 jalr $v0",
+    "0x1052b8": "1160feb8 beqz $t3, 0x104d9c",
+    "0x1052bc": "0000202d move $a0, $zero",
+    "0x1052c4": "8e220010 lw $v0, 0x10($s1)",
+    "0x1052d0": "0040f809 jalr $v0",
+    "0x105318": "10c0fe9b beqz $a2, 0x104d88",
+    "0x10531c": "0064502b sltu $t2, $v1, $a0",
+    "0x105324": "8e220010 lw $v0, 0x10($s1)",
+    "0x105330": "0040f809 jalr $v0",
+    "0x1053e0": "30a200ff andi $v0, $a1, 0xff",
+    "0x105400": "306f00ff andi $t7, $v1, 0xff",
+    "0x105420": "0086c82b sltu $t9, $a0, $a2",
+    "0x10543c": "0220202d move $a0, $s1",
+    "0x105440": "0c0418c2 jal 0x106308",
+    "0x10546c": "0220202d move $a0, $s1",
+    "0x105470": "0c0418c2 jal 0x106308",
+    "0x1054a4": "306200ff andi $v0, $v1, 0xff",
+    "0x1054b8": "8e260020 lw $a2, 0x20($s1)",
+    "0x1054bc": "54c002e6 bnel $a2, $zero, 0x106058",
+    "0x1054c0": "26300028 addiu $s0, $s1, 0x28",
+    "0x1054c4": "0c0418c2 jal 0x106308",
+    "0x1054e0": "8e2d0020 lw $t5, 0x20($s1)",
+    "0x1054e4": "15a002c8 bnez $t5, 0x106008",
+    "0x1054e8": "26300028 addiu $s0, $s1, 0x28",
+    "0x1054ec": "0c0418c2 jal 0x106308",
+    "0x105508": "8e390020 lw $t9, 0x20($s1)",
+    "0x10550c": "172002a8 bnez $t9, 0x105fb0",
+    "0x105510": "0000802d move $s0, $zero",
+    "0x105514": "0220202d move $a0, $s1",
+    "0x105518": "0c0418c2 jal 0x106308",
+    "0x105548": "0220202d move $a0, $s1",
+    "0x10554c": "0c0418c2 jal 0x106308",
+    "0x105580": "307500ff andi $s5, $v1, 0xff",
+    "0x1055ac": "307e00ff andi $fp, $v1, 0xff",
+    "0x1056c8": "8e380010 lw $t8, 0x10($s1)",
+    "0x1056cc": "13000007 beqz $t8, 0x1056ec",
+    "0x1056d0": "8e2400a8 lw $a0, 0xa8($s1)",
+    "0x1056e4": "572001e1 bnel $t9, $zero, 0x105e6c",
+    "0x1056ec": "8fa70020 lw $a3, 0x20($sp)",
+    "0x105754": "0c0418f0 jal 0x1063c0",
+    "0x105890": "8e2d0010 lw $t5, 0x10($s1)",
+    "0x105894": "11a00006 beqz $t5, 0x1058b0",
+    "0x105898": "8e2400a8 lw $a0, 0xa8($s1)",
+    "0x1058a8": "55c0016a bnel $t6, $zero, 0x105e54",
+    "0x1058b0": "00947821 addu $t7, $a0, $s4",
+    "0x1058f4": "0c0418f0 jal 0x1063c0",
+    "0x10593c": "52e00113 beql $s7, $zero, 0x105d8c",
+    "0x105940": "8e260020 lw $a2, 0x20($s1)",
+    "0x105950": "308f00ff andi $t7, $a0, 0xff",
+    "0x105990": "508000b9 beql $a0, $zero, 0x105c78",
+    "0x105994": "8e300020 lw $s0, 0x20($s1)",
+    "0x1059a4": "8fae002c lw $t6, 0x2c($sp)",
+    "0x105c78": "1200ff4a beqz $s0, 0x1059a4",
+    "0x105c7c": "0000202d move $a0, $zero",
+    "0x105c84": "8e330010 lw $s3, 0x10($s1)",
+    "0x105c90": "0260f809 jalr $s3",
+    "0x105d08": "26100001 addiu $s0, $s0, 1",
+    "0x105d28": "8e280020 lw $t0, 0x20($s1)",
+    "0x105d2c": "26330028 addiu $s3, $s1, 0x28",
+    "0x105d30": "0260282d move $a1, $s3",
+    "0x105d34": "1100fff4 beqz $t0, 0x105d08",
+    "0x105d38": "0000182d move $v1, $zero",
+    "0x105d3c": "8e220010 lw $v0, 0x10($s1)",
+    "0x105d44": "0040f809 jalr $v0",
+    "0x105d8c": "10c0fef0 beqz $a2, 0x105950",
+    "0x105d90": "0000202d move $a0, $zero",
+    "0x105d98": "8e330010 lw $s3, 0x10($s1)",
+    "0x105da4": "0260f809 jalr $s3",
+    "0x105e58": "8e340014 lw $s4, 0x14($s1)",
+    "0x105e5c": "0280f809 jalr $s4",
+    "0x105e70": "8e330014 lw $s3, 0x14($s1)",
+    "0x105e74": "0260f809 jalr $s3",
+    "0x105e88": "8e280020 lw $t0, 0x20($s1)",
+    "0x105e8c": "1100fdc7 beqz $t0, 0x1055ac",
+    "0x105e90": "0000182d move $v1, $zero",
+    "0x105e98": "8e3e0010 lw $fp, 0x10($s1)",
+    "0x105ea4": "03c0f809 jalr $fp",
+    "0x105ee8": "8e300020 lw $s0, 0x20($s1)",
+    "0x105eec": "1200fda4 beqz $s0, 0x105580",
+    "0x105ef0": "0000182d move $v1, $zero",
+    "0x105ef8": "8e350010 lw $s5, 0x10($s1)",
+    "0x105f04": "02a0f809 jalr $s5",
+    "0x105f50": "8e2a0020 lw $t2, 0x20($s1)",
+    "0x105f54": "1140fd7c beqz $t2, 0x105548",
+    "0x105f58": "0000802d move $s0, $zero",
+    "0x105f60": "8e370010 lw $s7, 0x10($s1)",
+    "0x105f6c": "02e0f809 jalr $s7",
+    "0x105fb4": "8e350010 lw $s5, 0x10($s1)",
+    "0x105fc0": "02a0f809 jalr $s5",
+    "0x106008": "8e370010 lw $s7, 0x10($s1)",
+    "0x106014": "02e0f809 jalr $s7",
+    "0x106058": "8e350010 lw $s5, 0x10($s1)",
+    "0x106064": "02a0f809 jalr $s5",
+    "0x1060a8": "8e300020 lw $s0, 0x20($s1)",
+    "0x1060ac": "1200fcfd beqz $s0, 0x1054a4",
+    "0x1060b0": "0000182d move $v1, $zero",
+    "0x1060b8": "8e320010 lw $s2, 0x10($s1)",
+    "0x1060c4": "0240f809 jalr $s2",
+    "0x106110": "8e2a0020 lw $t2, 0x20($s1)",
+    "0x106114": "1140fcd5 beqz $t2, 0x10546c",
+    "0x106118": "0000802d move $s0, $zero",
+    "0x106120": "8e360010 lw $s6, 0x10($s1)",
+    "0x10612c": "02c0f809 jalr $s6",
+    "0x106170": "8e3e0020 lw $fp, 0x20($s1)",
+    "0x106174": "13c0fcb1 beqz $fp, 0x10543c",
+    "0x106178": "0000802d move $s0, $zero",
+    "0x106180": "8e320010 lw $s2, 0x10($s1)",
+    "0x10618c": "0240f809 jalr $s2",
+    "0x1061d0": "8e300020 lw $s0, 0x20($s1)",
+    "0x1061d4": "1200fc92 beqz $s0, 0x105420",
+    "0x1061d8": "0000182d move $v1, $zero",
+    "0x1061e0": "8e340010 lw $s4, 0x10($s1)",
+    "0x1061ec": "0280f809 jalr $s4",
+    "0x106238": "8e290020 lw $t1, 0x20($s1)",
+    "0x10623c": "1120fc70 beqz $t1, 0x105400",
+    "0x106240": "0000182d move $v1, $zero",
+    "0x106248": "8e330010 lw $s3, 0x10($s1)",
+    "0x106254": "0260f809 jalr $s3",
+    "0x1062a0": "8e230020 lw $v1, 0x20($s1)",
+    "0x1062a4": "1060fc4e beqz $v1, 0x1053e0",
+    "0x1062a8": "0000282d move $a1, $zero",
+    "0x1062b0": "8e320010 lw $s2, 0x10($s1)",
+    "0x1062bc": "0240f809 jalr $s2",
+    "0x10633c": "dfbf0020 ld $ra, 0x20($sp)",
+    "0x106358": "8e040020 lw $a0, 0x20($s0)",
+    "0x10635c": "26110028 addiu $s1, $s0, 0x28",
+    "0x106360": "0220282d move $a1, $s1",
+    "0x106364": "1080fff5 beqz $a0, 0x10633c",
+    "0x106368": "0000182d move $v1, $zero",
+    "0x106370": "8e020010 lw $v0, 0x10($s0)",
+    "0x106374": "0040f809 jalr $v0",
+    "0x1063e4": "8c830010 lw $v1, 0x10($a0)",
+    "0x1063e8": "1060002f beqz $v1, 0x1064a8",
+    "0x1063ec": "0080882d move $s1, $a0",
+    "0x10640c": "14e0001a bnez $a3, 0x106478",
+    "0x106488": "8e320010 lw $s2, 0x10($s1)",
+    "0x10648c": "0240f809 jalr $s2",
+    "0x1064a8": "8c8300a8 lw $v1, 0xa8($a0)",
+    "0x106a38": "0c0418c2 jal 0x106308",
+    "0x106a50": "0c0418c2 jal 0x106308",
+    "0x106b0c": "0c0418c2 jal 0x106308",
+    "0x106b18": "0c0418c2 jal 0x106308",
+    "0x106b20": "8e330010 lw $s3, 0x10($s1)",
+    "0x106b24": "03c23021 addu $a2, $fp, $v0",
+    "0x106b28": "12600011 beqz $s3, 0x106b70",
+    "0x106b2c": "24c5fffe addiu $a1, $a2, -2",
+    "0x106b40": "55000005 bnel $t0, $zero, 0x106b58",
+    "0x106b5c": "8e230014 lw $v1, 0x14($s1)",
+    "0x106b60": "0060f809 jalr $v1",
+    "0x106b70": "1000fff5 b 0x106b48",
+    "0x106b78": "0c0418c2 jal 0x106308",
+    "0x106b84": "0c0418c2 jal 0x106308",
+    "0x106ba0": "0c0418c2 jal 0x106308",
+    "0x106bd4": "0c0418c2 jal 0x106308",
+    "0x106be4": "0c0418c2 jal 0x106308",
+    "0x106bf4": "0c0418c2 jal 0x106308",
+    "0x106c04": "0c0418c2 jal 0x106308",
+    "0x106c14": "0c0418c2 jal 0x106308",
+    "0x106c24": "0c0418c2 jal 0x106308",
+    "0x106c34": "0c0418c2 jal 0x106308",
+    "0x106c44": "0c0418c2 jal 0x106308",
+    "0x106ca4": "0c0418c2 jal 0x106308",
+    "0x106cd4": "0c0418c2 jal 0x106308",
+    "0x106ce8": "0c0418c2 jal 0x106308",
+    "0x106cfc": "0c0418c2 jal 0x106308",
+    "0x106d0c": "0c0418c2 jal 0x106308",
+    "0x106d7c": "0c0418c2 jal 0x106308",
+    "0x106d94": "0c0418c2 jal 0x106308",
+    "0x106e10": "0c0418c2 jal 0x106308",
+    "0x106e1c": "0c0418c2 jal 0x106308",
+    "0x106e44": "0c0418c2 jal 0x106308",
+    "0x106e50": "0c0418c2 jal 0x106308",
+    "0x106e6c": "0c0418c2 jal 0x106308",
+    "0x106e78": "0c0418c2 jal 0x106308",
+    "0x106e90": "0c0418c2 jal 0x106308",
+    "0x106ed4": "0c0418c2 jal 0x106308",
+    "0x106ef0": "0c0418c2 jal 0x106308",
+    "0x106f0c": "0c0418c2 jal 0x106308",
+    "0x106f28": "0c0418c2 jal 0x106308",
+    "0x106f44": "0c0418c2 jal 0x106308",
+    "0x106f5c": "0c0418c2 jal 0x106308",
+    "0x106f78": "0c0418c2 jal 0x106308",
+    "0x106f98": "0c0418c2 jal 0x106308",
+    "0x107020": "0c0418c2 jal 0x106308",
+    "0x10702c": "0c0418c2 jal 0x106308",
+    "0x107090": "0c0418c2 jal 0x106308",
+    "0x1070b0": "0c0418c2 jal 0x106308",
+    "0x1070bc": "0c0418c2 jal 0x106308",
+    "0x1070e0": "0c0418c2 jal 0x106308",
+    "0x1070ec": "0c0418c2 jal 0x106308",
+    "0x107110": "0c0418c2 jal 0x106308",
+    "0x1071ec": "0c0418c2 jal 0x106308",
+    "0x107210": "0c0418c2 jal 0x106308",
+    "0x10724c": "0c0418c2 jal 0x106308",
+    "0x1076a0": "0c040d6e jal 0x1035b8",
+    "0x107700": "0c041a9a jal 0x106a68",
+    "0x107778": "8e070010 lw $a3, 0x10($s0)",
+    "0x10777c": "54e00018 bnel $a3, $zero, 0x1077e0",
+    "0x107780": "8e020018 lw $v0, 0x18($s0)",
+    "0x107784": "8e0200ac lw $v0, 0xac($s0)",
+    "0x10779c": "0c0418c2 jal 0x106308",
+    "0x1077cc": "0c0418c2 jal 0x106308",
+    "0x1077e0": "0040f809 jalr $v0",
+    "0x109448": "0c041152 jal 0x104548",
+    "0x109478": "0c0418c2 jal 0x106308",
+    "0x109484": "0c0418c2 jal 0x106308",
+    "0x109494": "0c0418c2 jal 0x106308",
+    "0x1094a0": "0c0418c2 jal 0x106308",
+    "0x1094b4": "0c0418c2 jal 0x106308",
+    "0x1094c0": "0c0418c2 jal 0x106308",
+    "0x1094d0": "0c0418c2 jal 0x106308",
+    "0x1094dc": "0c0418c2 jal 0x106308",
+    "0x109544": "8e420010 lw $v0, 0x10($s2)",
+    "0x109548": "10400019 beqz $v0, 0x1095b0",
+    "0x10954c": "8fa50410 lw $a1, 0x410($sp)",
+    "0x109560": "5700000d bnel $t8, $zero, 0x109598",
+    "0x109570": "0c0418c2 jal 0x106308",
+    "0x109578": "0c0418c2 jal 0x106308",
+    "0x109580": "0c0418c2 jal 0x106308",
+    "0x109588": "0c0418c2 jal 0x106308",
+    "0x10959c": "8e590014 lw $t9, 0x14($s2)",
+    "0x1095a0": "0320f809 jalr $t9",
+    "0x1095b0": "1000ffed b 0x109568",
+    "0x1096e0": "0c0418f0 jal 0x1063c0",
+    "0x109784": "0c0418c2 jal 0x106308",
+    "0x109790": "0c0418c2 jal 0x106308",
+    "0x1097a0": "0c0418c2 jal 0x106308",
+    "0x1097ac": "0c0418c2 jal 0x106308",
+    "0x1097c8": "0c0418c2 jal 0x106308",
+    "0x1097d4": "0c0418c2 jal 0x106308",
+    "0x1097e4": "0c0418c2 jal 0x106308",
+    "0x1097f0": "0c0418c2 jal 0x106308",
+    "0x10980c": "0c0418c2 jal 0x106308",
+    "0x10983c": "0c0418c2 jal 0x106308",
+    "0x109870": "0c0418c2 jal 0x106308",
+    "0x109880": "0c0418c2 jal 0x106308",
+    "0x109890": "0c0418c2 jal 0x106308",
+    "0x109a3c": "0c0418c2 jal 0x106308",
+    "0x109ad4": "0c0418c2 jal 0x106308",
+    "0x109ae0": "0c0418c2 jal 0x106308",
+    "0x109b7c": "0c0418c2 jal 0x106308",
+    "0x109b88": "0c0418c2 jal 0x106308",
+    "0x109b94": "0c0418c2 jal 0x106308",
+    "0x10a458": "0c0418c2 jal 0x106308",
+    "0x10a478": "0c0418c2 jal 0x106308",
+    "0x10a638": "0c0418c2 jal 0x106308",
+    "0x10a658": "0c0418c2 jal 0x106308",
+    "0x10a884": "0c0418c2 jal 0x106308",
+    "0x10a8a8": "0c0418c2 jal 0x106308",
+    "0x10aa24": "0c0418c2 jal 0x106308",
+    "0x10aa48": "0c0418c2 jal 0x106308",
+    "0x10acbc": "0c0418c2 jal 0x106308",
+    "0x10acc8": "0c0418c2 jal 0x106308",
+    "0x10acd4": "0c0418c2 jal 0x106308",
+    "0x10ad68": "0c0418c2 jal 0x106308",
+    "0x10ad74": "0c0418c2 jal 0x106308",
+    "0x10ae50": "0c0418c2 jal 0x106308",
+    "0x10ae5c": "0c0418c2 jal 0x106308",
+    "0x10ae68": "0c0418c2 jal 0x106308",
+    "0x10c008": "0c0418c2 jal 0x106308",
+    "0x10c028": "0c0418c2 jal 0x106308",
+    "0x10c050": "0c0418c2 jal 0x106308",
+    "0x10c070": "0c0418c2 jal 0x106308",
+    "0x10c080": "0c0418c2 jal 0x106308",
+    "0x10c0a8": "0c0418c2 jal 0x106308",
+    "0x10c0b8": "0c0418c2 jal 0x106308",
+    "0x10c0d8": "0c0418c2 jal 0x106308",
+    "0x10c254": "0c0418c2 jal 0x106308",
+    "0x10c278": "0c0418c2 jal 0x106308",
+    "0x10c384": "0c0418c2 jal 0x106308",
+    "0x10c3a8": "0c0418c2 jal 0x106308",
+    "0x10c3c0": "0c0418c2 jal 0x106308",
+    "0x10c3e0": "0c0418c2 jal 0x106308",
+    "0x10c67c": "0c0418c2 jal 0x106308",
+    "0x10c6a0": "0c0418c2 jal 0x106308",
+    "0x10c79c": "0c0418c2 jal 0x106308",
+    "0x10c7c0": "0c0418c2 jal 0x106308",
+    "0x10c7e0": "0c0418c2 jal 0x106308",
+    "0x10c800": "0c0418c2 jal 0x106308",
+    "0x10c91c": "0c0418c2 jal 0x106308",
+    "0x10c940": "0c0418c2 jal 0x106308",
+    "0x10cb38": "0c0418c2 jal 0x106308",
+    "0x10cb60": "0c0418c2 jal 0x106308",
+    "0x10cb90": "0c0418c2 jal 0x106308",
+    "0x10cbb8": "0c0418c2 jal 0x106308",
+    "0x10cc5c": "0c0418c2 jal 0x106308",
+    "0x10cc80": "0c0418c2 jal 0x106308",
+    "0x10e508": "0c0418c2 jal 0x106308",
+    "0x10e530": "0c0418c2 jal 0x106308",
+    "0x126f08": "0c04a1e0 jal 0x128780",
+    "0x128780": "27bdffd0 addiu $sp, $sp, -0x30",
+    "0x128784": "3c02004d lui $v0, 0x4d",
+    "0x128788": "ffb10010 sd $s1, 0x10($sp)",
+    "0x12878c": "ffbf0020 sd $ra, 0x20($sp)",
+    "0x128790": "ffb00000 sd $s0, ($sp)",
+    "0x128794": "8c439184 lw $v1, -0x6e7c($v0)",
+    "0x128798": "2471ffff addiu $s1, $v1, -1",
+    "0x12879c": "0620000a bltz $s1, 0x1287c8",
+    "0x1287a0": "3c02004e lui $v0, 0x4e",
+    "0x1287b0": "8e020000 lw $v0, ($s0)",
+    "0x1287b8": "0040f809 jalr $v0",
+    "0x1287c4": "8e020000 lw $v0, ($s0)",
+    "0x1287c8": "dfbf0020 ld $ra, 0x20($sp)",
+    "0x12ea30": "ac4497f4 sw $a0, -0x680c($v0)",
+    "0x12ea70": "ae4097fc sw $zero, -0x6804($s2)",
+    "0x12ea84": "ae5197fc sw $s1, -0x6804($s2)",
+    "0x12eab0": "27bdfff0 addiu $sp, $sp, -0x10",
+    "0x12eab4": "3c02004d lui $v0, 0x4d",
+    "0x12eab8": "ffbf0000 sd $ra, ($sp)",
+    "0x12eabc": "8c4397f4 lw $v1, -0x680c($v0)",
+    "0x12eac0": "14600005 bnez $v1, 0x12ead8",
+    "0x12eac4": "3c02004d lui $v0, 0x4d",
+    "0x12eac8": "dfbf0000 ld $ra, ($sp)",
+    "0x12ead8": "0060f809 jalr $v1",
+    "0x12eae8": "27bdfff0 addiu $sp, $sp, -0x10",
+    "0x12eaec": "3c02004d lui $v0, 0x4d",
+    "0x12eaf0": "ffbf0000 sd $ra, ($sp)",
+    "0x12eaf4": "8c4397fc lw $v1, -0x6804($v0)",
+    "0x12eaf8": "14600005 bnez $v1, 0x12eb10",
+    "0x12eafc": "3c02004d lui $v0, 0x4d",
+    "0x12eb00": "dfbf0000 ld $ra, ($sp)",
+    "0x12eb10": "0060f809 jalr $v1"
+  },
+  "sha256": "25faee2f98483f7f86d0dd7043e7b506c998728989347c8a38ae8af49c0a1af4",
+  "sites": {
+    "0x1027f8": {
+      "copy": [
+        "0x1027c0",
+        "0x1027c4",
+        "0x1027c8",
+        "0x1027cc",
+        "0x1027d0",
+        "0x1027d4"
+      ]
+    },
+    "0x102e24": {
+      "copy": [
+        "0x102dec",
+        "0x102df0",
+        "0x102df4",
+        "0x102df8",
+        "0x102dfc",
+        "0x102e00"
+      ]
+    },
+    "0x1036f8": {
+      "trace_through_stop": [
+        "0x1036ac",
+        "0x1036b0",
+        "0x1036b4",
+        "0x1036b8"
+      ]
+    },
+    "0x104654": {
+      "trace_through_stop": [
+        "0x104638",
+        "0x10463c",
+        "0x104640",
+        "0x1045e0"
+      ]
+    },
+    "0x1046b0": {
+      "trace_through_stop": [
+        "0x10459c",
+        "0x1045a0",
+        "0x104698",
+        "0x10469c",
+        "0x1045b0"
+      ]
+    },
+    "0x104b00": {
+      "trace_through_stop": [
+        "0x104a70",
+        "0x104a74",
+        "0x104ae8",
+        "0x104aec",
+        "0x104a84"
+      ]
+    },
+    "0x104b60": {
+      "trace_through_stop": [
+        "0x104a34",
+        "0x104a38",
+        "0x104b48",
+        "0x104b4c",
+        "0x104a48"
+      ]
+    },
+    "0x104bc0": {
+      "trace_through_stop": [
+        "0x1049f8",
+        "0x1049fc",
+        "0x104ba8",
+        "0x104bac",
+        "0x104a0c"
+      ]
+    },
+    "0x104c10": {
+      "length_test": "0x1049e0",
+      "trace_through_stop": [
+        "0x1049c8",
+        "0x1049cc",
+        "0x1049d0",
+        "0x104c20"
+      ]
+    },
+    "0x104c40": {
+      "trace_through_stop": [
+        "0x104950",
+        "0x104954",
+        "0x104c28",
+        "0x104c2c",
+        "0x104964"
+      ]
+    },
+    "0x104ca0": {
+      "trace_through_stop": [
+        "0x104924",
+        "0x104928",
+        "0x104c88",
+        "0x104c8c",
+        "0x104938"
+      ]
+    },
+    "0x104d04": {
+      "trace_through_stop": [
+        "0x104ce8",
+        "0x104cec",
+        "0x104cf0",
+        "0x104924"
+      ]
+    },
+    "0x104fb0": {
+      "trace_through_stop": [
+        "0x104f44",
+        "0x104f48",
+        "0x104f98",
+        "0x104f9c",
+        "0x104f58"
+      ]
+    },
+    "0x105010": {
+      "trace_through_stop": [
+        "0x104f0c",
+        "0x104f10",
+        "0x104ff8",
+        "0x104ffc",
+        "0x104f20"
+      ]
+    },
+    "0x105064": {
+      "trace_through_stop": [
+        "0x104edc",
+        "0x104ee0",
+        "0x104ee4",
+        "0x104ee8"
+      ]
+    },
+    "0x1050b8": {
+      "trace_through_stop": [
+        "0x104eb4",
+        "0x104eb8",
+        "0x104ebc",
+        "0x104ec0"
+      ]
+    },
+    "0x105108": {
+      "trace_through_stop": [
+        "0x104e8c",
+        "0x104e90",
+        "0x104e94",
+        "0x104e98"
+      ]
+    },
+    "0x105168": {
+      "trace_through_stop": [
+        "0x104e6c",
+        "0x104e70",
+        "0x105150",
+        "0x105154",
+        "0x104e84"
+      ]
+    },
+    "0x1051c0": {
+      "trace_through_stop": [
+        "0x104e4c",
+        "0x104e50",
+        "0x104e54",
+        "0x104e58"
+      ]
+    },
+    "0x105210": {
+      "trace_through_stop": [
+        "0x104e24",
+        "0x104e28",
+        "0x104e2c",
+        "0x104e30"
+      ]
+    },
+    "0x105270": {
+      "trace_through_stop": [
+        "0x104db4",
+        "0x104db8",
+        "0x105258",
+        "0x10525c",
+        "0x104dc8"
+      ]
+    },
+    "0x1052d0": {
+      "trace_through_stop": [
+        "0x104d88",
+        "0x104d8c",
+        "0x1052b8",
+        "0x1052bc",
+        "0x104d9c"
+      ]
+    },
+    "0x105330": {
+      "trace_through_stop": [
+        "0x104d70",
+        "0x104d74",
+        "0x105318",
+        "0x10531c",
+        "0x104d88"
+      ]
+    },
+    "0x105c90": {
+      "trace_through_stop": [
+        "0x105990",
+        "0x105994",
+        "0x105c78",
+        "0x105c7c",
+        "0x1059a4"
+      ]
+    },
+    "0x105d44": {
+      "trace_through_stop": [
+        "0x105d28",
+        "0x105d2c",
+        "0x105d30",
+        "0x105d34",
+        "0x105d38",
+        "0x105d08"
+      ]
+    },
+    "0x105da4": {
+      "trace_through_stop": [
+        "0x10593c",
+        "0x105940",
+        "0x105d8c",
+        "0x105d90",
+        "0x105950"
+      ]
+    },
+    "0x105e5c": {
+      "length_test": "0x1058a8",
+      "trace_through_stop": [
+        "0x105890",
+        "0x105894",
+        "0x105898",
+        "0x1058b0"
+      ]
+    },
+    "0x105e74": {
+      "length_test": "0x1056e4",
+      "trace_through_stop": [
+        "0x1056c8",
+        "0x1056cc",
+        "0x1056d0",
+        "0x1056ec"
+      ]
+    },
+    "0x105ea4": {
+      "trace_through_stop": [
+        "0x105e88",
+        "0x105e8c",
+        "0x105e90",
+        "0x1055ac"
+      ]
+    },
+    "0x105f04": {
+      "trace_through_stop": [
+        "0x105ee8",
+        "0x105eec",
+        "0x105ef0",
+        "0x105580"
+      ]
+    },
+    "0x105f6c": {
+      "trace_through_stop": [
+        "0x105f50",
+        "0x105f54",
+        "0x105f58",
+        "0x105548"
+      ]
+    },
+    "0x105fc0": {
+      "trace_through_stop": [
+        "0x105508",
+        "0x10550c",
+        "0x105510",
+        "0x105514"
+      ]
+    },
+    "0x106014": {
+      "trace_through_stop": [
+        "0x1054e0",
+        "0x1054e4",
+        "0x1054e8",
+        "0x1054ec"
+      ]
+    },
+    "0x106064": {
+      "trace_through_stop": [
+        "0x1054b8",
+        "0x1054bc",
+        "0x1054c0",
+        "0x1054c4"
+      ]
+    },
+    "0x1060c4": {
+      "trace_through_stop": [
+        "0x1060a8",
+        "0x1060ac",
+        "0x1060b0",
+        "0x1054a4"
+      ]
+    },
+    "0x10612c": {
+      "trace_through_stop": [
+        "0x106110",
+        "0x106114",
+        "0x106118",
+        "0x10546c"
+      ]
+    },
+    "0x10618c": {
+      "trace_through_stop": [
+        "0x106170",
+        "0x106174",
+        "0x106178",
+        "0x10543c"
+      ]
+    },
+    "0x1061ec": {
+      "trace_through_stop": [
+        "0x1061d0",
+        "0x1061d4",
+        "0x1061d8",
+        "0x105420"
+      ]
+    },
+    "0x106254": {
+      "trace_through_stop": [
+        "0x106238",
+        "0x10623c",
+        "0x106240",
+        "0x105400"
+      ]
+    },
+    "0x1062bc": {
+      "trace_through_stop": [
+        "0x1062a0",
+        "0x1062a4",
+        "0x1062a8",
+        "0x1053e0"
+      ]
+    },
+    "0x106374": {
+      "trace_through_stop": [
+        "0x106358",
+        "0x10635c",
+        "0x106360",
+        "0x106364",
+        "0x106368",
+        "0x10633c"
+      ]
+    },
+    "0x10648c": {
+      "length_test": "0x10640c",
+      "trace_through_stop": [
+        "0x1063e4",
+        "0x1063e8",
+        "0x1063ec",
+        "0x1064a8"
+      ]
+    },
+    "0x106b60": {
+      "length_test": "0x106b40",
+      "trace_through_stop": [
+        "0x106b20",
+        "0x106b24",
+        "0x106b28",
+        "0x106b2c",
+        "0x106b70"
+      ]
+    },
+    "0x1077e0": {
+      "trace_through_stop": [
+        "0x107778",
+        "0x10777c",
+        "0x107780",
+        "0x107784"
+      ]
+    },
+    "0x1095a0": {
+      "length_test": "0x109560",
+      "trace_through_stop": [
+        "0x109544",
+        "0x109548",
+        "0x10954c",
+        "0x1095b0"
+      ]
+    },
+    "0x1287b8": {
+      "loop_load": "0x1287c4",
+      "slot": "0x4c9184",
+      "symbol": "__stdlib_exit_index",
+      "table": "0x4de700",
+      "trace_through_stop": [
+        "0x128780",
+        "0x128784",
+        "0x128788",
+        "0x12878c",
+        "0x128790",
+        "0x128794",
+        "0x128798",
+        "0x12879c",
+        "0x1287a0",
+        "0x1287c8"
+      ],
+      "value": 0
+    },
+    "0x12ead8": {
+      "registrar": "0x12ea28",
+      "slot": "0x4c97f4",
+      "stores": [
+        "0x12ea30"
+      ],
+      "symbol": "on_cdda_stop",
+      "trace_through_stop": [
+        "0x12eab0",
+        "0x12eab4",
+        "0x12eab8",
+        "0x12eabc",
+        "0x12eac0",
+        "0x12eac4",
+        "0x12eac8"
+      ],
+      "value": 0
+    },
+    "0x12eb10": {
+      "registrar": "0x12ea40",
+      "slot": "0x4c97fc",
+      "stores": [
+        "0x12ea70",
+        "0x12ea84"
+      ],
+      "symbol": "on_fillbuf",
+      "trace_through_stop": [
+        "0x12eae8",
+        "0x12eaec",
+        "0x12eaf0",
+        "0x12eaf4",
+        "0x12eaf8",
+        "0x12eafc",
+        "0x12eb00"
+      ],
+      "value": 0
+    }
+  }
+}

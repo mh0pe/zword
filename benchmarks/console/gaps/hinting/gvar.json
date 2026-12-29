@@ -1,0 +1,187 @@
+{
+  "xbe_sha256": "10c7c715239ce10daca8679cd693af8e4f6867a40ab729269a05ff5cef50ab47",
+  "same_pairs": true,
+  "pairs": 253,
+  "cases": {
+    "shared": {
+      "glyph": {
+        "font_sha256": "f621c6d7a7a3bc580fb909a7f4b1dd8f2daae3ca57d27ad6715b815accf0fe96",
+        "default": [
+          [
+            80,
+            0
+          ],
+          [
+            310,
+            700
+          ],
+          [
+            540,
+            0
+          ]
+        ],
+        "weight_750": [
+          [
+            -9,
+            35
+          ],
+          [
+            317,
+            700
+          ],
+          [
+            540,
+            0
+          ]
+        ],
+        "fonttools_750": [
+          [
+            80,
+            0
+          ],
+          [
+            310,
+            735
+          ],
+          [
+            547,
+            0
+          ]
+        ],
+        "matches_fonttools": false,
+        "width": 9,
+        "height": 17,
+        "visible": 16,
+        "bitmap_sha256": "15fab709b37966f42dc890fd74e8dfdbed416677962b6eaa0c8d91bbeb1d6cbe"
+      },
+      "passes": 4,
+      "decoder": [
+        {
+          "kind": "points",
+          "remaining": 10,
+          "first": 0
+        },
+        {
+          "kind": "deltas",
+          "remaining": 10,
+          "first": 0,
+          "signed_deltas": [
+            -127,
+            10,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "kind": "deltas",
+          "remaining": 4,
+          "first": 0,
+          "signed_deltas": [
+            50,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        }
+      ],
+      "instructions": 439071,
+      "transfers": 1649
+    },
+    "private": {
+      "glyph": {
+        "font_sha256": "899195fe93b85d49607fdaa9eaba3fc3ab3d79a51ff47907da02bcfd654511bc",
+        "default": [
+          [
+            80,
+            0
+          ],
+          [
+            310,
+            700
+          ],
+          [
+            540,
+            0
+          ]
+        ],
+        "weight_750": [
+          [
+            80,
+            0
+          ],
+          [
+            310,
+            735
+          ],
+          [
+            547,
+            0
+          ]
+        ],
+        "fonttools_750": [
+          [
+            80,
+            0
+          ],
+          [
+            310,
+            735
+          ],
+          [
+            547,
+            0
+          ]
+        ],
+        "matches_fonttools": true,
+        "width": 6,
+        "height": 18,
+        "visible": 14,
+        "bitmap_sha256": "b9f9a284d156b71ef0cd57a5065ef890b8145fbcc6a81cd4a1dea6cb52bca4e0"
+      },
+      "passes": 4,
+      "decoder": [
+        {
+          "kind": "points",
+          "remaining": 10,
+          "first": 0
+        },
+        {
+          "kind": "deltas",
+          "remaining": 9,
+          "first": 129,
+          "signed_deltas": [
+            0,
+            0,
+            10,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "kind": "deltas",
+          "remaining": 5,
+          "first": 128,
+          "signed_deltas": [
+            0,
+            50,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        }
+      ],
+      "instructions": 438669,
+      "transfers": 1649
+    }
+  }
+}

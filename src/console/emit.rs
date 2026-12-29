@@ -139,7 +139,7 @@ fn emit_case(c: &mut String, layout: &Layout, pc: u32, n: &analysis::Node) {
 /// Each unit sees the same guest state. An indirect transfer selects a
 /// compiled PC, never a host function supplied by the guest. Unmapped PCs
 /// fault even if they fall between two cases in the same shard.
-pub fn module(layout: &Layout, path: &std::path::Path, image: &str) -> Res<()> {
+pub fn module(layout: &Layout, path: &std::path::Path, image: &str, physical: bool) -> Res<()> {
     use std::fs;
     let write =
         |file: &str, text: String| fs::write(path.join(file), text).map_err(|e| e.to_string());
@@ -172,6 +172,9 @@ int zrun_at(CPU *,u32 entry,u32 budget);
     .map_err(|e| e.to_string())?;
     let include = "#include \"replay.h\"\n";
     let mut driver = String::from(include);
+    if physical {
+        driver.push_str("#define Z_MEM1_PHYSICAL 1\n");
+    }
     writeln!(driver, "#define Z_IMAGE \"{image}\"").unwrap();
     driver.push_str(
         "#ifdef __ELF__\n#define Z_LOCAL __attribute__((visibility(\"hidden\")))\n#else\n#define Z_LOCAL\n#endif\n",
@@ -201,6 +204,9 @@ int zrun_at(CPU *,u32 entry,u32 budget);
         r#"};
 /* -1 is reserved for a missing PC. A miss must have no side effects. */
 static int zstep(CPU *s,unsigned *depth,u32 *remaining){
+#ifdef Z_MEM1_PHYSICAL
+    if (s->ppc_msr & 0x20u) return -1; /* IR enabled, do not alias fetches */
+#endif
     unsigned lo=0, hi=sizeof(parts)/sizeof(*parts);
     while(lo<hi){
         unsigned m=lo+(hi-lo)/2;

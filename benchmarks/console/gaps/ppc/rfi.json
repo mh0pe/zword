@@ -1,0 +1,108 @@
+{
+  "gamecube": {
+    "caller": 2147526660,
+    "dol_alias": 2147525680,
+    "instructions": [
+      {
+        "pc": 2147526652,
+        "word": "3c608000"
+      },
+      {
+        "pc": 2147526656,
+        "word": "6063a430"
+      },
+      {
+        "pc": 2147526660,
+        "word": "4bfffc15"
+      },
+      {
+        "pc": 2147525656,
+        "word": "546300be"
+      },
+      {
+        "pc": 2147525660,
+        "word": "7c7a03a6"
+      },
+      {
+        "pc": 2147525664,
+        "word": "7c6000a6"
+      },
+      {
+        "pc": 2147525668,
+        "word": "54630732"
+      },
+      {
+        "pc": 2147525672,
+        "word": "7c7b03a6"
+      },
+      {
+        "pc": 2147525676,
+        "word": "4c000064"
+      }
+    ],
+    "kind": "jump",
+    "msr_after": 64,
+    "msr_before": 64,
+    "next_word": "3c600091",
+    "physical_pc": 42032,
+    "platform": "gamecube",
+    "sha256": "ea9d0577523c1b476bcd3be98dcb4e1612c5d689e7617ecd27cd69cc042c2e30",
+    "site": 2147525676,
+    "srr0_input": 42032,
+    "srr1_input": 64,
+    "target": 42032
+  },
+  "wii": {
+    "caller": 2147536240,
+    "dol_alias": 2147535152,
+    "instructions": [
+      {
+        "pc": 2147536232,
+        "word": "3c608000"
+      },
+      {
+        "pc": 2147536236,
+        "word": "6063c930"
+      },
+      {
+        "pc": 2147536240,
+        "word": "4bfffba9"
+      },
+      {
+        "pc": 2147535128,
+        "word": "546300be"
+      },
+      {
+        "pc": 2147535132,
+        "word": "7c7a03a6"
+      },
+      {
+        "pc": 2147535136,
+        "word": "7c6000a6"
+      },
+      {
+        "pc": 2147535140,
+        "word": "54630732"
+      },
+      {
+        "pc": 2147535144,
+        "word": "7c7b03a6"
+      },
+      {
+        "pc": 2147535148,
+        "word": "4c000064"
+      }
+    ],
+    "kind": "jump",
+    "msr_after": 64,
+    "msr_before": 64,
+    "next_word": "3c600091",
+    "physical_pc": 51504,
+    "platform": "wii",
+    "sha256": "c1787aa5410f0a66d03bd2eee3e20375d4eb5d755267ec05ebc97d5a18d8c57b",
+    "site": 2147535148,
+    "srr0_input": 51504,
+    "srr1_input": 64,
+    "target": 51504
+  }
+}

@@ -15,6 +15,9 @@ typedef struct {
   u32 reference_size, text_base[7], text_size[7];
   u32 dec, mmcr0, mmcr1, pmc[4];
   int dec_valid;
+  /* Opt-in, register-only libogc real-mode boot. No general MMU. */
+  bool mem1_boot;
+  u32 bat[32], sr[16];
   u64 ic_invalidations, dc_invalidations, l2_invalidations, sync_calls;
 } ZPower;
 
@@ -132,9 +135,53 @@ static inline int zp_perf_valid(u32 mmcr0, u32 mmcr1) {
          ((mmcr0 & 0x80000000u) || !(mmcr0 | mmcr1));
 }
 
+/* The boot block maps cached MEM1 for code and data, and a second
+ * uncached data alias. Wii also initializes the high BAT bank. Only
+ * continue into original MEM1 code. Data accesses remain bounded. */
+static inline int zp_restore_translation(CPU *s, ZPower *p, u32 msr) {
+  if (!p->mem1_boot || s->ppc_msr!=0x40u || msr!=0x70u ||
+      (s->ppc_srr_valid&3u)!=3u || s->ppc_srr1!=msr ||
+      s->base!=0x80000000u || s->size>0x1800000u ||
+      (s->ppc_srr0&3u) || !zp_unchanged(s,p,s->ppc_srr0,4,1)) return 1;
+  u32 expected[32]={0};
+  expected[0]=expected[8]=0x80001fffu;
+  expected[1]=expected[9]=2;
+  expected[10]=0xc0001fffu;
+  expected[11]=0x2a;
+  if (p->wii) {
+    if (s->ppc_hid4!=0x82000000u) return 1;
+    expected[16]=expected[24]=0x90001fffu;
+    expected[17]=expected[25]=0x10000002u;
+    expected[26]=0xd0001fffu;
+    expected[27]=0x1000002au;
+  }
+  for (unsigned i=0;i<16;++i)
+    if (p->sr[i]!=0x80000000u) return 1;
+  /* Disabled BATs may retain unrelated lower halves. */
+  for (unsigned i=0;i<32;i+=2)
+    if (p->bat[i]!=expected[i] ||
+        (expected[i] && p->bat[i+1]!=expected[i+1])) return 1;
+  p->mem1_boot=false;
+  return 0;
+}
+
 static inline int zp_service(CPU *s, const char *name, u32 param) {
   ZPower *p = (ZPower *)s->platform;
   if (!p || !name || s->fault || (s->ppc_msr & 1u)) return 1;
+  if (!strcmp(name,"ppc.rfi.translation"))
+    return zp_restore_translation(s,p,param);
+  if (!strncmp(name,"ppc.mtsr.",9)) {
+    if (!p->mem1_boot || s->ppc_msr!=0x40u) return 1;
+    const char *n=name+9;
+    if (*n<'0' || *n>'9') return 1;
+    unsigned i=(unsigned)(*n-'0');
+    if (n[1]) {
+      if (i!=1 || n[1]<'0' || n[1]>'5' || n[2]) return 1;
+      i=10u+(unsigned)(n[1]-'0');
+    }
+    p->sr[i]=param;
+    return 0;
+  }
   if (!strcmp(name, "ppc.sc")) return zp_sync(s, p, param);
   if (!strcmp(name, "ppc.icbi")) {
     if ((param & 31u) || !zp_unchanged(s, p, param, 32, 0)) return 1;
@@ -171,6 +218,22 @@ static inline int zp_service(CPU *s, const char *name, u32 param) {
     return 0;
   }
   if (write) {
+    if (p->mem1_boot && s->ppc_msr==0x40u) {
+      if (spr>=528 && spr<=543) { p->bat[spr-528]=param; return 0; }
+      if (p->wii && spr>=560 && spr<=575) { p->bat[spr-544]=param; return 0; }
+      /* Early libogc initializes the coherent boot cache profile prior
+       * to installing BATs. Do not apply this exception after boot. */
+      if (spr==1008 && param==0x00910c64u && !s->ppc_hid0 &&
+          zp_unchanged(s,p,s->base,s->size,0)) {
+        s->ppc_hid0=param;
+        atomic_thread_fence(memory_order_seq_cst);
+        return 0;
+      }
+      if (spr==1011 && p->wii && param==0x82000000u && s->ppc_hid4==0x80000000u) {
+        s->ppc_hid4=param;
+        return 0;
+      }
+    }
     switch (spr) {
     case 1008: return zp_hid0(s, p, param);
     case 1017: return zp_l2cr(s, p, param);

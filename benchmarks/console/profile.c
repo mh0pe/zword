@@ -13,6 +13,7 @@ typedef struct { u32 pc, addr, value; } Load;
 typedef struct {
     Load loads[64];
     u32 seen;
+    u32 entry;
     int (*next)(CPU *, const char *, u32);
 } Context;
 static const u8 *reference;
@@ -46,6 +47,19 @@ static int service(CPU *s,const char *name,u32 arg) {
     int rc=ctx->next(s,name,arg);
     printf("S %u %s %u %d %u\n",pc,name,arg,rc,s->fault);
 #ifdef EE
+    if(rc && !strcmp(name,"ee.syscall") && getenv("Z_EE_REPORT")){
+        u32 a=(u32)s->r[4], b=(u32)s->r[5];
+        fprintf(stderr,"EE_STOP %x %x %x %x %x",ctx->entry,pc,arg,a,b);
+        if((arg==0x77 || arg==(u32)-0x77) && b && b<=32 && !(a&3) &&
+           a<=RAM-b*16){
+            for(u32 j=0;j<b*16;j+=4){
+                u32 word;
+                memcpy(&word,s->mem+a+j,4);
+                fprintf(stderr," %x",word);
+            }
+        }
+        fputc('\n',stderr);
+    }
     if(!rc && !s->fault && !strcmp(name,"ee.syscall") && (arg==0x10 || arg==0x12)){
         const ZEHandler *h=ze_handler(s,arg==0x12,(u32)s->r[4],(u32)s->r[2]);
         if(h && s->r[2]) printf("H %u %u %u %u %u\n",pc,arg,h->line,h->pc,h->gp);
@@ -113,7 +127,7 @@ int main(void) {
         s.mem=mmap(NULL,RAM,PROT_READ|PROT_WRITE,MAP_PRIVATE,fd,0);
         if(s.mem==MAP_FAILED)return 3;
         s.r[SP]=BASE+RAM-4096;
-        Context ctx={0};
+        Context ctx={.entry=entry};
         ZTrace trace={observe,transfer,&ctx};
         s.trace=&trace;
 #if Z_BIG
@@ -123,6 +137,10 @@ int main(void) {
             state.text_size[i]=text_ranges[i][1];
         }
         if(WII)s.ppc_hid4=0x80000000u;
+#ifdef STARTUP_R13
+        s.r[2]=STARTUP_R2;
+        s.r[13]=STARTUP_R13;
+#endif
         zp_bind(&s,&state);
 #elif defined(EE)
         ZEE state={.revalidate=unchanged,.thread=1,.stack_base=0x1f00000,.stack_size=0x100000,
@@ -130,10 +148,18 @@ int main(void) {
         state.iop_size=2u<<20;
         state.iop=calloc(1,state.iop_size);
         if(!state.iop)return 11;
+#ifdef STARTUP_GP
+        s.r[28]=STARTUP_GP;
+        state.gp=STARTUP_GP;
+        state.register_io=true;
+#endif
         ze_bind(&s,&state);
 #else
         ZXbox state={.vm_base=0x800000,.vm_bytes=0x800000,.thread=0x1600000,.heap_base=0x1000000,.heap_bytes=0x400000,.heap_physical=0x1000000,
                      .text_base=0x11000,.text_size=0x1cd000,.tsc_hz=733333333,.counter_hz=3375000};
+#ifdef STARTUP_CPUID
+        STARTUP_CPUID
+#endif
         zx_bind(&s,&state);
         int init_rc=runtime(&s);
         if(init_rc){fprintf(stderr,"runtime init %d\n",init_rc);return 12;}

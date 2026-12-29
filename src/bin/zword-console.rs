@@ -39,6 +39,9 @@ struct Args {
     /// Treat a PC as a successful block exit without executing it (repeatable)
     #[arg(long,value_parser=number)]
     stop_at: Vec<u32>,
+    /// Generate an auxiliary physical MEM1 fetch module for a PowerPC DOL.
+    #[arg(long, requires = "module_dir", conflicts_with_all = ["raw_base", "rel_base", "bindings"])]
+    mem1_physical: bool,
     /// Use raw code, with this base address
     #[arg(long,value_parser=number)]
     raw_base: Option<u32>,
@@ -77,7 +80,12 @@ fn run(args: Args) -> Res<()> {
     } else {
         None
     };
-    let img = if let Some(base) = args.raw_base {
+    let img = if args.mem1_physical {
+        if arch != Target::Power {
+            return Err("physical MEM1 fetch requires a PowerPC DOL".into());
+        }
+        power::dol_mem1_text(&bytes)?
+    } else if let Some(base) = args.raw_base {
         if (base as u64) + (bytes.len() as u64) > 1u64 << 32 {
             return Err("raw interval wraps".into());
         }
@@ -196,7 +204,12 @@ fn run(args: Args) -> Res<()> {
                 args.platform, args.raw_base, args.rel_base
             ));
             h.update(&bytes);
-            module(&graph, &dir, &format!("{:x}", h.finalize()))?;
+            module(
+                &graph,
+                &dir,
+                &format!("{:x}", h.finalize()),
+                args.mem1_physical,
+            )?;
         }
         return Ok(());
     }

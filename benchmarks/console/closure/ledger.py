@@ -22,8 +22,9 @@ def operand(platform, image, text, xbe, pc):
             0x4e800021:("blrl","LR"),0x4c000064:("rfi","SRR0")}[int.from_bytes(raw,"big")]
 
 
-def records(fixtures, build, out):
-    checks=read(HERE/"checks.json")
+def records(fixtures, build, out, sets=sets, checks=None):
+    if checks is None:
+        checks=read(HERE/"checks.json")
     out.writerow(["platform","site","initial_status","instruction","live_operand",
                   "load_pc","load_register","offset","guarded_service","recorded_targets","evidence"])
     for k, name in corpus.FILES.items():

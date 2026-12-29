@@ -1,0 +1,50 @@
+{
+  "scope": "GitHub public source and release search. Unreadable files, non-default branches and compiled binaries can remain unclassified.",
+  "sources": [
+    "https://github.com/Cxbx-Reloaded/Cxbx-Reloaded/releases",
+    "https://github.com/Cxbx-Reloaded/Cxbx-Reloaded-legacy/releases",
+    "https://github.com/Cxbx-Reloaded/Cxbx-Reloaded-legacy/pull/1538"
+  ],
+  "path": "src/devices/usb/XidGamepad.cpp",
+  "method": "At release tags and selected default branches, inspect UsbXid_HandleData up to case USB_TOKEN_OUT. Flag #if 0 around IN delivery. Inspect candidate active source separately.",
+  "release_tags": {
+    "current": {
+      "listed": 3,
+      "disabled": 3
+    },
+    "legacy": {
+      "listed": 340,
+      "disabled": 338,
+      "missing_at_path": 2
+    },
+    "gap": [
+      "v0.1 2018-07-13",
+      "CI-fca206c 2020-04-08"
+    ]
+  },
+  "default_branches": {
+    "selection": "Forks and name-search repositories pushed on or after 2018-07-17",
+    "selected": 212,
+    "disabled": 200,
+    "missing_at_path_or_request_failed": 12
+  },
+  "history": [
+    {
+      "revision": "d06c4d62caf24cb778fdd14f92215589b713acb5",
+      "status": "earlier active development handler"
+    },
+    {
+      "revision": "a42a11458326e0ea32e8815f969a47f3fa8abf28",
+      "status": "delivery disabled"
+    },
+    {
+      "revision": "0fc2a7c3b29cb4cf6494ca1ddabbe205b33a520f",
+      "status": "development handler calls ReadButtonState and USB_PacketCopy"
+    },
+    {
+      "revision": "e463f473b9809124c3654166bc69032aba7457dc",
+      "status": "delivery disabled"
+    }
+  ],
+  "finding": "No verified published release with active Duke endpoint 2 report delivery identified. Development source alone gives no binary assurance."
+}
