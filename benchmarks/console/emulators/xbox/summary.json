@@ -1,0 +1,91 @@
+{
+  "platform": "xbox",
+  "title": "Neverball-Upstream",
+  "game_release": "https://github.com/ZacharyLeahan/neverball-nxdk/releases/tag/v0.2.0-alpha.2",
+  "xbe_sha256": "10c7c715239ce10daca8679cd693af8e4f6867a40ab729269a05ff5cef50ab47",
+  "same_as_pinned": true,
+  "release_manifest_sha256": "9bdb91fc0af31266cfa6c8d0cf660c198f4c0cf1bb44df7aab3bc8852f0429f7",
+  "non_audio_data_files_verified": 1438,
+  "audio_media_downloaded": false,
+  "emulator_release": "https://github.com/Cxbx-Reloaded/Cxbx-Reloaded/releases/tag/CI-585c49a",
+  "emulator_archive_sha256": "010d1e85bee9f82f05ae57ca483e7ae61fecba06c1637bf6b5a74ca09b03bf43",
+  "wine_release": "https://github.com/Kron4ek/Wine-Builds/releases/tag/12.0-rc2",
+  "wine_build": "wine-12.0-rc2-amd64-wow64.tar.xz",
+  "wine_archive_sha256": "f4b0b25f0814bbef17e272bca8bb689629540927802cfaef94675b9395233421",
+  "display": "Xvfb 1024x768x24 software GL",
+  "profile": "/devkit, Neverball/no-audio empty marker enabled",
+  "command": "WINEDEBUG=-all,err+all LIBGL_ALWAYS_SOFTWARE=1 LP_NUM_THREADS=2 timeout -k 2 75 wine ./cxbxr-ldr.exe /load \"Z:\\path\\to\\guest\\default.xbe\" /devkit",
+  "timeout_s": 75,
+  "return_code": 124,
+  "guest_startup": [
+    "Modern Neverball Xbox startup",
+    "startup: config_paths",
+    "startup: log_init",
+    "startup: make_dirs_and_migrate",
+    "startup: SDL_Init",
+    "startup: config_init",
+    "startup: config_load",
+    "startup: package_init",
+    "startup: joy_init",
+    "startup: lang_init",
+    "startup: audio_init",
+    "startup: video_init",
+    "GLES context ready",
+    "startup: mtrl_init",
+    "startup: main_preload"
+  ],
+  "guest_stderr": [
+    "FS: reading from \"D:\\Neverball\" (directory)",
+    "FS: writing to \"D:\\Neverball\"",
+    "Audio disabled by hardware diagnostic marker",
+    "Creating a window (640x480, windowed)",
+    "GL vendor: nxdk GLES Renderer",
+    "GL renderer: nv2a-based GPU",
+    "GL version: OpenGL ES 1.1.0",
+    "GL extensions: GL_OES_element_index_uint GL_OES_point_size_array GL_OES_framebuffer_object GL_OES_packed_depth_stencil GL_OES_point_sprite GL_OES_blend_subtract GL_OES_blend_equation_separate GL_OES_texture_mirrored_repeat GL_OES_stencil_wrap",
+    "Failed to load texture \"mtrl/default\"",
+    "Failed to load texture \"default\"",
+    "Size change event (1, 640x480)"
+  ],
+  "emulator_log": [
+    "[0x00D4] INFO : INIT    Cxbx-Reloaded Version 585c49a (Apr 19 2026)",
+    "Xbe::Xbe: Title identified as Neverball-Upstream",
+    "[0x00D4] INFO : INIT    Auto detect is disabled, running as devkit.",
+    "Page table for Debug console initialized!",
+    "Fallback to LLE GPU.",
+    "Fallback to LLE APU.",
+    "[0x00D4] INFO : INIT    XBE Library 0 : CXBE0 (version 0)",
+    "[0x014C] DEBUG: INIT    Calling XBE entry point...",
+    "[0x014C] DEBUG: INIT    XBE entry point returned"
+  ],
+  "frames_sampled_every_4s": 15,
+  "non_black_sampling_count": 0,
+  "sample_hashes": [
+    "63373382cfa36078355ba24feb69e5e94474e40ec28f26bb01c8bfd7f4ed18e6"
+  ],
+  "guest_indirect_edges": null,
+  "guest_pc_coverage": null,
+  "initial_observation": "Default audio and automatic console selection repeatedly read unhandled 0xFEC00130. The measured run used /devkit and the source-supported no-audio marker.",
+  "data_check": {
+    "material": "Neverball/textures/mtrl/default",
+    "material_verified": true,
+    "material_type": "text material parameters, not an image",
+    "png_or_jpg_available": false,
+    "missing_image_attempts": [
+      "D:\\Neverball\\textures\\mtrl\\default.png",
+      "D:\\Neverball\\textures\\mtrl\\default.jpg",
+      "D:\\Neverball\\mtrl\\default.png",
+      "D:\\Neverball\\mtrl\\default.jpg",
+      "D:\\Neverball\\textures\\default.png",
+      "D:\\Neverball\\textures\\default.jpg",
+      "D:\\Neverball\\default.png",
+      "D:\\Neverball\\default.jpg"
+    ]
+  },
+  "status": "Main preload reached. No menu or gameplay verified. Replay stopped at the wall-clock timeout. The emulator reported unhandled low address reads and writes.",
+  "logs_sha256": {
+    "devkit-log.txt": "9d6facf8cb79cda59854828b89904557d0c788a5770004a3a9e531289bf28a2b",
+    "devkit-stderr.txt": "49dbcd1b968686788eb17459da5f8fa8982c2ac7f618d672da3f5798a4b7a1de",
+    "long.log": "6ef6470f946ec4925a557d3fce08ca37a236e14d093867458d5adf9556a24e19"
+  }
+}

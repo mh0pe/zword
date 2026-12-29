@@ -1,0 +1,48 @@
+{
+  "additional_pairs": [],
+  "boot": {
+    "edges": [
+      [
+        1955591,
+        "jump",
+        1954528
+      ]
+    ],
+    "entry": 1953808,
+    "result": {
+      "count": 71,
+      "pc": 1341362,
+      "reason": "processor-service"
+    },
+    "services": {
+      "24": 1,
+      "192": 1,
+      "335": 1,
+      "336": 1
+    }
+  },
+  "budget": 65536,
+  "c_trace_sha256": "f016164d17044de8697e2db5f7a6106757e3a8d1e60a6431abbdfe35e9d0acc1",
+  "cases_sha256": "26a186a9b030b7b78b9e718e7ac2025632f2651b461fc95a68abfbefc622371f",
+  "contexts": 315,
+  "matched_state_table_pairs": 126,
+  "observations": {
+    "call": 484,
+    "jump": 1812
+  },
+  "outcomes": {
+    "budget": 22,
+    "null-target": 11,
+    "return": 282
+  },
+  "same_exit_category": 315,
+  "same_ordered_targets": 315,
+  "sha256": "10c7c715239ce10daca8679cd693af8e4f6867a40ab729269a05ff5cef50ab47",
+  "state_table_pairs": 126,
+  "unicorn": "2.1.4",
+  "unique_kinds": {
+    "call": 146,
+    "jump": 30
+  },
+  "unique_nonzero_pairs": 176
+}
