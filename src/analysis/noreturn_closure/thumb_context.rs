@@ -453,6 +453,15 @@ mod tests {
     }
 
     #[test]
+    fn thumb_resume_marks_an_interrupted_scan_as_limited() {
+        let code = fixture(false);
+        let transfer = run(&code).unwrap();
+        let image = image(&code, 2, 5);
+        assert!(resume::scan(&image, transfer, None, &|| true).limited);
+        assert!(!resume::scan(&image, transfer, None, &|| false).limited);
+    }
+
+    #[test]
     fn thumb_context_only_ends_the_proven_site_in_a_fixed_image() {
         use crate::analysis::{AnalysisProfile, Limits, analyze_function_with_profile};
         const HELPER: usize = 152;
