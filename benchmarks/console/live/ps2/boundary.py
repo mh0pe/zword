@@ -1,6 +1,7 @@
 """Compare all indirect transfers after an equal number of complete EE updates."""
 import argparse
 import csv
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
 from pathlib import Path
@@ -43,7 +44,7 @@ DRAIN = r"""
     retro_unload_game();retro_deinit();return 0;
 """
 
-def compile_host(console, module, observe, replay, guards):
+def compile_host(console, module, observe, replay, guards, cold_sites=None):
     ee = replay.EE
     repl = observe.replace_one
     with tempfile.TemporaryDirectory() as d:
@@ -61,15 +62,23 @@ def compile_host(console, module, observe, replay, guards):
         observe.HOOKS = STATE + repl(observe.HOOKS, 'switch(pc){', HOOK+'switch(pc){')
         bridge = Path("next/ps2/bridge.inc")
         (replay.EE/bridge).parent.mkdir(parents=True)
-        (replay.EE/bridge).write_text(repl((console/bridge).read_text(), "++zedges[pending_edge];",
+        host = (console/bridge).read_text()
+        if cold_sites:
+            import coldboot
+            host = coldboot.prepare(host,replay,repl,cold_sites)
+        (replay.EE/bridge).write_text(repl(host, "++zedges[pending_edge];",
                     "if(!sealed.load())record_pair(pending_edge); ++zedges[pending_edge];"))
         observe.build(module, replay.EE, replay, guards)
         replay.EE = ee
 
 
-def verify(console, elf, module, observe, replay, compare, guards, modes):
+def verify(console, elf, module, observe, replay, compare, guards, modes, cold_sites=None):
     from collections import Counter
     report = {}
+    if cold_sites:
+        import coldboot
+        report["cold_boot"] = {}
+        report["build"] = coldboot.linked_module(module)
     for mode in modes:
         tracks = []
         samples = {}
@@ -83,6 +92,10 @@ def verify(console, elf, module, observe, replay, compare, guards, modes):
             samples[engine] = dict(draws_at_frontend=limit, extra_retro_runs=int(extra.split()[0][6:]))
             records = [row.split()[1:] for row in lines if row.startswith('transfer ')]
             sample = compare.Run(folder,elf.read_bytes(),engine=='c')
+            if cold_sites and engine=='c':
+                report["cold_boot"][mode] = coldboot.check(folder,elf,sample,cold_sites)
+            if cold_sites and engine=='play':
+                report["cold_boot"][mode].update(coldboot.frames(mode,sample.seconds))
             if Counter((int(a,16),int(b,16)) for a,b,update in records) != sample.all:
                 raise RuntimeError('ordered trace inconsistent')
             track = [' '.join(item) for item in records]
@@ -95,8 +108,19 @@ def verify(console, elf, module, observe, replay, compare, guards, modes):
         report[mode] = dict(transfers=len(tracks[0]), timing=samples,
                             sequence=hashlib.sha256('\n'.join(tracks[0]).encode()).hexdigest())
     if len(modes)==2:
-        result = observe.check_runs(console,module,elf,replay,compare,guards)
+        kwargs = dict(extra_ranges=(coldboot.TEXT,)) if cold_sites else {}
+        result = observe.check_runs(console,module,elf,replay,compare,guards,**kwargs)
+        if cold_sites and result['guest_so_sha256'] != report['build']['guest']:
+            raise RuntimeError('guest module changed during verification')
         for mode in modes:
+            if cold_sites:
+                measured = result[mode]['observations']
+                report["cold_boot"][mode].update(
+                    player={s['update']:[s['x'],s['y'],s['z'],s['animation'],s['attacking']]
+                            for s in result[mode]['selected_player']},
+                    memory_image_loads=measured['0x102610'],
+                    empty_slot_checks=measured['0x125140']+measured['0x122b50'],
+                    decoder_guard_hits={hex(pc):measured.get(hex(pc),0) for pc in sorted(guards)})
             if result[mode]['differing_counts']:
                 raise RuntimeError('event counts diverged')
             report[mode].update(draw_texture_transfers=sum(row.startswith('0012abb4 0012adac ')
@@ -116,6 +140,8 @@ def main():
     p.add_argument('elf',type=Path)
     p.add_argument('module',type=Path)
     p.add_argument('--console',type=Path,default=HERE.parents[1])
+    p.add_argument('--jobs',type=int,choices=[1,2],default=1)
+    p.add_argument('--cold-boot',action='store_true',help='Run every ELF text block in generated C')
     p.add_argument('--check-only',action='store_true')
     p.add_argument('--reuse-build',action='store_true')
     p.add_argument('--modes', nargs='+', choices=('attack','idle'),default=['attack','idle'])
@@ -129,17 +155,29 @@ def main():
     base = console/'gaps/ps2'
     data = json.loads((base/'evidence.json').read_text())
     with (base/'sites.csv').open() as f:
+        rows = list(csv.DictReader(f))
         guards = {int(row['guard'],16):int(data['instructions'][row['guard']][:8],16)>>21&31
-                  for row in csv.DictReader(f) if row['classification']=='memory_reader_disabled'}
+                  for row in rows if row['classification']=='memory_reader_disabled'}
+    cold_sites = {int(r['site'],16) for r in rows} if opts.cold_boot else None
+    if cold_sites is not None and (len(cold_sites)!=48 or sorted(opts.modes)!=['attack','idle']):
+        raise ValueError('cold boot requires all callback sites and both runs')
     if len(guards)!=43:
         raise ValueError('decoder guard set')
+    before = None
     if not opts.check_only:
         if not opts.reuse_build:
-            compile_host(console,module,observe,replay,{**guards,0x125278:0})
-        for mode in opts.modes:
-            for use in (True,False):
-                replay.run(elf,mode,use)
-    verify(console,elf,module,observe,replay,compare,guards,opts.modes)
+            compile_host(console,module,observe,replay,{**guards,0x125278:0},cold_sites)
+        if cold_sites:
+            import coldboot
+            before = coldboot.linked_module(module)
+        with ThreadPoolExecutor(opts.jobs) as workers:
+            tasks = [workers.submit(replay.run,elf,mode,use,timeout=1200 if cold_sites else 420)
+                     for use in (True,False) for mode in opts.modes]
+            for task in tasks:
+                task.result()
+    if before and before != coldboot.linked_module(module):
+        raise RuntimeError('cold boot inputs changed during replay')
+    verify(console,elf,module,observe,replay,compare,guards,opts.modes,cold_sites)
 
 
 if __name__=='__main__':

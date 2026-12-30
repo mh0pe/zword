@@ -1,0 +1,8 @@
+{
+  "module": "a7bccad97d881a88cedb1895c91c8ae397c84218068c9f734b960188d3f765cd",
+  "checks": {
+    "callers": "6ca9887a41b8106ea39173b28d6798f28b9777ecf5591eb84f4586f8c3ecc6b0",
+    "reader": "dde0a7dff63acd6afa75db085a6a7349ef834d5ed4fe00db2379a9ebea5e0fb7",
+    "decode": "a5840f6654563718e855a33f5970abf7bcd014bb95a32bf91496c643d563d76f"
+  }
+}

@@ -104,7 +104,7 @@ def build(module, ee):
             "-l:libGL.so.1","-l:libEGL.so.1","-o","play"],check=True)
 
 
-def run(elf, mode, use, n=780):
+def run(elf, mode, use, n=780, *, timeout=420):
     folder=Path(("c-" if use else "play-")+mode)
     folder.mkdir()
     env=dict(os.environ,HOME=str(folder.resolve()),EGL_PLATFORM="surfaceless",LIBGL_ALWAYS_SOFTWARE="1",LP_NUM_THREADS="2",LD_LIBRARY_PATH="..")
@@ -113,7 +113,7 @@ def run(elf, mode, use, n=780):
     if use:env["USE_ZWORD"]="1"
     start=time.monotonic()
     with (folder/"events.log").open("w") as log:
-        sp.run(["../play",elf,str(n),mode],cwd=folder,env=env,stdout=log,stderr=sp.STDOUT,timeout=420,check=True)
+        sp.run(["../play",elf,str(n),mode],cwd=folder,env=env,stdout=log,stderr=sp.STDOUT,timeout=timeout,check=True)
         print(f"elapsed={time.monotonic()-start:.4f}",file=log)
     checked(elf,ELF_SHA)
 

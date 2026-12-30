@@ -84,8 +84,8 @@ def build(module, console, replay, guards):
     replay.build(module, hook_dir)
 
 
-def check_runs(console, module, elf, replay, compare, guards):
-    report = compare.verify(elf,module,replay.EE,Path.cwd(),extra_ranges=((0x1025e0,0x10e540),))
+def check_runs(console, module, elf, replay, compare, guards, *, extra_ranges=((0x1025e0,0x10e540),)):
+    report = compare.verify(elf,module,replay.EE,Path.cwd(),extra_ranges=extra_ranges)
     if report["gap_sites"]["hit"]:
         raise ValueError("new guest transfers, review evidence")
     for mode in ("attack","idle"):

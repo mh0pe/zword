@@ -4,6 +4,8 @@ The release's only application reader is `stbi_load_from_memory`. It disables ca
 
 [All 96 dispatch trials](callers.json) passed. The [header check](reader.json) and [decoder check](decode.json) matched the pinned source on 745 cases across all 45 image callback sites, for 2,626 callback events. These are tests with caller-supplied streams. The release retains its memory reader.
 
+The [release-entry check](COLD.md) extends the mixed execution comparison below to the entire ELF text range, including startup, image loading, SDK routines and draw commands. It also tests the optional calls against the full recorded graph.
+
 ## Testing enabled paths
 
 [callers.py](callers.py) compares the generated C module against Unicorn using two distinct sets of test inputs. It checks paths in execution order, all 32 integer register low words, the taken target, the delay slot, the return link and relevant arguments. The initial and final hashes cover the original file. Each engine must also preserve the loaded text. No callback code is placed in the game. Aligned values outside the executable are stop points in these tests. These test inputs contribute zero bindings to the game graph.
