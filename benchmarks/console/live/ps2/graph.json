@@ -1,0 +1,22 @@
+{
+  "platform": "ps2",
+  "sha256": "25faee2f98483f7f86d0dd7043e7b506c998728989347c8a38ae8af49c0a1af4",
+  "nodes": 46141,
+  "previous_bound": 93,
+  "added_sites": 0,
+  "previous_open_now_bound": 0,
+  "sites": 141,
+  "bound": 93,
+  "remaining": 48,
+  "added_pairs": 0,
+  "gaps": {},
+  "differential": {
+    "controlled_sites": 141,
+    "recorded_pairs": 167,
+    "link_changes": 247,
+    "delay_slots": 308,
+    "delay_stores": 11,
+    "controlled_target": "0x1505d4",
+    "states_sha256": "133e2fb2b6cbe2f6207c15e18b83b26fc610c32c77afbfa84fd7319b5dab1322"
+  }
+}

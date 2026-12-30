@@ -1,0 +1,30 @@
+{
+  "sha256": "25faee2f98483f7f86d0dd7043e7b506c998728989347c8a38ae8af49c0a1af4",
+  "source": "54cf8f6cf69f8b67a3b5d3104296c08ce5db19945c1a6cefa151aec0adee77f7",
+  "module": "b1f79ded55261c330ed97b6906215af4ab8e8b4988780c20475d1ac14d565ba6",
+  "ee_mult": [
+    "0x1071e8"
+  ],
+  "cases": 408,
+  "by_format": {
+    "tga": 255,
+    "png": 85,
+    "jpeg": 68
+  },
+  "accepted": 289,
+  "calls": 1507,
+  "sites": [
+    "0x102e24",
+    "0x1036f8",
+    "0x104654",
+    "0x1046b0",
+    "0x104b00",
+    "0x104b60",
+    "0x104bc0",
+    "0x104c10",
+    "0x106374",
+    "0x106b60",
+    "0x1095a0"
+  ],
+  "trace": "4163c97cc4202f4aa0e6be98f6a745b3fed880c4fe148f57758256834b2f5df0"
+}

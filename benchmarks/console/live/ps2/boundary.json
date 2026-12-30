@@ -1,0 +1,56 @@
+{
+  "attack": {
+    "draw_texture_transfers": 5131,
+    "frames": {
+      "600": "ad69bf31a8a3a1c0e33b7874982a7ce1eac3d7dcd3180615f7f31b517b811cf9",
+      "660": "112cc4e49628deaca7366242f1ddf969d76d47f7a96a4074853f97abd958026e",
+      "720": "022191825a0511df2da79bfc5741aa6e1b5f3357ee62523ad34b2fddc2d2f3cc",
+      "750": "e3f3d4a255013f25a5813bdbb868b82cbeff983c8c01881a08a9c2583326585b"
+    },
+    "generated": 23775,
+    "pairs": 55,
+    "samples": 104,
+    "samples_sha": "dcf1ea8503f2232d897e7f10488be760b6bf70c6a63f9b8dd627c54e39969991",
+    "sequence": "ddf04af27c2b02a6857e616e3bd9ec41597b4d9430505f2f5e64869bc2bf6d76",
+    "timing": {
+      "c": {
+        "draws_at_frontend": 5120,
+        "extra_retro_runs": 1
+      },
+      "play": {
+        "draws_at_frontend": 5118,
+        "extra_retro_runs": 1
+      }
+    },
+    "transfers": 34225
+  },
+  "callbacks": [],
+  "idle": {
+    "draw_texture_transfers": 5207,
+    "frames": {
+      "600": "ad69bf31a8a3a1c0e33b7874982a7ce1eac3d7dcd3180615f7f31b517b811cf9",
+      "660": "9fbbb56129c075c99dcf7e3395f64a26026536d7efd84dd3eb18ea80efca197b",
+      "720": "47ef713fb4b4f0bd48117efb3d1f66a3b9fe53f6f04a2fc58d347ecc36cb74f6",
+      "750": "c407539d91d58dfb601b6821b42991349e8419f094ee119bf2ef475c01f92d37"
+    },
+    "generated": 23748,
+    "pairs": 51,
+    "samples": 104,
+    "samples_sha": "23f1da31482ff665e908c81973b2b9ba6436f31ab6bd7867cecaeb1cf3e62cf9",
+    "sequence": "7fe7e89ef4b21b94c883946d3e764016e8839ba940ba710c976c63b23ee66539",
+    "timing": {
+      "c": {
+        "draws_at_frontend": 5207,
+        "extra_retro_runs": 1
+      },
+      "play": {
+        "draws_at_frontend": 5195,
+        "extra_retro_runs": 1
+      }
+    },
+    "transfers": 34274
+  },
+  "module": "b1f79ded55261c330ed97b6906215af4ab8e8b4988780c20475d1ac14d565ba6",
+  "sha256": "25faee2f98483f7f86d0dd7043e7b506c998728989347c8a38ae8af49c0a1af4",
+  "updates": 779
+}

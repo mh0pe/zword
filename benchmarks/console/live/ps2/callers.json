@@ -1,0 +1,300 @@
+{
+  "sha256": "25faee2f98483f7f86d0dd7043e7b506c998728989347c8a38ae8af49c0a1af4",
+  "module": "b1f79ded55261c330ed97b6906215af4ab8e8b4988780c20475d1ac14d565ba6",
+  "trials": 96,
+  "game_targets_added": 0,
+  "refill_sequences": 2,
+  "operands": {
+    "io.read": 38,
+    "io.eof": 2,
+    "io.skip": 5,
+    "__stdlib_exit_func": 1,
+    "on_cdda_stop": 1,
+    "on_fillbuf": 1
+  },
+  "sites": {
+    "0x1027f8": {
+      "operand": "io.read",
+      "start": "0x102780",
+      "instructions": 32,
+      "bytes": 128
+    },
+    "0x102e24": {
+      "operand": "io.read",
+      "start": "0x102dc0",
+      "instructions": 27,
+      "bytes": 128
+    },
+    "0x1036f8": {
+      "operand": "io.eof",
+      "start": "0x1036ac",
+      "instructions": 5
+    },
+    "0x104654": {
+      "operand": "io.read",
+      "start": "0x104638",
+      "instructions": 9,
+      "bytes": 128
+    },
+    "0x1046b0": {
+      "operand": "io.read",
+      "start": "0x10459c",
+      "instructions": 10,
+      "bytes": 128
+    },
+    "0x104b00": {
+      "operand": "io.read",
+      "start": "0x104a70",
+      "instructions": 10,
+      "bytes": 128
+    },
+    "0x104b60": {
+      "operand": "io.read",
+      "start": "0x104a34",
+      "instructions": 10,
+      "bytes": 128
+    },
+    "0x104bc0": {
+      "operand": "io.read",
+      "start": "0x1049f8",
+      "instructions": 10,
+      "bytes": 128
+    },
+    "0x104c10": {
+      "operand": "io.skip",
+      "start": "0x1049c8",
+      "instructions": 13,
+      "bytes": 9
+    },
+    "0x104c40": {
+      "operand": "io.read",
+      "start": "0x104950",
+      "instructions": 10,
+      "bytes": 128
+    },
+    "0x104ca0": {
+      "operand": "io.read",
+      "start": "0x104924",
+      "instructions": 10,
+      "bytes": 128
+    },
+    "0x104d04": {
+      "operand": "io.read",
+      "start": "0x104ce8",
+      "instructions": 9,
+      "bytes": 128
+    },
+    "0x104fb0": {
+      "operand": "io.read",
+      "start": "0x104f44",
+      "instructions": 10,
+      "bytes": 128
+    },
+    "0x105010": {
+      "operand": "io.read",
+      "start": "0x104f0c",
+      "instructions": 10,
+      "bytes": 128
+    },
+    "0x105064": {
+      "operand": "io.read",
+      "start": "0x104edc",
+      "instructions": 9,
+      "bytes": 128
+    },
+    "0x1050b8": {
+      "operand": "io.read",
+      "start": "0x104eb4",
+      "instructions": 8,
+      "bytes": 128
+    },
+    "0x105108": {
+      "operand": "io.read",
+      "start": "0x104e8c",
+      "instructions": 8,
+      "bytes": 128
+    },
+    "0x105168": {
+      "operand": "io.read",
+      "start": "0x104e6c",
+      "instructions": 10,
+      "bytes": 128
+    },
+    "0x1051c0": {
+      "operand": "io.read",
+      "start": "0x104e4c",
+      "instructions": 8,
+      "bytes": 128
+    },
+    "0x105210": {
+      "operand": "io.read",
+      "start": "0x104e24",
+      "instructions": 8,
+      "bytes": 128
+    },
+    "0x105270": {
+      "operand": "io.read",
+      "start": "0x104db4",
+      "instructions": 10,
+      "bytes": 128
+    },
+    "0x1052d0": {
+      "operand": "io.read",
+      "start": "0x104d88",
+      "instructions": 10,
+      "bytes": 128
+    },
+    "0x105330": {
+      "operand": "io.read",
+      "start": "0x104d70",
+      "instructions": 10,
+      "bytes": 128
+    },
+    "0x105c90": {
+      "operand": "io.read",
+      "start": "0x105990",
+      "instructions": 10,
+      "bytes": 128
+    },
+    "0x105d44": {
+      "operand": "io.read",
+      "start": "0x105d28",
+      "instructions": 9,
+      "bytes": 128
+    },
+    "0x105da4": {
+      "operand": "io.read",
+      "start": "0x10593c",
+      "instructions": 10,
+      "bytes": 128
+    },
+    "0x105e5c": {
+      "operand": "io.skip",
+      "start": "0x105890",
+      "instructions": 12,
+      "bytes": 19
+    },
+    "0x105e74": {
+      "operand": "io.skip",
+      "start": "0x1056c8",
+      "instructions": 13,
+      "bytes": 19
+    },
+    "0x105ea4": {
+      "operand": "io.read",
+      "start": "0x105e88",
+      "instructions": 9,
+      "bytes": 128
+    },
+    "0x105f04": {
+      "operand": "io.read",
+      "start": "0x105ee8",
+      "instructions": 9,
+      "bytes": 128
+    },
+    "0x105f6c": {
+      "operand": "io.read",
+      "start": "0x105f50",
+      "instructions": 9,
+      "bytes": 128
+    },
+    "0x105fc0": {
+      "operand": "io.read",
+      "start": "0x105508",
+      "instructions": 9,
+      "bytes": 128
+    },
+    "0x106014": {
+      "operand": "io.read",
+      "start": "0x1054e0",
+      "instructions": 8,
+      "bytes": 128
+    },
+    "0x106064": {
+      "operand": "io.read",
+      "start": "0x1054b8",
+      "instructions": 8,
+      "bytes": 128
+    },
+    "0x1060c4": {
+      "operand": "io.read",
+      "start": "0x1060a8",
+      "instructions": 9,
+      "bytes": 128
+    },
+    "0x10612c": {
+      "operand": "io.read",
+      "start": "0x106110",
+      "instructions": 9,
+      "bytes": 128
+    },
+    "0x10618c": {
+      "operand": "io.read",
+      "start": "0x106170",
+      "instructions": 9,
+      "bytes": 128
+    },
+    "0x1061ec": {
+      "operand": "io.read",
+      "start": "0x1061d0",
+      "instructions": 9,
+      "bytes": 128
+    },
+    "0x106254": {
+      "operand": "io.read",
+      "start": "0x106238",
+      "instructions": 9,
+      "bytes": 128
+    },
+    "0x1062bc": {
+      "operand": "io.read",
+      "start": "0x1062a0",
+      "instructions": 9,
+      "bytes": 128
+    },
+    "0x106374": {
+      "operand": "io.read",
+      "start": "0x106358",
+      "instructions": 9,
+      "bytes": 128
+    },
+    "0x10648c": {
+      "operand": "io.read",
+      "start": "0x1063e4",
+      "instructions": 29,
+      "bytes": 19
+    },
+    "0x106b60": {
+      "operand": "io.skip",
+      "start": "0x106b20",
+      "instructions": 14,
+      "bytes": 19
+    },
+    "0x1077e0": {
+      "operand": "io.eof",
+      "start": "0x107778",
+      "instructions": 5
+    },
+    "0x1095a0": {
+      "operand": "io.skip",
+      "start": "0x109544",
+      "instructions": 13,
+      "bytes": 19
+    },
+    "0x1287b8": {
+      "operand": "__stdlib_exit_func",
+      "start": "0x128780",
+      "instructions": 16
+    },
+    "0x12ead8": {
+      "operand": "on_cdda_stop",
+      "start": "0x12eab0",
+      "instructions": 8
+    },
+    "0x12eb10": {
+      "operand": "on_fillbuf",
+      "start": "0x12eae8",
+      "instructions": 8
+    }
+  }
+}
