@@ -1,0 +1,130 @@
+[
+  {
+    "pc": "0xf2fb7",
+    "operand": "dword ptr [0x273c64]",
+    "source": "SDL default",
+    "slot": "0x273c64",
+    "target": "0xf2e40",
+    "kind": "call"
+  },
+  {
+    "pc": "0xf2fd1",
+    "operand": "dword ptr [0x273c84]",
+    "source": "SDL default",
+    "slot": "0x273c84",
+    "target": "0xf2ec0",
+    "kind": "call"
+  },
+  {
+    "pc": "0xf2fdb",
+    "operand": "dword ptr [0x273c68]",
+    "source": "SDL default",
+    "slot": "0x273c68",
+    "target": "0xf2e50",
+    "kind": "call"
+  },
+  {
+    "pc": "0xf3001",
+    "operand": "dword ptr [0x273c84]",
+    "source": "SDL default",
+    "slot": "0x273c84",
+    "target": "0xf2ec0",
+    "kind": "call"
+  },
+  {
+    "pc": "0xf301b",
+    "operand": "dword ptr [0x273c6c]",
+    "source": "SDL default",
+    "slot": "0x273c6c",
+    "target": "0xf2e60",
+    "kind": "call"
+  },
+  {
+    "pc": "0xf3083",
+    "operand": "dword ptr [0x273c80]",
+    "source": "SDL default",
+    "slot": "0x273c80",
+    "target": "0xf2eb0",
+    "kind": "call"
+  },
+  {
+    "pc": "0xf31eb",
+    "operand": "dword ptr [0x273c64]",
+    "source": "SDL default",
+    "slot": "0x273c64",
+    "target": "0xf2e40",
+    "kind": "call"
+  },
+  {
+    "pc": "0xf3205",
+    "operand": "dword ptr [0x273c88]",
+    "source": "SDL default",
+    "slot": "0x273c88",
+    "target": "0xf2ed0",
+    "kind": "call"
+  },
+  {
+    "pc": "0xf3229",
+    "operand": "dword ptr [0x273c68]",
+    "source": "SDL default",
+    "slot": "0x273c68",
+    "target": "0xf2e50",
+    "kind": "call"
+  },
+  {
+    "pc": "0xf325a",
+    "operand": "dword ptr [0x273c74]",
+    "source": "backend",
+    "slot": "0x273c74",
+    "target": "0x12b990",
+    "kind": "call"
+  },
+  {
+    "pc": "0xf3264",
+    "operand": "dword ptr [0x273c70]",
+    "source": "backend",
+    "slot": "0x273c70",
+    "target": "0x12b910",
+    "kind": "call"
+  },
+  {
+    "pc": "0xf327e",
+    "operand": "dword ptr [0x273c6c]",
+    "source": "SDL default",
+    "slot": "0x273c6c",
+    "target": "0xf2e60",
+    "kind": "call"
+  },
+  {
+    "pc": "0xf32ce",
+    "operand": "dword ptr [0x273c7c]",
+    "source": "backend",
+    "slot": "0x273c7c",
+    "target": "0x12b970",
+    "kind": "call"
+  },
+  {
+    "pc": "0xf3311",
+    "operand": "dword ptr [0x273c74]",
+    "source": "backend",
+    "slot": "0x273c74",
+    "target": "0x12b990",
+    "kind": "call"
+  },
+  {
+    "pc": "0xf331b",
+    "operand": "dword ptr [0x273c70]",
+    "source": "backend",
+    "slot": "0x273c70",
+    "target": "0x12b910",
+    "kind": "call"
+  },
+  {
+    "pc": "0xf3346",
+    "operand": "dword ptr [0x273c7c]",
+    "source": "backend",
+    "slot": "0x273c7c",
+    "target": "0x12b970",
+    "kind": "call"
+  }
+]

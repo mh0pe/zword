@@ -1,0 +1,30 @@
+{
+  "sha256": "10c7c715239ce10daca8679cd693af8e4f6867a40ab729269a05ff5cef50ab47",
+  "mount": 491,
+  "unmount": 475,
+  "identical_guest_pcs": 966,
+  "imports": [
+    [
+      "0xd7d6f",
+      289
+    ],
+    [
+      "0xd7d77",
+      289
+    ],
+    [
+      "0xd7d7b",
+      67
+    ],
+    [
+      "0xd7dd3",
+      289
+    ],
+    [
+      "0xd7dda",
+      69
+    ]
+  ],
+  "link": "\\??\\E:",
+  "target": "\\Device\\Harddisk0\\Partition1"
+}

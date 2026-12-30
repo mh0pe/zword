@@ -1,0 +1,42 @@
+{
+  "gamecube": {
+    "image": "ea9d0577523c1b476bcd3be98dcb4e1612c5d689e7617ecd27cd69cc042c2e30",
+    "sites": 226,
+    "covered_sites": 195,
+    "pairs": 455,
+    "instruction_nodes": 117843,
+    "added_pairs": 0,
+    "added_sites": 0,
+    "prior_open_recovered": 0
+  },
+  "wii": {
+    "image": "c1787aa5410f0a66d03bd2eee3e20375d4eb5d755267ec05ebc97d5a18d8c57b",
+    "sites": 268,
+    "covered_sites": 229,
+    "pairs": 523,
+    "instruction_nodes": 145832,
+    "added_pairs": 0,
+    "added_sites": 0,
+    "prior_open_recovered": 0
+  },
+  "ps2": {
+    "image": "25faee2f98483f7f86d0dd7043e7b506c998728989347c8a38ae8af49c0a1af4",
+    "sites": 141,
+    "covered_sites": 93,
+    "pairs": 167,
+    "instruction_nodes": 46141,
+    "added_pairs": 0,
+    "added_sites": 0,
+    "prior_open_recovered": 0
+  },
+  "xbox": {
+    "image": "10c7c715239ce10daca8679cd693af8e4f6867a40ab729269a05ff5cef50ab47",
+    "sites": 1506,
+    "covered_sites": 1343,
+    "pairs": 2837,
+    "instruction_nodes": 409756,
+    "added_pairs": 48,
+    "added_sites": 24,
+    "prior_open_recovered": 20
+  }
+}

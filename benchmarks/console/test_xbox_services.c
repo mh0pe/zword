@@ -66,6 +66,55 @@ static void test_abi(void) {
     assert(s->fault==1 && s->r[4]==s->base+s->size-4 && x.av_saved==DATA);
 }
 
+static void test_drives(void) {
+    reset();
+    ZXDrives table={0};
+    enum { NAME=DATA, DEVICE=DATA+32, REQUEST=DATA+128, FILE_NAME=DATA+192 };
+    const char path[]="\\Device\\Harddisk0\\Partition1\\scores";
+    memcpy(ram+NAME-s->base,"\\??\\E:",7);
+    memcpy(ram+DEVICE-s->base,"\\Device\\Harddisk0\\Partition1",29);
+    memcpy(ram+REQUEST-s->base,"\\??\\E:\\scores",14);
+    memcpy(ram+FILE_NAME-s->base,path,sizeof path);
+    x.files[0]=(ZXFile){.path=FILE_NAME,.length=sizeof path-1,.buffer=HEAP,.capacity=16,.size=3};
+    CALL(289,RtlInitAnsiString,8,PTR,NAME);
+    CALL(289,RtlInitAnsiString,8,PTR+8,DEVICE);
+    CALL(289,RtlInitAnsiString,8,PTR+16,REQUEST);
+    wr32(s,PTR+36,PTR+16);
+    MISS(67,IoCreateSymbolicLink,8,PTR,PTR+8);
+    x.drives=&table;
+    MISS(67,IoCreateSymbolicLink,8,PTR,0);
+    MISS(67,IoCreateSymbolicLink,8,PTR,PTR);
+    wr16(s,PTR+10,27);
+    MISS(67,IoCreateSymbolicLink,8,PTR,PTR+8);
+    wr16(s,PTR+10,28);
+    wr8(s,DEVICE+16,0);
+    MISS(67,IoCreateSymbolicLink,8,PTR,PTR+8);
+    wr8(s,DEVICE+16,'0');
+    wr8(s,NAME+4,'e');
+    MISS(67,IoCreateSymbolicLink,8,PTR,PTR+8);
+    wr8(s,NAME+4,'?');
+    MISS(67,IoCreateSymbolicLink,8,PTR,PTR+8);
+    wr8(s,NAME+4,'E');
+    assert(!zx_path(s,&x,PTR+32));
+    assert(!CALL(67,IoCreateSymbolicLink,8,PTR,PTR+8));
+    wr8(s,DEVICE+27,'2');
+    assert(CALL(67,IoCreateSymbolicLink,8,PTR,PTR+8)==0xc0000035);
+    assert(!CALL(210,NtQueryFullAttributesFile,8,PTR+32,OUT));
+    assert(rd64(s,OUT+40)==3);
+    wr8(s,REQUEST+4,'e');
+    assert(!zx_path(s,&x,PTR+32));
+    wr32(s,PTR+40,0x40);
+    assert(zx_path(s,&x,PTR+32)==x.files);
+    wr8(s,REQUEST+6,'a');
+    assert(!zx_path(s,&x,PTR+32));
+    wr8(s,REQUEST+6,'\\');
+    assert(!CALL(69,IoDeleteSymbolicLink,4,PTR));
+    assert(CALL(69,IoDeleteSymbolicLink,4,PTR)==0xc0000034);
+    assert(!zx_path(s,&x,PTR+32));
+    assert(!CALL(67,IoCreateSymbolicLink,8,PTR,PTR+8));
+    assert(!zx_path(s,&x,PTR+32)); /* new mount uses Partition2 */
+}
+
 static void test_msr(void) {
     reset();
     const u64 snapshot=UINT64_C(0x89abcdef01234567);
@@ -358,7 +407,7 @@ static void test_push(void) {
 int main(void) {
     test_push();
     test_abi(); test_msr(); test_clocks(); test_memory(); test_vm(); test_state(); test_interrupts();
-    test_handles(); test_files();
+    test_handles(); test_files(); test_drives();
     puts("Xbox services OK");
     return 0;
 }

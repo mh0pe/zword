@@ -1,0 +1,358 @@
+{
+  "sha256": "c1787aa5410f0a66d03bd2eee3e20375d4eb5d755267ec05ebc97d5a18d8c57b",
+  "observations": [],
+  "skips": [
+    {
+      "site": "0x80069b00",
+      "case": "post-update",
+      "start": "0x80069af0",
+      "guard": "0x80069af8",
+      "next_pc": "0x80069b04",
+      "slot": "0x8045e080",
+      "steps": 3
+    },
+    {
+      "site": "0x8001ac94",
+      "case": "empty scratch object, no completion",
+      "start": "0x8001ac64",
+      "guard": "0x8001ac80",
+      "next_pc": "0x8001aca0",
+      "slot": "0x1601c18",
+      "steps": 8
+    },
+    {
+      "site": "0x80034a08",
+      "case": "serial listener table",
+      "start": "0x800349f0",
+      "guard": "0x80034a00",
+      "next_pc": "0x80034a14",
+      "slot": "0x8050a150",
+      "steps": 28,
+      "slots": 4
+    },
+    {
+      "site": "0x80044018",
+      "case": "channel callback",
+      "start": "0x80043ff8",
+      "guard": "0x8004400c",
+      "next_pc": "0x80043fcc",
+      "slot": "0x8041fe90",
+      "steps": 6,
+      "channel": 0
+    },
+    {
+      "site": "0x80044018",
+      "case": "channel callback",
+      "start": "0x80043ff8",
+      "guard": "0x8004400c",
+      "next_pc": "0x80043fcc",
+      "slot": "0x8041fe94",
+      "steps": 6,
+      "channel": 1
+    },
+    {
+      "site": "0x80044018",
+      "case": "channel callback",
+      "start": "0x80043ff8",
+      "guard": "0x8004400c",
+      "next_pc": "0x80043fcc",
+      "slot": "0x8041fe98",
+      "steps": 6,
+      "channel": 2
+    },
+    {
+      "site": "0x80045668",
+      "case": "channel callback",
+      "start": "0x8004564c",
+      "guard": "0x8004565c",
+      "next_pc": "0x800456c0",
+      "slot": "0x8041fe90",
+      "steps": 5,
+      "channel": 0
+    },
+    {
+      "site": "0x80045668",
+      "case": "channel callback",
+      "start": "0x8004564c",
+      "guard": "0x8004565c",
+      "next_pc": "0x800456c0",
+      "slot": "0x8041fe94",
+      "steps": 5,
+      "channel": 1
+    },
+    {
+      "site": "0x8008fab4",
+      "case": "no registered exit list",
+      "start": "0x8008f9ec",
+      "guard": "0x8008f9f4",
+      "next_pc": "0x8008fa44",
+      "slot": "0x8044c1b8",
+      "steps": 3,
+      "root": "0x8044c070",
+      "load": "0x8008f9dc"
+    },
+    {
+      "site": "0x8008faf8",
+      "case": "no registered exit list",
+      "start": "0x8008f9ec",
+      "guard": "0x8008f9f4",
+      "next_pc": "0x8008fa44",
+      "slot": "0x8044c1b8",
+      "steps": 3,
+      "root": "0x8044c070",
+      "load": "0x8008f9dc"
+    },
+    {
+      "site": "0x8008fb10",
+      "case": "no registered exit list",
+      "start": "0x8008f9ec",
+      "guard": "0x8008f9f4",
+      "next_pc": "0x8008fa44",
+      "slot": "0x8044c1b8",
+      "steps": 3,
+      "root": "0x8044c070",
+      "load": "0x8008f9dc"
+    },
+    {
+      "site": "0x800263d4",
+      "case": "HCI after guest initialization",
+      "start": "0x800263a0",
+      "guard": "0x800263b0",
+      "next_pc": "0x80026388",
+      "slot": "0x1601048",
+      "steps": 5,
+      "initializer": "0x80024bb4"
+    },
+    {
+      "site": "0x80026410",
+      "case": "HCI after guest initialization",
+      "start": "0x800263d8",
+      "guard": "0x800263e4",
+      "next_pc": "0x80026388",
+      "slot": "0x1601050",
+      "steps": 4,
+      "initializer": "0x80024bb4"
+    },
+    {
+      "site": "0x800264ac",
+      "case": "HCI after guest initialization",
+      "start": "0x80026480",
+      "guard": "0x80026498",
+      "next_pc": "0x800264b8",
+      "slot": "0x1601058",
+      "steps": 7,
+      "initializer": "0x80024bb4"
+    },
+    {
+      "site": "0x80026874",
+      "case": "HCI after guest initialization",
+      "start": "0x80026844",
+      "guard": "0x80026854",
+      "next_pc": "0x80026c08",
+      "slot": "0x160103c",
+      "steps": 5,
+      "initializer": "0x80024bb4"
+    },
+    {
+      "site": "0x80035234",
+      "case": "synchronous IPC completion",
+      "start": "0x80035200",
+      "guard": "0x80035204",
+      "next_pc": "0x80035258",
+      "slot": "0x1601000",
+      "steps": 2,
+      "initializer": "0x80036ce4"
+    },
+    {
+      "site": "0x80022d98",
+      "case": "empty scratch request",
+      "start": "0x80022d68",
+      "guard": "0x80022d84",
+      "next_pc": "0x80022dec",
+      "slot": "0x1602010",
+      "steps": 8
+    },
+    {
+      "site": "0x80023004",
+      "case": "empty scratch request",
+      "start": "0x80022fd4",
+      "guard": "0x80022ff0",
+      "next_pc": "0x80023074",
+      "slot": "0x1602010",
+      "steps": 8
+    },
+    {
+      "site": "0x80039790",
+      "case": "empty scratch completion list",
+      "start": "0x8003973c",
+      "guard": "0x80039770",
+      "next_pc": "0x800397ac",
+      "slot": "0x1601304",
+      "steps": 14
+    },
+    {
+      "site": "0x80027cf8",
+      "case": "empty scratch channel",
+      "start": "0x80027cd8",
+      "guard": "0x80027ce4",
+      "next_pc": "0x80027cfc",
+      "slot": "0x160103c",
+      "steps": 4
+    },
+    {
+      "site": "0x80028388",
+      "case": "empty scratch channel",
+      "start": "0x80028368",
+      "guard": "0x80028370",
+      "next_pc": "0x80027cfc",
+      "slot": "0x1601034",
+      "steps": 3
+    },
+    {
+      "site": "0x80028b20",
+      "case": "empty scratch channel",
+      "start": "0x80028b00",
+      "guard": "0x80028b08",
+      "next_pc": "0x80028b24",
+      "slot": "0x1601034",
+      "steps": 3
+    },
+    {
+      "site": "0x80029538",
+      "case": "empty scratch channel",
+      "start": "0x80029504",
+      "guard": "0x8002950c",
+      "next_pc": "0x800295b8",
+      "slot": "0x1601034",
+      "steps": 3
+    },
+    {
+      "site": "0x8004844c",
+      "case": "default allocation",
+      "start": "0x80005074",
+      "guard": "0x80048438",
+      "next_pc": "0x80048494",
+      "slot": null,
+      "steps": 41,
+      "caller": "0x80005074"
+    },
+    {
+      "site": "0x80047b18",
+      "case": "libpng default initialization",
+      "start": "0x80047b04",
+      "guard": "0x80047b0c",
+      "next_pc": "0x80047b1c",
+      "slot": "0x1601104",
+      "steps": 3,
+      "caller": "0x80005074",
+      "initializer": "0x800495d0"
+    },
+    {
+      "site": "0x80047c98",
+      "case": "libpng default initialization",
+      "start": "0x80047c80",
+      "guard": "0x80047c88",
+      "next_pc": "0x80047c9c",
+      "slot": "0x1601100",
+      "steps": 3,
+      "caller": "0x80005074",
+      "initializer": "0x800495d0"
+    },
+    {
+      "site": "0x8004825c",
+      "case": "libpng default initialization",
+      "start": "0x80048244",
+      "guard": "0x80048254",
+      "next_pc": "0x80048270",
+      "slot": "0x160130c",
+      "steps": 5,
+      "caller": "0x80005074",
+      "initializer": "0x800495d0"
+    },
+    {
+      "site": "0x80048380",
+      "case": "libpng default initialization",
+      "start": "0x80048368",
+      "guard": "0x80048378",
+      "next_pc": "0x800483b0",
+      "slot": "0x1601308",
+      "steps": 5,
+      "caller": "0x80005074",
+      "initializer": "0x800495d0"
+    },
+    {
+      "site": "0x80048bc0",
+      "case": "libpng default initialization",
+      "start": "0x80048ba4",
+      "guard": "0x80048bac",
+      "next_pc": "0x80048bc4",
+      "slot": "0x1601258",
+      "steps": 3,
+      "caller": "0x80005074",
+      "initializer": "0x800495d0"
+    },
+    {
+      "site": "0x8004e75c",
+      "case": "libpng default initialization",
+      "start": "0x8004e73c",
+      "guard": "0x8004e744",
+      "next_pc": "0x8004e760",
+      "slot": "0x1601118",
+      "steps": 3,
+      "caller": "0x80005074",
+      "initializer": "0x800495d0"
+    },
+    {
+      "site": "0x800506c4",
+      "case": "libpng default initialization",
+      "start": "0x800506ac",
+      "guard": "0x800506b4",
+      "next_pc": "0x8005074c",
+      "slot": "0x16012dc",
+      "steps": 3,
+      "caller": "0x80005074",
+      "initializer": "0x800495d0"
+    },
+    {
+      "site": "0x8004844c",
+      "case": "default allocation",
+      "start": "0x80007d90",
+      "guard": "0x80048438",
+      "next_pc": "0x80048494",
+      "slot": null,
+      "steps": 41,
+      "caller": "0x80007d90"
+    },
+    {
+      "site": "0x800561a0",
+      "case": "libpng default initialization",
+      "start": "0x80056184",
+      "guard": "0x8005618c",
+      "next_pc": "0x800561a4",
+      "slot": "0x160125c",
+      "steps": 3,
+      "caller": "0x80007d90",
+      "initializer": "0x800563c8"
+    },
+    {
+      "site": "0x80057908",
+      "case": "libpng default initialization",
+      "start": "0x800578ec",
+      "guard": "0x800578f4",
+      "next_pc": "0x80057890",
+      "slot": "0x160111c",
+      "steps": 3,
+      "caller": "0x80007d90",
+      "initializer": "0x800563c8"
+    },
+    {
+      "site": "0x800482b0",
+      "case": "default deallocation",
+      "start": "0x800482d8",
+      "guard": "0x8004829c",
+      "next_pc": "0x800482c4",
+      "slot": null,
+      "steps": 11
+    }
+  ]
+}

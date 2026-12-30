@@ -1,0 +1,175 @@
+[
+  {
+    "pc": "0xea84b",
+    "kind": "call",
+    "operand": "eax",
+    "target": "0xeb5d0",
+    "source": "PNG error",
+    "start": "0xea83e",
+    "slot": "0x80002c",
+    "constructor": "0xdd090"
+  },
+  {
+    "pc": "0xeab3a",
+    "kind": "call",
+    "operand": "esi",
+    "target": "0xeb690",
+    "source": "PNG warning",
+    "start": "0xeab2f",
+    "slot": "0x800030",
+    "constructor": "0xdd090"
+  },
+  {
+    "pc": "0xab65f",
+    "kind": "call",
+    "operand": "eax",
+    "target": "0xa7f50",
+    "source": "lap seek argument",
+    "start": "0xab646",
+    "slot": "0x1c001e4",
+    "producer": "0xab4a0",
+    "call": "0xab4d7"
+  },
+  {
+    "pc": "0xab65f",
+    "kind": "call",
+    "operand": "eax",
+    "target": "0xa7100",
+    "source": "lap seek argument",
+    "start": "0xab646",
+    "slot": "0x1c001e4",
+    "producer": "0xab790",
+    "call": "0xab7c7"
+  },
+  {
+    "pc": "0xab65f",
+    "kind": "call",
+    "operand": "eax",
+    "target": "0xa8800",
+    "source": "lap seek argument",
+    "start": "0xab646",
+    "slot": "0x1c001e4",
+    "producer": "0xab7e0",
+    "call": "0xab817"
+  },
+  {
+    "pc": "0xab9d3",
+    "kind": "call",
+    "operand": "eax",
+    "target": "0xa9ec0",
+    "source": "lap seek argument",
+    "start": "0xab9c0",
+    "slot": "0x1c001ec",
+    "producer": "0xab830",
+    "call": "0xab858"
+  },
+  {
+    "pc": "0xab9d3",
+    "kind": "call",
+    "operand": "eax",
+    "target": "0xaa060",
+    "source": "lap seek argument",
+    "start": "0xab9c0",
+    "slot": "0x1c001ec",
+    "producer": "0xabb10",
+    "call": "0xabb38"
+  },
+  {
+    "pc": "0xafb12",
+    "kind": "call",
+    "operand": "eax",
+    "target": "0xaf540",
+    "source": "bit copy",
+    "start": "0xafb12",
+    "slot": "0x1c001ec",
+    "producer": "0xaf9b0",
+    "call": "0xaf9e9",
+    "bits": 11,
+    "offset": 1
+  },
+  {
+    "pc": "0xafbb8",
+    "kind": "call",
+    "operand": "eax",
+    "target": "0xaf540",
+    "source": "bit copy",
+    "start": "0xafbb8",
+    "slot": "0x1c001ec",
+    "producer": "0xaf9b0",
+    "call": "0xaf9e9",
+    "bits": 3,
+    "offset": 0
+  },
+  {
+    "pc": "0xafb12",
+    "kind": "call",
+    "operand": "eax",
+    "target": "0xaf760",
+    "source": "bit copy",
+    "start": "0xafb12",
+    "slot": "0x1c001f0",
+    "producer": "0xafbd0",
+    "call": "0xafc06",
+    "bits": 11,
+    "offset": 1
+  },
+  {
+    "pc": "0xafb96",
+    "kind": "call",
+    "operand": "eax",
+    "target": "0xaf760",
+    "source": "bit copy",
+    "start": "0xafb96",
+    "slot": "0x1c001f0",
+    "producer": "0xafbd0",
+    "call": "0xafc06",
+    "bits": 3,
+    "offset": 0
+  },
+  {
+    "pc": "0xd2e3a",
+    "target": "0xeb713",
+    "kind": "jump",
+    "operand": "edx",
+    "source": "PNG signature only",
+    "entry": "0xdd090",
+    "trace": [
+      [
+        "0xeb73b",
+        "call",
+        "0xdcf30"
+      ],
+      [
+        "0xeb77b",
+        "jump",
+        "0xdd110"
+      ],
+      [
+        "0xeb77b",
+        "jump",
+        "0xdd110"
+      ],
+      [
+        "0xea84b",
+        "call",
+        "0xeb5d0"
+      ],
+      [
+        "0xd2e3a",
+        "jump",
+        "0xeb713"
+      ]
+    ]
+  },
+  {
+    "pc": "0x7227b",
+    "target": "0x72850",
+    "kind": "call",
+    "operand": "eax",
+    "source": "PNG deflate output buffer",
+    "producer": "0x72be0",
+    "slot": "0xfa0008",
+    "entry": "0x72390",
+    "bytes_written": 12
+  }
+]

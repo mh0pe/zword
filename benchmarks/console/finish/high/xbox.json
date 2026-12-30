@@ -1,0 +1,87 @@
+{
+  "version": 1,
+  "platform": "xbox",
+  "sha256": "10c7c715239ce10daca8679cd693af8e4f6867a40ab729269a05ff5cef50ab47",
+  "edges": [
+    {
+      "site": 1162316,
+      "target": 884912,
+      "kind": "call"
+    },
+    {
+      "site": 1218708,
+      "target": 1431616,
+      "kind": "call"
+    },
+    {
+      "site": 1219027,
+      "target": 1431616,
+      "kind": "call"
+    },
+    {
+      "site": 1219280,
+      "target": 1432000,
+      "kind": "call"
+    },
+    {
+      "site": 1231010,
+      "target": 1528144,
+      "kind": "jump"
+    },
+    {
+      "site": 1235034,
+      "target": 1526528,
+      "kind": "call"
+    },
+    {
+      "site": 1235209,
+      "target": 1526528,
+      "kind": "call"
+    },
+    {
+      "site": 1236289,
+      "target": 1230928,
+      "kind": "call"
+    },
+    {
+      "site": 1238690,
+      "target": 995184,
+      "kind": "call"
+    },
+    {
+      "site": 1238690,
+      "target": 995776,
+      "kind": "call"
+    },
+    {
+      "site": 1238690,
+      "target": 1341920,
+      "kind": "call"
+    },
+    {
+      "site": 1238737,
+      "target": 1237760,
+      "kind": "call"
+    },
+    {
+      "site": 1307431,
+      "target": 1557296,
+      "kind": "call"
+    },
+    {
+      "site": 1431979,
+      "target": 91696,
+      "kind": "call"
+    },
+    {
+      "site": 1522828,
+      "target": 1221920,
+      "kind": "call"
+    },
+    {
+      "site": 1526675,
+      "target": 1230928,
+      "kind": "call"
+    }
+  ]
+}

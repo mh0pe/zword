@@ -1,0 +1,158 @@
+[
+  {
+    "pc": "0x13f327",
+    "operand": "eax",
+    "source": "SDL software renderer",
+    "slot": "0x8030f8",
+    "target": "0x17c330",
+    "start": "0x13f317",
+    "kind": "call"
+  },
+  {
+    "pc": "0x12e6d1",
+    "operand": "ecx",
+    "source": "SDL error TLS set via 0x12e580",
+    "slot": "0x800010",
+    "target": "0x12e300",
+    "start": "0x12e6c5",
+    "kind": "call"
+  },
+  {
+    "pc": "0x12e6a2",
+    "operand": "esi",
+    "source": "SDL timer",
+    "slot": "0x482000",
+    "target": "0x1479e0",
+    "start": "0x12e6a1",
+    "kind": "call",
+    "producer": "0x14798d",
+    "store": "0x12e7b3",
+    "consumer": "0x12e670",
+    "selector": 0
+  },
+  {
+    "pc": "0x12e6a2",
+    "operand": "esi",
+    "source": "SDL audio",
+    "slot": "0x482000",
+    "target": "0xf31c0",
+    "start": "0x12e6a1",
+    "kind": "call",
+    "producer": "0xf2694",
+    "store": "0x12e7b3",
+    "consumer": "0x12e670",
+    "selector": 0
+  },
+  {
+    "pc": "0x12e6a2",
+    "operand": "esi",
+    "source": "SDL audio",
+    "slot": "0x482000",
+    "target": "0xf2f70",
+    "start": "0x12e6a1",
+    "kind": "call",
+    "producer": "0xf2694",
+    "store": "0x12e7b3",
+    "consumer": "0x12e670",
+    "selector": 1
+  },
+  {
+    "pc": "0x11bc4c",
+    "start": "0x11bb20",
+    "source": "inflateInit2 invalid window",
+    "slot": "0x800088",
+    "target": "0xd80b0",
+    "operand": "ecx",
+    "kind": "call"
+  },
+  {
+    "pc": "0x12d85a",
+    "operand": "eax",
+    "source": "SDL audio input conversion",
+    "slot": "0x4a0028",
+    "target": "0x174b00",
+    "start": "0x12d846",
+    "kind": "call"
+  },
+  {
+    "pc": "0x12d909",
+    "operand": "ecx",
+    "source": "SDL audio output conversion",
+    "slot": "0x4a007c",
+    "target": "0x174b00",
+    "start": "0x12d8f0",
+    "kind": "call"
+  },
+  {
+    "pc": "0x12dd41",
+    "operand": "eax",
+    "source": "SDL audio filter chain",
+    "slot": "0x4a002c",
+    "target": "0x12c850",
+    "start": "0x12dd29",
+    "kind": "call"
+  },
+  {
+    "pc": "0x174b93",
+    "target": "0x12c850",
+    "kind": "call",
+    "source": "SDL conversion filter continuation",
+    "start": "0x174b00",
+    "operand": "eax",
+    "slot": "0x4a002c"
+  },
+  {
+    "pc": "0x12c8a2",
+    "target": "0x175150",
+    "kind": "jump",
+    "source": "SDL conversion filter continuation",
+    "start": "0x174b00",
+    "operand": "eax",
+    "slot": "0x4a0030"
+  },
+  {
+    "pc": "0x15d9ab",
+    "operand": "eax",
+    "source": "JPEG unsupported dither error",
+    "slot": "0x1ffed84",
+    "target": "0x16630",
+    "start": "0x15d992",
+    "kind": "call"
+  },
+  {
+    "pc": "0x129894",
+    "operand": "eax",
+    "source": "JPEG one-pass quantizer via 0x15d730",
+    "slot": "0x8048c0",
+    "target": "0x15d840",
+    "start": "0x129879",
+    "kind": "call"
+  },
+  {
+    "pc": "0x1299d3",
+    "operand": "eax",
+    "source": "JPEG one-pass quantizer via 0x15d730",
+    "slot": "0x8048c0",
+    "target": "0x15d840",
+    "start": "0x1299b8",
+    "kind": "call"
+  },
+  {
+    "pc": "0x129ad0",
+    "operand": "eax",
+    "source": "JPEG one-pass quantizer via 0x15d730",
+    "slot": "0x8048c8",
+    "target": "0x15d9c0",
+    "start": "0x129abe",
+    "kind": "call"
+  },
+  {
+    "pc": "0x173c8c",
+    "operand": "eax",
+    "source": "JPEG postprocessor",
+    "slot": "0x802f64",
+    "target": "0x12a520",
+    "start": "0x173c2e",
+    "kind": "call"
+  }
+]

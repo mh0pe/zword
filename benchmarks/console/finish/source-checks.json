@@ -1,0 +1,18 @@
+{
+  "gamecube": {
+    "routines": 6,
+    "passed": 152732
+  },
+  "wii": {
+    "routines": 6,
+    "passed": 152732
+  },
+  "ps2": {
+    "routines": 5,
+    "passed": 20480
+  },
+  "xbox": {
+    "routines": 6,
+    "passed": 384
+  }
+}

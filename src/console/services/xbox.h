@@ -25,6 +25,8 @@ typedef struct {
     bool writable;
     u64 creation, access, write, change;
 } ZXFile;
+typedef struct { u32 length; u8 bytes[256]; } ZXDrive;
+typedef struct { ZXDrive slot[26]; } ZXDrives;
 enum { ZX_FIRMWARE_TRANSFER=17 };
 typedef struct {
     u32 object, routine, context, bus, vector, irql, mode, share;
@@ -68,6 +70,7 @@ typedef struct {
      * No rendering, command consumption, GET progress or interrupts. */
     u32 push_base, push_size, dma_put;
     u64 flush_count, put_count;
+    ZXDrives *drives; /* Optional zero-initialized, per guest. */
 } ZXbox;
 
 typedef struct { const char *name; u32 code, cleanup; } ZXSignature;
@@ -83,6 +86,8 @@ static inline const ZXSignature *zx_lookup(const char *name) {
         {"xboxkrnl!52:InterlockedDecrement:fastcall:4",52,0},
         {"xboxkrnl!53:InterlockedIncrement:fastcall:4",53,0},
         {"xboxkrnl!54:InterlockedExchange:fastcall:8",54,0},
+        {"xboxkrnl!67:IoCreateSymbolicLink:stdcall:8",67,8},
+        {"xboxkrnl!69:IoDeleteSymbolicLink:stdcall:4",69,4},
         {"xboxkrnl!98:KeConnectInterrupt:stdcall:4",98,4},
         {"xboxkrnl!99:KeDelayExecutionThread:stdcall:12",99,12},
         {"xboxkrnl!100:KeDisconnectInterrupt:stdcall:4",100,4},
@@ -495,6 +500,39 @@ static inline int zx_sync(CPU *s,ZXbox *x,u32 id,const u32 *a) {
     return zx_status(s,0);
 }
 
+/* One optional guest-only DOS namespace. Accept canonical drive aliases and
+ * counted device names. Do not retain the caller's stack or string pointers. */
+static inline ZXDrive *zx_drive(CPU *s,ZXbox *x,u32 src,u32 n,bool fold) {
+    if (!x->drives || n<6 || memcmp(s->mem+(src-s->base),"\\??\\",4) ||
+        rd8(s,src+5)!=':') return NULL;
+    u8 letter=rd8(s,src+4);
+    if (fold && letter>='a' && letter<='z') letter-=32;
+    return letter>='A' && letter<='Z' ? &x->drives->slot[letter-'A'] : NULL;
+}
+static inline int zx_link(CPU *s,ZXbox *x,u32 id,const u32 *a) {
+    u32 name=a[0];
+    if (!x->drives || !zx_ptr(s,name,8) || rd16(s,name)!=6 || rd16(s,name+2)<6) return 1;
+    u32 src=rd32(s,name+4);
+    if (!zx_ptr(s,src,6)) return 1;
+    ZXDrive *d=zx_drive(s,x,src,6,false);
+    if (!d) return 1;
+    if (id==69) {
+        if (!d->length) return zx_status(s,0xc0000034);
+        *d=(ZXDrive){0};
+        return zx_status(s,0);
+    }
+    u32 target=a[1];
+    if (!zx_ptr(s,target,8)) return 1;
+    u32 n=rd16(s,target),p=rd32(s,target+4);
+    if (n<=8 || n>sizeof d->bytes || n>rd16(s,target+2) || !zx_ptr(s,p,n)) return 1;
+    const u8 *bytes=s->mem+(p-s->base);
+    if (memcmp(bytes,"\\Device\\",8) || memchr(bytes,0,n) || bytes[n-1]=='\\') return 1;
+    if (d->length) return zx_status(s,0xc0000035);
+    memcpy(d->bytes,bytes,n);
+    d->length=n;
+    return zx_status(s,0);
+}
+
 /* Flat namespace of explicit guest RAM files. Resolve only fully qualified
  * names. Case folding is limited to ASCII. No implicit host path resolution. */
 static inline ZXFile *zx_path(CPU *s,ZXbox *x,u32 obj) {
@@ -503,13 +541,21 @@ static inline ZXFile *zx_path(CPU *s,ZXbox *x,u32 obj) {
     if (!zx_ptr(s,str,8) || (flags&~0x40u)) return NULL;
     u32 n=rd16(s,str),src=rd32(s,str+4);
     if (n>rd16(s,str+2) || !zx_ptr(s,src,n) || rd8(s,src)!='\\') return NULL;
+    const ZXDrive *d=zx_drive(s,x,src,n,flags!=0);
+    u32 prefix=0;
+    if (d && d->length) {
+        if (d->length>sizeof d->bytes || (n>6 && rd8(s,src+6)!='\\')) return NULL;
+        prefix=d->length;
+        src+=6;
+        n=n-6+prefix;
+    }
     for (size_t i=0;i<16;i++) {
         ZXFile *f=&x->files[i];
         if (f->length!=n) continue;
         if (!zx_ptr(s,f->path,n)) return NULL;
         u32 j=0;
         for (;j<n;j++) {
-            u8 a=rd8(s,src+j),b=rd8(s,f->path+j);
+            u8 a=j<prefix ? d->bytes[j] : rd8(s,src+(j-prefix)),b=rd8(s,f->path+j);
             if (flags) {
                 if (a>=128 || b>=128) break;
                 if (a>='A' && a<='Z') a+=32;
@@ -729,6 +775,7 @@ static inline int zx_kernel(CPU *s,ZXbox *x,u32 id,const u32 *a) {
         s->r[0]=id==54?old:value;
         return 0;
     }
+    case 67: case 69: return zx_link(s,x,id,a);
     case 98: case 100: case 109:
         return zx_interrupt(s,x,id,a);
     case 99:

@@ -1,0 +1,18 @@
+{
+  "gamecube": {
+    "sha256": "ea9d0577523c1b476bcd3be98dcb4e1612c5d689e7617ecd27cd69cc042c2e30",
+    "historical_visits": 1976,
+    "checkpoint_visits": 87,
+    "single_steps": 2063,
+    "distinct_pairs": 73,
+    "sites": 38
+  },
+  "wii": {
+    "sha256": "c1787aa5410f0a66d03bd2eee3e20375d4eb5d755267ec05ebc97d5a18d8c57b",
+    "historical_visits": 6011,
+    "checkpoint_visits": 87,
+    "single_steps": 6098,
+    "distinct_pairs": 128,
+    "sites": 74
+  }
+}

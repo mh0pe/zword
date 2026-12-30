@@ -1,0 +1,249 @@
+{
+  "image": "10c7c715239ce10daca8679cd693af8e4f6867a40ab729269a05ff5cef50ab47",
+  "level": "cb218b3d6c69053795f06595feac65b1f4643f902231de3049beabd3bb865390",
+  "device": "2a77a371d84cd39e622b22c3bc141b627f288c30f5b05f610f5f509924203bb8",
+  "module": "821d8e1593fe4b52c061a1d29e7811b8a9184bfc9f4e52c000623cad977023c3",
+  "pre_enumerated": true,
+  "results": [
+    {
+      "axis": 0,
+      "guest_steps": 14822378,
+      "loop_seconds": 0.4137985490015126,
+      "bit_exact_samples": 31,
+      "samples_sha256": "4f0090ef58f9652f4a9237b97afc1161b9ed56d9bf817409fea1d0f590bd2fee",
+      "final": {
+        "tick": 30,
+        "xyz": [
+          1.0,
+          0.2504299283027649,
+          -1.0
+        ],
+        "velocity": [
+          0.0,
+          -0.019306913018226624,
+          0.0
+        ],
+        "tilt_degrees": 0.0
+      },
+      "dma": {
+        "uid": 0,
+        "frames": 124,
+        "reports": 31,
+        "mmio_reads": 2296,
+        "mmio_writes": 2372,
+        "done_consumed": 31,
+        "dma_verified": 31,
+        "hcca": "0x1004000",
+        "first_ed": "0x1000380",
+        "first_td": "0x1000400",
+        "buffer": "0x1008000",
+        "ed_flags": "0x203100",
+        "td_flags": "0xf0160000",
+        "port_status": "0x103"
+      },
+      "calls": {
+        "54": 1548,
+        "128": 1,
+        "103": 1,
+        "184": 1,
+        "277": 117,
+        "294": 117,
+        "291": 3,
+        "166": 2,
+        "44": 1,
+        "109": 1,
+        "107": 1,
+        "98": 1,
+        "99": 503,
+        "173": 136,
+        "233": 6,
+        "236": 6,
+        "221": 6,
+        "119": 31
+      },
+      "registrations": [
+        [
+          109,
+          1946165,
+          1946208
+        ],
+        [
+          107,
+          1946183,
+          1946240
+        ]
+      ],
+      "transfers": {
+        "step": 75,
+        "setup": 591,
+        "game": 233
+      },
+      "order_sha256": {
+        "step": "06a0f95960ab82beef1c290dec5680fc427e93d4315470de65bce350993a0c13",
+        "setup": "6509b454925df3d33667d5644c77271715e55cfee2187a4e599ffc4ac42bf84a",
+        "game": "9c7a3c563aa2c861f01a23ec2bae1b71fbfd01dae45423a9f4eceec828750111"
+      },
+      "run_seconds": 0.4823360499976843
+    },
+    {
+      "axis": 24575,
+      "guest_steps": 14566751,
+      "loop_seconds": 0.4273072989999491,
+      "bit_exact_samples": 31,
+      "samples_sha256": "21a231f43a6ccba67f2790e278ce53742f752eb30c3a3c8fa5f2ce12bf151bcd",
+      "final": {
+        "tick": 30,
+        "xyz": [
+          1.0,
+          0.2504214346408844,
+          -0.9481741189956665
+        ],
+        "velocity": [
+          0.0,
+          -0.018907710909843445,
+          0.39747145771980286
+        ],
+        "tilt_degrees": -11.164849281311035
+      },
+      "dma": {
+        "uid": 0,
+        "frames": 124,
+        "reports": 31,
+        "mmio_reads": 2304,
+        "mmio_writes": 2380,
+        "done_consumed": 31,
+        "dma_verified": 31,
+        "hcca": "0x1004000",
+        "first_ed": "0x1000380",
+        "first_td": "0x1000400",
+        "buffer": "0x1008000",
+        "ed_flags": "0x203100",
+        "td_flags": "0xf0160000",
+        "port_status": "0x103"
+      },
+      "calls": {
+        "54": 1550,
+        "128": 1,
+        "103": 1,
+        "184": 1,
+        "277": 127,
+        "294": 127,
+        "291": 3,
+        "166": 2,
+        "44": 1,
+        "109": 1,
+        "107": 1,
+        "98": 1,
+        "99": 503,
+        "173": 136,
+        "233": 6,
+        "236": 6,
+        "221": 6,
+        "119": 31
+      },
+      "registrations": [
+        [
+          109,
+          1946165,
+          1946208
+        ],
+        [
+          107,
+          1946183,
+          1946240
+        ]
+      ],
+      "transfers": {
+        "step": 75,
+        "setup": 591,
+        "game": 246
+      },
+      "order_sha256": {
+        "step": "06a0f95960ab82beef1c290dec5680fc427e93d4315470de65bce350993a0c13",
+        "setup": "6509b454925df3d33667d5644c77271715e55cfee2187a4e599ffc4ac42bf84a",
+        "game": "e2439b420d26ae270ce68a6bdfdf33f3d9a866eefaeae9ae2b24ce6a6673eddb"
+      },
+      "run_seconds": 0.49710160399990855
+    },
+    {
+      "axis": -24576,
+      "guest_steps": 15292711,
+      "loop_seconds": 0.4269198170004529,
+      "bit_exact_samples": 31,
+      "samples_sha256": "cbec821743aff8f89e66b40ddd95d1fe0521c338c4bb735b619315864b2167db",
+      "final": {
+        "tick": 30,
+        "xyz": [
+          1.0,
+          0.2504214346408844,
+          -1.0518262386322021
+        ],
+        "velocity": [
+          0.0,
+          -0.018907666206359863,
+          -0.3974754810333252
+        ],
+        "tilt_degrees": 11.164963722229004
+      },
+      "dma": {
+        "uid": 0,
+        "frames": 124,
+        "reports": 31,
+        "mmio_reads": 2304,
+        "mmio_writes": 2380,
+        "done_consumed": 31,
+        "dma_verified": 31,
+        "hcca": "0x1004000",
+        "first_ed": "0x1000380",
+        "first_td": "0x1000400",
+        "buffer": "0x1008000",
+        "ed_flags": "0x203100",
+        "td_flags": "0xf0160000",
+        "port_status": "0x103"
+      },
+      "calls": {
+        "54": 1550,
+        "128": 1,
+        "103": 1,
+        "184": 1,
+        "277": 127,
+        "294": 127,
+        "291": 3,
+        "166": 2,
+        "44": 1,
+        "109": 1,
+        "107": 1,
+        "98": 1,
+        "99": 503,
+        "173": 136,
+        "233": 6,
+        "236": 6,
+        "221": 6,
+        "119": 31
+      },
+      "registrations": [
+        [
+          109,
+          1946165,
+          1946208
+        ],
+        [
+          107,
+          1946183,
+          1946240
+        ]
+      ],
+      "transfers": {
+        "step": 75,
+        "setup": 591,
+        "game": 246
+      },
+      "order_sha256": {
+        "step": "06a0f95960ab82beef1c290dec5680fc427e93d4315470de65bce350993a0c13",
+        "setup": "6509b454925df3d33667d5644c77271715e55cfee2187a4e599ffc4ac42bf84a",
+        "game": "e2439b420d26ae270ce68a6bdfdf33f3d9a866eefaeae9ae2b24ce6a6673eddb"
+      },
+      "run_seconds": 0.49056254099923535
+    }
+  ]
+}

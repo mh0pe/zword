@@ -1,0 +1,41 @@
+[
+  {
+    "pc": "0xf317a",
+    "operand": "ebx",
+    "source": "SDL default capture",
+    "slot": "0x49002c",
+    "target": "0xf1220",
+    "start": "0xf3170",
+    "kind": "call",
+    "producer": "0xf263d",
+    "store": "0xf264c",
+    "selector": 1,
+    "consumer": "0xf2f9a"
+  },
+  {
+    "pc": "0xf31ac",
+    "operand": "ebx",
+    "source": "SDL default capture",
+    "slot": "0x49002c",
+    "target": "0xf1220",
+    "start": "0xf31a1",
+    "kind": "call",
+    "producer": "0xf263d",
+    "store": "0xf264c",
+    "selector": 1,
+    "consumer": "0xf2f9a"
+  },
+  {
+    "pc": "0xf32e6",
+    "operand": "dword ptr [esp + 0x10]",
+    "source": "SDL default playback",
+    "slot": "0x49002c",
+    "target": "0xf1170",
+    "start": "0xf32e0",
+    "kind": "call",
+    "producer": "0xf263d",
+    "store": "0xf264c",
+    "selector": 0,
+    "consumer": "0xf31cb"
+  }
+]

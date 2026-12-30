@@ -1,0 +1,291 @@
+{
+  "0x1dd211": {
+    "source": "release termination list",
+    "slot": "0x20f5e8",
+    "value": 0,
+    "start": "0x1dd1ef",
+    "next_pc": "0x1dd215",
+    "checks": 1,
+    "slots": [
+      "0x20f5e8"
+    ]
+  },
+  "0x17e382": {
+    "source": "USB registration reset at 0x17e2c7",
+    "slot": "0x276074",
+    "value": 0,
+    "start": "0x17e376",
+    "next_pc": "0x17e387",
+    "checks": 1,
+    "slots": [
+      "0x276074"
+    ]
+  },
+  "0x17ece4": {
+    "source": "USB registration reset at 0x17e2bd",
+    "slot": "0x276070",
+    "value": 0,
+    "start": "0x17ecd5",
+    "next_pc": "0x17ed32",
+    "checks": 1,
+    "slots": [
+      "0x276070"
+    ]
+  },
+  "0x1db7e0": {
+    "source": "completion reset at 0x1db81f",
+    "slot": "0x480084",
+    "value": 0,
+    "start": "0x1db7d3",
+    "next_pc": "0x1db7a3",
+    "checks": 1,
+    "slots": [
+      "0x480084"
+    ]
+  },
+  "0x117ab4": {
+    "source": "runtime TLS destructor array",
+    "slot": "0x27565c",
+    "value": 0,
+    "start": "0x117aa0",
+    "next_pc": "0x117a83",
+    "checks": 64,
+    "slots": [
+      "0x27565c",
+      "0x275660",
+      "0x275664",
+      "0x275668",
+      "0x27566c",
+      "0x275670",
+      "0x275674",
+      "0x275678",
+      "0x27567c",
+      "0x275680",
+      "0x275684",
+      "0x275688",
+      "0x27568c",
+      "0x275690",
+      "0x275694",
+      "0x275698",
+      "0x27569c",
+      "0x2756a0",
+      "0x2756a4",
+      "0x2756a8",
+      "0x2756ac",
+      "0x2756b0",
+      "0x2756b4",
+      "0x2756b8",
+      "0x2756bc",
+      "0x2756c0",
+      "0x2756c4",
+      "0x2756c8",
+      "0x2756cc",
+      "0x2756d0",
+      "0x2756d4",
+      "0x2756d8",
+      "0x2756dc",
+      "0x2756e0",
+      "0x2756e4",
+      "0x2756e8",
+      "0x2756ec",
+      "0x2756f0",
+      "0x2756f4",
+      "0x2756f8",
+      "0x2756fc",
+      "0x275700",
+      "0x275704",
+      "0x275708",
+      "0x27570c",
+      "0x275710",
+      "0x275714",
+      "0x275718",
+      "0x27571c",
+      "0x275720",
+      "0x275724",
+      "0x275728",
+      "0x27572c",
+      "0x275730",
+      "0x275734",
+      "0x275738",
+      "0x27573c",
+      "0x275740",
+      "0x275744",
+      "0x275748",
+      "0x27574c",
+      "0x275750",
+      "0x275754",
+      "0x275758"
+    ]
+  },
+  "0x159676": {
+    "source": "signal defaults",
+    "slot": "0x27626c",
+    "value": 0,
+    "start": "0x159640",
+    "next_pc": "0x15969a",
+    "checks": 6,
+    "slots": [
+      "0x27626c",
+      "0x276268",
+      "0x276260",
+      "0x276264",
+      "0x276270",
+      "0x276274"
+    ],
+    "signals": [
+      2,
+      4,
+      6,
+      8,
+      11,
+      15
+    ]
+  },
+  "0x140a2c": {
+    "source": "SDL software renderer",
+    "slot": "0x8030fc",
+    "value": 0,
+    "start": "0x140a23",
+    "next_pc": "0x140a35",
+    "checks": 1,
+    "slots": [
+      "0x8030fc"
+    ]
+  },
+  "0x147b76": {
+    "source": "SDL empty timer list",
+    "slot": "0x275c0c",
+    "value": 0,
+    "start": "0x147b1f",
+    "next_pc": "0x147be0",
+    "checks": 1,
+    "slots": [
+      "0x275c0c"
+    ]
+  },
+  "0x1216cf": {
+    "source": "PNG optional chunk callback",
+    "slot": "0x800218",
+    "value": 0,
+    "start": "0x1216af",
+    "next_pc": "0x121712",
+    "checks": 1,
+    "slots": [
+      "0x800218"
+    ]
+  },
+  "0x122dc2": {
+    "source": "PNG row callback",
+    "slot": "0x800048",
+    "value": 0,
+    "start": "0x122db1",
+    "next_pc": "0x122dca",
+    "checks": 1,
+    "slots": [
+      "0x800048"
+    ]
+  },
+  "0x11bc12": {
+    "source": "new inflate window",
+    "slot": "0x800330",
+    "value": 0,
+    "start": "0x11bc02",
+    "next_pc": "0x11bc1e",
+    "checks": 1,
+    "slots": [
+      "0x800330"
+    ]
+  },
+  "0x11baf2": {
+    "source": "new inflate window",
+    "slot": "0x800330",
+    "value": 0,
+    "start": "0x11bae2",
+    "next_pc": "0x11bafe",
+    "checks": 1,
+    "slots": [
+      "0x800330"
+    ]
+  },
+  "0x1751d0": {
+    "source": "SDL final PCM filter",
+    "slot": "0x4a0034",
+    "value": 0,
+    "start": "0x1751b9",
+    "next_pc": "0x1751d5",
+    "checks": 1,
+    "slots": [
+      "0x4a0034"
+    ]
+  },
+  "0x127af9": {
+    "source": "resident JPEG virtual array has no backing store",
+    "slot": "0x804788",
+    "value": 0,
+    "start": "0x127ad0",
+    "next_pc": "0x127afb",
+    "checks": 1,
+    "slots": [
+      "0x804788"
+    ]
+  },
+  "0x127b4a": {
+    "source": "resident JPEG virtual array has no backing store",
+    "slot": "0x804808",
+    "value": 0,
+    "start": "0x127b21",
+    "next_pc": "0x127b4c",
+    "checks": 1,
+    "slots": [
+      "0x804808"
+    ]
+  },
+  "0x127e2f": {
+    "source": "fresh JPEG array has no defined rows",
+    "slot": "0x80477c",
+    "value": 0,
+    "start": "0x127d10",
+    "next_pc": "0x127e82",
+    "checks": 1,
+    "slots": [
+      "0x80477c",
+      "0x804788"
+    ]
+  },
+  "0x127e66": {
+    "source": "fresh JPEG array has no defined rows",
+    "slot": "0x80477c",
+    "value": 0,
+    "start": "0x127d10",
+    "next_pc": "0x127e82",
+    "checks": 1,
+    "slots": [
+      "0x80477c",
+      "0x804788"
+    ]
+  },
+  "0x127faf": {
+    "source": "fresh JPEG array has no defined rows",
+    "slot": "0x8047fc",
+    "value": 0,
+    "start": "0x127e90",
+    "next_pc": "0x128002",
+    "checks": 1,
+    "slots": [
+      "0x8047fc",
+      "0x804808"
+    ]
+  },
+  "0x127fe6": {
+    "source": "fresh JPEG array has no defined rows",
+    "slot": "0x8047fc",
+    "value": 0,
+    "start": "0x127e90",
+    "next_pc": "0x128002",
+    "checks": 1,
+    "slots": [
+      "0x8047fc",
+      "0x804808"
+    ]
+  }
+}

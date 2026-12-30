@@ -1,0 +1,141 @@
+{
+  "0xdc414": {
+    "source": "PNG read status",
+    "start": "0xdc3fb",
+    "next_pc": "0xdc419",
+    "slot": "0x8001a0",
+    "value": 0,
+    "checks": 1,
+    "guard": "0xdc403",
+    "steps": 3
+  },
+  "0xe9648": {
+    "source": "PNG row transform",
+    "start": "0xe9637",
+    "next_pc": "0xe964d",
+    "slot": "0x800044",
+    "value": 0,
+    "checks": 1,
+    "guard": "0xe963c",
+    "steps": 3
+  },
+  "0xe288a": {
+    "source": "PNG free",
+    "start": "0xe2880",
+    "next_pc": "0xe288c",
+    "slot": "0x800240",
+    "value": 0,
+    "checks": 1,
+    "guard": "0xe2888",
+    "steps": 3
+  },
+  "0xe28bf": {
+    "source": "PNG allocate",
+    "start": "0xe28b3",
+    "next_pc": "0xe28ca",
+    "slot": "0x80023c",
+    "value": 0,
+    "checks": 1,
+    "guard": "0xe28bb",
+    "steps": 3
+  },
+  "0xe291d": {
+    "source": "PNG allocate",
+    "start": "0xe2911",
+    "next_pc": "0xe292c",
+    "slot": "0x80023c",
+    "value": 0,
+    "checks": 1,
+    "guard": "0xe2919",
+    "steps": 3
+  },
+  "0xe296a": {
+    "source": "PNG allocate",
+    "start": "0xe2960",
+    "next_pc": "0xe296c",
+    "slot": "0x80023c",
+    "value": 0,
+    "checks": 1,
+    "guard": "0xe2968",
+    "steps": 3
+  },
+  "0xe29b3": {
+    "source": "PNG allocate",
+    "start": "0xe29a7",
+    "next_pc": "0xe29be",
+    "slot": "0x80023c",
+    "value": 0,
+    "checks": 1,
+    "guard": "0xe29af",
+    "steps": 3
+  },
+  "0xe2a4a": {
+    "source": "PNG allocate",
+    "start": "0xe2a3e",
+    "next_pc": "0xe2a51",
+    "slot": "0x80023c",
+    "value": 0,
+    "checks": 1,
+    "guard": "0xe2a46",
+    "steps": 3
+  },
+  "0xe2aff": {
+    "source": "PNG allocate",
+    "start": "0xe2af3",
+    "next_pc": "0xe2b0a",
+    "slot": "0x80023c",
+    "value": 0,
+    "checks": 1,
+    "guard": "0xe2afb",
+    "steps": 3
+  },
+  "0xeb88e": {
+    "source": "PNG flush",
+    "start": "0xeb880",
+    "next_pc": "0xeb890",
+    "slot": "0x800158",
+    "value": 0,
+    "checks": 1,
+    "guard": "0xeb88c",
+    "steps": 4
+  },
+  "0xe2841": {
+    "source": "PNG cleanup",
+    "start": "0xe2834",
+    "next_pc": "0xe2848",
+    "slot": "0x1c00148",
+    "value": 0,
+    "checks": 1,
+    "guard": "0xe283d",
+    "steps": 3
+  },
+  "0xaa66d": {
+    "source": "no filter via 0xaabd0",
+    "start": "0xaa649",
+    "next_pc": "0xaa66f",
+    "slot": "0x1c001e0",
+    "value": 0,
+    "checks": 1,
+    "guard": "0xaa64d",
+    "steps": 2
+  },
+  "0xd2012": {
+    "source": "exit list",
+    "start": "0xd2000",
+    "next_pc": "0xd201b",
+    "slot": "0x272bac",
+    "value": 0,
+    "checks": 1,
+    "guard": "0xd2007",
+    "steps": 3
+  },
+  "0xe0e29": {
+    "source": "PNG write status",
+    "start": "0xe0e10",
+    "next_pc": "0xe0e2e",
+    "slot": "0x8005d4",
+    "value": 0,
+    "checks": 13,
+    "guard": "0xe0e18"
+  }
+}
