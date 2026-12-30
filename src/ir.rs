@@ -4773,6 +4773,37 @@ pub(crate) fn aarch64_instruction(word: u32, address: u64) -> Option<Instruction
     Some(aarch64_ir::lift_record(&record, true, true, schema))
 }
 
+/// Feed a verified, non-control Thumb instruction to the same lifter
+/// as the ordinary graph path. Only used for register expressions.
+pub(crate) fn thumb_scalar(bytes: &[u8], address: u64) -> Option<InstructionIr> {
+    if !matches!(bytes.len(), 2 | 4) {
+        return None;
+    }
+    let mut record = crate::analysis::InstructionRecord {
+        address,
+        size: bytes.len() as u32,
+        bytes: crate::analysis::RecordBytes::new(bytes),
+        text: String::new(),
+        flow: "next".into(),
+        successors: Default::default(),
+        thumb_it: None,
+        jump_table: None,
+        go_call: None,
+        pe_import: None,
+        xbe_kernel_import: None,
+    };
+    record
+        .successors
+        .push(address.checked_add(bytes.len() as u64)?);
+    Some(arm32_ir::lift_record_with(
+        &record,
+        crate::arm32::ArmMode::Thumb,
+        ARM32_INDIRECT_IR_SCHEMA_VERSION,
+        true,
+        false,
+    ))
+}
+
 /// One ARM32 instruction as the current schema lifts it.
 #[cfg(test)]
 pub(crate) fn arm32_instruction(
