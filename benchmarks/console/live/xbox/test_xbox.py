@@ -20,7 +20,7 @@ class Review(unittest.TestCase):
         counts = join.verify("xbox")["totals"]
         self.assertEqual(counts["sites"], 163)
         self.assertEqual(counts["additional_sites"], 4)
-        self.assertEqual(counts["in_image"], 3)
+        self.assertEqual(counts["in_image"], 4)
         original = {r["site"]:r for r in csv.DictReader(
             (BENCH/"finish/remaining.csv").read_text().splitlines()) if r["platform"]=="xbox"}
         rows = {r["site"]:r for r in read("review.json")["sites"]}
@@ -48,17 +48,63 @@ class Review(unittest.TestCase):
         expected = {(int(r["pc"],0),int(r["target"],0),r["kind"]) for r in events}
         actual = {(r["site"],r["target"],r["kind"]) for r in read("xbox.json")["edges"]}
         self.assertEqual(actual,expected)
-        self.assertEqual(len(expected),10)
-        self.assertEqual(len({s for s,t,k in actual}),7)
+        self.assertEqual(len(expected),13)
+        self.assertEqual(len({s for s,t,k in actual}),8)
         self.assertEqual(read("trials.json")["xid"]["queue_after"],0)
         self.assertEqual([r["backing"] for r in read("trials.json")["jpeg"]],[False]*4)
         graph = read("graph.json")
         self.assertEqual(graph["gaps"],{})
-        self.assertEqual((graph["sites"],graph["bound"],graph["remaining"]),(1510,1350,160))
-        self.assertEqual(graph["differential"]["recorded_pairs"],2847)
+        self.assertEqual((graph["sites"],graph["bound"],graph["remaining"]),(1510,1351,159))
+        self.assertEqual(graph["differential"]["recorded_pairs"],2850)
         self.assertEqual(graph["differential"]["controlled_sites"],1510)
         self.assertEqual(graph["sha256"],read("imports.json")["sha256"])
         self.assertEqual(graph["sha256"],read("xbox.json")["sha256"])
+
+    def test_provider_lifetimes(self):
+        providers = read("providers.json")
+        vacant = read("vacant.json")
+        life = read("lifetime.json")
+        self.assertEqual(life["sha256"], read("xbox.json")["sha256"])
+        self.assertEqual(len(life["sites"]), 38)
+        self.assertFalse(life["sites"].keys() & vacant["sites"].keys())
+        self.assertEqual(life["sites"].keys() | vacant["sites"].keys(),
+                         providers.keys() | read("guards.json").keys())
+        self.assertEqual(life["tests"]["jpeg"], read("trials.json")["jpeg"])
+        self.assertEqual(life["sites"]["0x11bc12"]["checks"], 35)
+        self.assertEqual(life["sites"]["0x1837c7"]["checks"], 4)
+        for pc, trial in life["sites"].items():
+            if pc in providers:
+                self.assertEqual(trial["via"], providers[pc]["via"])
+            self.assertNotIn("target", trial)
+            if "path" in trial:
+                self.assertGreater(len(trial["path"]), 2)
+                self.assertNotIn(pc, trial["path"])
+            else:
+                self.assertEqual(trial["via"], "JPEG backing store")
+                self.assertEqual(trial["outcomes"], ["resident", "error unwind"])
+        writer = read("flush.json")
+        self.assertEqual(writer, [r for r in read("observations.json") if r["pc"]=="0xeb88e"])
+        self.assertEqual({(r["target"], r["kind"]) for r in writer},
+                         {(p, "jump") for p in ("0x399d0", "0xe23e0", "0xeb8a0")})
+        self.assertEqual(life["sites"]["0xeb88e"]["path"][-1], "0xeb890")
+
+    def test_combined_reachability(self):
+        walks = read("roots.json")
+        self.assertEqual(walks["sha256"], read("graph.json")["sha256"])
+        self.assertEqual(walks["modules"]["xbox"]["nodes"], read("graph.json")["nodes"])
+        self.assertEqual(walks["executed"], 64899)
+        self.assertEqual(walks["stops"]["unbound"], 129)
+        before = set(r["site"] for r in read("review.json")["sites"] if r["result"]=="conditional")
+        count = 0
+        for scenario in ("entry","linked","widened"):
+            report = walks[scenario]
+            self.assertGreater(report["reached"], count)
+            count = report["reached"]
+            self.assertTrue(set(report["absent"]) <= before)
+            before = set(report["absent"])
+        self.assertEqual(len(before), 10)
+        self.assertEqual(set(read("lifetime.json")["tests"]["font_modules"]),
+                         {"autofitter","truetype","raster1","sfnt","smooth","smooth-lcd","smooth-lcdv"})
 
     def test_paths(self):
         data = read("paths.json")

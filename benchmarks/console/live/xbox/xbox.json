@@ -4,6 +4,21 @@
   "sha256": "10c7c715239ce10daca8679cd693af8e4f6867a40ab729269a05ff5cef50ab47",
   "edges": [
     {
+      "site": 964750,
+      "target": 235984,
+      "kind": "jump"
+    },
+    {
+      "site": 964750,
+      "target": 926688,
+      "kind": "jump"
+    },
+    {
+      "site": 964750,
+      "target": 964768,
+      "kind": "jump"
+    },
+    {
       "site": 1161970,
       "target": 884912,
       "kind": "call"

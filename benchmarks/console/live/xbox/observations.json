@@ -78,5 +78,29 @@
     "slot": "0x1006084",
     "operand": "ecx",
     "kind": "call"
+  },
+  {
+    "pc": "0xeb88e",
+    "target": "0xeb8a0",
+    "slot": "0x800158",
+    "source": "PNG writer constructor 0xe0960",
+    "operand": "eax",
+    "kind": "jump"
+  },
+  {
+    "pc": "0xeb88e",
+    "target": "0x399d0",
+    "slot": "0x800158",
+    "source": "PNG file registration 0x167bf",
+    "operand": "eax",
+    "kind": "jump"
+  },
+  {
+    "pc": "0xeb88e",
+    "target": "0xe23e0",
+    "slot": "0x800448",
+    "source": "PNG memory registration 0xe1795",
+    "operand": "eax",
+    "kind": "jump"
   }
 ]

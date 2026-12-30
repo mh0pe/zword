@@ -15,6 +15,8 @@ python3 -B "$here/paths.py" "$xbe" "$build" >"$out/paths.json"
 python3 -B "$here/providers.py" "$xbe" "$build" "$out"
 python3 -B "$here/check.py" "$xbe" "$build" "$out"
 python3 -B "$here/../verify_graph.py" xbox "$fixtures" "$build" >"$out/graph.json"
-for name in imports guards paths providers observations xbox trials graph; do
+python3 -B "$here/lifetime.py" "$xbe" "$build" >"$out/lifetime.json"
+python3 -B "$here/flush.py" "$xbe" "$build" >"$out/flush.json"
+for name in lifetime flush imports guards paths providers observations xbox trials graph; do
     cmp "$here/$name.json" "$out/$name.json"
 done

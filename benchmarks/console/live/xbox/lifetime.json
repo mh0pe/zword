@@ -1,0 +1,478 @@
+{
+  "platform": "xbox",
+  "sha256": "10c7c715239ce10daca8679cd693af8e4f6867a40ab729269a05ff5cef50ab47",
+  "sites": {
+    "0xaa66d": {
+      "via": "Vorbis filter",
+      "origin": "filter argument from 0xaabd0",
+      "path": [
+        "0xaa649",
+        "0xaa64d",
+        "0xaa66f"
+      ],
+      "checks": 1
+    },
+    "0xdc414": {
+      "via": "PNG",
+      "origin": "PNG reader 0x198",
+      "path": [
+        "0xdc3fb",
+        "0xdc401",
+        "0xdc403",
+        "0xdc419"
+      ],
+      "checks": 1
+    },
+    "0xe0e29": {
+      "via": "PNG",
+      "origin": "PNG reader 0x19c",
+      "path": [
+        "0xe0e10",
+        "0xe0e16",
+        "0xe0e18",
+        "0xe0e2e"
+      ],
+      "checks": 1
+    },
+    "0xe9648": {
+      "via": "PNG",
+      "origin": "PNG reader 0x3c",
+      "path": [
+        "0xe9637",
+        "0xe963a",
+        "0xe963c",
+        "0xe964d"
+      ],
+      "checks": 1
+    },
+    "0xe288a": {
+      "via": "PNG",
+      "origin": "PNG reader 0x238",
+      "path": [
+        "0xe2880",
+        "0xe2886",
+        "0xe2888",
+        "0xe288c"
+      ],
+      "checks": 1
+    },
+    "0xe28bf": {
+      "via": "PNG",
+      "origin": "PNG reader 0x234",
+      "path": [
+        "0xe28b3",
+        "0xe28b9",
+        "0xe28bb",
+        "0xe28ca"
+      ],
+      "checks": 1
+    },
+    "0xe291d": {
+      "via": "PNG",
+      "origin": "PNG reader 0x234",
+      "path": [
+        "0xe2911",
+        "0xe2917",
+        "0xe2919",
+        "0xe292c"
+      ],
+      "checks": 1
+    },
+    "0xe296a": {
+      "via": "PNG",
+      "origin": "PNG reader 0x234",
+      "path": [
+        "0xe2960",
+        "0xe2966",
+        "0xe2968",
+        "0xe296c"
+      ],
+      "checks": 1
+    },
+    "0xe29b3": {
+      "via": "PNG",
+      "origin": "PNG reader 0x234",
+      "path": [
+        "0xe29a7",
+        "0xe29ad",
+        "0xe29af",
+        "0xe29be"
+      ],
+      "checks": 1
+    },
+    "0xe2a4a": {
+      "via": "PNG",
+      "origin": "PNG reader 0x234",
+      "path": [
+        "0xe2a3e",
+        "0xe2a44",
+        "0xe2a46",
+        "0xe2a51"
+      ],
+      "checks": 1
+    },
+    "0xe2aff": {
+      "via": "PNG",
+      "origin": "PNG reader 0x234",
+      "path": [
+        "0xe2af3",
+        "0xe2af9",
+        "0xe2afb",
+        "0xe2b0a"
+      ],
+      "checks": 1
+    },
+    "0x1216cf": {
+      "via": "PNG",
+      "origin": "PNG reader 0x210",
+      "path": [
+        "0x1216af",
+        "0x1216b6",
+        "0x121712"
+      ],
+      "checks": 1
+    },
+    "0x122dc2": {
+      "via": "PNG",
+      "origin": "PNG reader 0x40",
+      "path": [
+        "0x122db1",
+        "0x122db4",
+        "0x122db6",
+        "0x122dca"
+      ],
+      "checks": 1
+    },
+    "0xeb88e": {
+      "via": "PNG",
+      "origin": "PNG reader 0x150",
+      "path": [
+        "0xeb880",
+        "0xeb884",
+        "0xeb88a",
+        "0xeb88c",
+        "0xeb890"
+      ],
+      "checks": 1
+    },
+    "0xe2841": {
+      "via": "PNG copy",
+      "origin": "PNG destructor copy +0x238",
+      "path": [
+        "0xe2834",
+        "0xe283b",
+        "0xe283d",
+        "0xe2848"
+      ],
+      "checks": 1
+    },
+    "0x11bc12": {
+      "via": "inflate constructor",
+      "origin": "new window after 0x11bb8f",
+      "path": [
+        "0x11bc02",
+        "0x11bc05",
+        "0x11bc07",
+        "0x11bc1e"
+      ],
+      "checks": 35
+    },
+    "0x1837c7": {
+      "via": "FT metrics",
+      "origin": "four FT writing systems",
+      "path": [
+        "0x1837bf",
+        "0x1837c2",
+        "0x1837c4",
+        "0x1837cc"
+      ],
+      "checks": 4
+    },
+    "0x14d7c9": {
+      "via": "FT driver",
+      "origin": "TTF_OpenFontIndexRW after autohint",
+      "path": [
+        "0x14d7b0",
+        "0x14d7b1",
+        "0x14d7b2",
+        "0x14d7b3",
+        "0x14d7b5",
+        "0x14d7b8",
+        "0x14d7bb",
+        "0x14d7be",
+        "0x14d7c1",
+        "0x14d7c4",
+        "0x14d7c6",
+        "0x14d7ce"
+      ],
+      "checks": 1
+    },
+    "0x14f09e": {
+      "via": "FT glyph",
+      "origin": "TTF_OpenFontIndexRW after autohint",
+      "path": [
+        "0x14f096",
+        "0x14f099",
+        "0x14f09b",
+        "0x14f040"
+      ],
+      "checks": 1
+    },
+    "0x14f0cf": {
+      "via": "FT face",
+      "origin": "TTF_OpenFontIndexRW after autohint",
+      "path": [
+        "0x14f0c7",
+        "0x14f0ca",
+        "0x14f0cc",
+        "0x14f0d4"
+      ],
+      "checks": 1
+    },
+    "0x14f11b": {
+      "via": "FT size",
+      "origin": "TTF_OpenFontIndexRW after autohint",
+      "path": [
+        "0x14f113",
+        "0x14f116",
+        "0x14f118",
+        "0x14f120"
+      ],
+      "checks": 1
+    },
+    "0x1873fc": {
+      "via": "FT extra",
+      "origin": "TTF_OpenFontIndexRW after autohint",
+      "path": [
+        "0x1873ec",
+        "0x1873f2",
+        "0x1873f4",
+        "0x187401"
+      ],
+      "checks": 1
+    },
+    "0x187fd7": {
+      "via": "FT incremental",
+      "origin": "TTF_OpenFontIndexRW after autohint",
+      "path": [
+        "0x187fa6",
+        "0x187fa9",
+        "0x187fab",
+        "0x187fec"
+      ],
+      "checks": 1
+    },
+    "0x18e123": {
+      "via": "FT incremental",
+      "origin": "TTF_OpenFontIndexRW after autohint",
+      "path": [
+        "0x18e109",
+        "0x18e10f",
+        "0x18e112",
+        "0x18e114",
+        "0x18e118",
+        "0x18e168"
+      ],
+      "checks": 1
+    },
+    "0x18e29c": {
+      "via": "FT incremental",
+      "origin": "TTF_OpenFontIndexRW after autohint",
+      "path": [
+        "0x18e25c",
+        "0x18e262",
+        "0x18e265",
+        "0x18e267",
+        "0x18e2da"
+      ],
+      "checks": 1
+    },
+    "0x18e3ed": {
+      "via": "FT incremental",
+      "origin": "TTF_OpenFontIndexRW after autohint",
+      "path": [
+        "0x18e3a7",
+        "0x18e3ad",
+        "0x18e3b0",
+        "0x18e3b2",
+        "0x18e42b"
+      ],
+      "checks": 1
+    },
+    "0x198b74": {
+      "via": "PS names",
+      "origin": "PS names service",
+      "path": [
+        "0x198b64",
+        "0x198b6a",
+        "0x198b6c",
+        "0x198bae"
+      ],
+      "checks": 1
+    },
+    "0x198bff": {
+      "via": "PS names",
+      "origin": "PS names service",
+      "path": [
+        "0x198b64",
+        "0x198b6a",
+        "0x198b6c",
+        "0x198bae"
+      ],
+      "checks": 1
+    },
+    "0x18e6b2": {
+      "via": "FT incremental",
+      "origin": "incremental cleanup from 0x18e168",
+      "path": [
+        "0x18e69a",
+        "0x18e69f",
+        "0x18e6ba"
+      ],
+      "checks": 1
+    },
+    "0xec295": {
+      "via": "JPEG progress",
+      "origin": "JPEG progress",
+      "path": [
+        "0xec27e",
+        "0xec281",
+        "0xec285",
+        "0xec297"
+      ],
+      "checks": 1
+    },
+    "0xec424": {
+      "via": "JPEG progress",
+      "origin": "JPEG progress",
+      "path": [
+        "0xec3ec",
+        "0xec3ef",
+        "0xec3f3",
+        "0xec426"
+      ],
+      "checks": 1
+    },
+    "0xec86f": {
+      "via": "JPEG progress",
+      "origin": "JPEG progress",
+      "path": [
+        "0xec837",
+        "0xec83a",
+        "0xec83e",
+        "0xec871"
+      ],
+      "checks": 1
+    },
+    "0x127af9": {
+      "via": "JPEG backing store",
+      "origin": "resident JPEG samples",
+      "path": [
+        "0x127ad0",
+        "0x127ad3",
+        "0x127ad7",
+        "0x127afb"
+      ],
+      "checks": 1
+    },
+    "0x127e2f": {
+      "via": "JPEG backing store",
+      "origin": "0x127130",
+      "checks": 2,
+      "outcomes": [
+        "resident",
+        "error unwind"
+      ]
+    },
+    "0x127e66": {
+      "via": "JPEG backing store",
+      "origin": "0x127130",
+      "checks": 2,
+      "outcomes": [
+        "resident",
+        "error unwind"
+      ]
+    },
+    "0x127b4a": {
+      "via": "JPEG backing store",
+      "origin": "resident JPEG blocks",
+      "path": [
+        "0x127b21",
+        "0x127b24",
+        "0x127b28",
+        "0x127b4c"
+      ],
+      "checks": 1
+    },
+    "0x127faf": {
+      "via": "JPEG backing store",
+      "origin": "0x1271f0",
+      "checks": 2,
+      "outcomes": [
+        "resident",
+        "error unwind"
+      ]
+    },
+    "0x127fe6": {
+      "via": "JPEG backing store",
+      "origin": "0x1271f0",
+      "checks": 2,
+      "outcomes": [
+        "resident",
+        "error unwind"
+      ]
+    }
+  },
+  "tests": {
+    "direct": {
+      "0xaa500": [
+        "0xaac3c"
+      ],
+      "0xdbbc0": [
+        "0x15c10"
+      ],
+      "0x11bb20": [
+        "0x11faa4"
+      ]
+    },
+    "font_modules": {
+      "autofitter": "0x1fb900",
+      "truetype": "0x1fc018",
+      "raster1": "0x1fc600",
+      "sfnt": "0x1fc964",
+      "smooth": "0x1fcd8c",
+      "smooth-lcd": "0x1fcdc8",
+      "smooth-lcdv": "0x1fce04"
+    },
+    "jpeg": [
+      {
+        "allocator": "0x127130",
+        "cap_bytes": 0,
+        "rows_verified": 16,
+        "outcome": "resident",
+        "backing": false
+      },
+      {
+        "allocator": "0x127130",
+        "cap_bytes": 1,
+        "rows_verified": 0,
+        "outcome": "error unwind",
+        "backing": false
+      },
+      {
+        "allocator": "0x1271f0",
+        "cap_bytes": 0,
+        "rows_verified": 2,
+        "outcome": "resident",
+        "backing": false
+      },
+      {
+        "allocator": "0x1271f0",
+        "cap_bytes": 1,
+        "rows_verified": 0,
+        "outcome": "error unwind",
+        "backing": false
+      }
+    ]
+  }
+}

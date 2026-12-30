@@ -135,8 +135,9 @@
     },
     {
       "site": "0xeb88e",
-      "result": "conditional",
-      "evidence": "xbox/providers.json"
+      "result": "in_image",
+      "evidence": "xbox/observations.json",
+      "target": "0xeb8a0"
     },
     {
       "site": "0xec295",
@@ -893,6 +894,18 @@
       "result": "in_image",
       "target": "0x12c850",
       "evidence": "xbox/observations.json"
+    },
+    {
+      "site": "0xeb88e",
+      "result": "in_image",
+      "evidence": "xbox/observations.json",
+      "target": "0x399d0"
+    },
+    {
+      "site": "0xeb88e",
+      "result": "in_image",
+      "evidence": "xbox/observations.json",
+      "target": "0xe23e0"
     }
   ]
 }

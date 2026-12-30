@@ -83,12 +83,15 @@ def review(root, platform, pin, ledger):
     require(not missing, f"{platform} missing sites {list(map(hex, missing))}")
     extra = json.loads((root/platform/"review.json").read_bytes()).get("additional", [])
     extra_sites = set()
+    bound_sites = {site for site, _ in pairs}
     for edge in extra:
         site, target = address(edge["site"]), address(edge["target"])
-        require(site not in seen and (site,target) not in pairs, "duplicate additional edge")
+        require(site not in seen or site in bound_sites, "extra target at unresolved site")
+        require((site, target) not in pairs, "duplicate additional edge")
         require(edge["result"]=="in_image", "only observed follow-up edges are supported")
         local_file(root, edge["evidence"])
-        extra_sites.add(site)
+        if site not in seen:
+            extra_sites.add(site)
         pairs.add((site,target))
     if extra_sites:
         counts["additional_sites"] = len(extra_sites)

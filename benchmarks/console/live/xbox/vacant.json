@@ -1,0 +1,698 @@
+{
+  "sha256": "10c7c715239ce10daca8679cd693af8e4f6867a40ab729269a05ff5cef50ab47",
+  "scope": "Linked registration paths, guest constructors and six-file event-clock replay.",
+  "exhaustive_gameplay": false,
+  "bindings": {},
+  "sites": {
+    "0xf5403": {
+      "via": "SDL video",
+      "offset": "0xd0",
+      "operand": "ecx",
+      "evidence": "Zero at guest initialization and at every observed step with a device."
+    },
+    "0xf5564": {
+      "via": "SDL video",
+      "offset": "0xfc",
+      "operand": "ecx",
+      "evidence": "Zero at guest initialization and at every observed step with a device."
+    },
+    "0xf5591": {
+      "via": "SDL video",
+      "offset": "0xec",
+      "operand": "ecx",
+      "evidence": "Zero at guest initialization and at every observed step with a device."
+    },
+    "0xf5600": {
+      "via": "SDL video",
+      "offset": "0xec",
+      "operand": "ecx",
+      "evidence": "Zero at guest initialization and at every observed step with a device."
+    },
+    "0xf5d91": {
+      "via": "SDL video",
+      "offset": "0x100",
+      "operand": "edx",
+      "evidence": "Zero at guest initialization and at every observed step with a device."
+    },
+    "0xf5daa": {
+      "via": "SDL video",
+      "offset": "0xf0",
+      "operand": "ecx",
+      "evidence": "Zero at guest initialization and at every observed step with a device."
+    },
+    "0xf6065": {
+      "via": "SDL video",
+      "offset": "0x10",
+      "operand": "edx",
+      "evidence": "Zero at guest initialization and at every observed step with a device."
+    },
+    "0xf6743": {
+      "via": "SDL video",
+      "offset": "0x1c",
+      "operand": "eax",
+      "evidence": "Zero at guest initialization and at every observed step with a device."
+    },
+    "0xf6f87": {
+      "via": "SDL video",
+      "offset": "0x120",
+      "operand": "dword ptr [eax + 0x120]",
+      "evidence": "Zero at guest initialization and at every observed step with a device."
+    },
+    "0xf706e": {
+      "via": "SDL video",
+      "offset": "0xa8",
+      "operand": "eax",
+      "evidence": "Zero at guest initialization and at every observed step with a device."
+    },
+    "0xf708e": {
+      "via": "SDL video",
+      "offset": "0xb0",
+      "operand": "edx",
+      "evidence": "Zero at guest initialization and at every observed step with a device."
+    },
+    "0xf7476": {
+      "via": "SDL video",
+      "offset": "0xd4",
+      "operand": "ecx",
+      "evidence": "Zero at guest initialization and at every observed step with a device."
+    },
+    "0xf74c3": {
+      "via": "SDL video",
+      "offset": "0x2c",
+      "operand": "ecx",
+      "evidence": "Zero at guest initialization and at every observed step with a device."
+    },
+    "0xf768f": {
+      "via": "SDL video",
+      "offset": "0x58",
+      "operand": "eax",
+      "evidence": "Zero at guest initialization and at every observed step with a device."
+    },
+    "0xf772a": {
+      "via": "SDL video",
+      "offset": "0x84",
+      "operand": "ecx",
+      "evidence": "Zero at guest initialization and at every observed step with a device."
+    },
+    "0xf775c": {
+      "via": "SDL video",
+      "offset": "0xb0",
+      "operand": "ecx",
+      "evidence": "Zero at guest initialization and at every observed step with a device."
+    },
+    "0xf779a": {
+      "via": "SDL video",
+      "offset": "0xd8",
+      "operand": "ecx",
+      "evidence": "Zero at guest initialization and at every observed step with a device."
+    },
+    "0xf78dc": {
+      "via": "SDL video",
+      "offset": "0x2c",
+      "operand": "eax",
+      "evidence": "Zero at guest initialization and at every observed step with a device."
+    },
+    "0xf7936": {
+      "via": "SDL video",
+      "offset": "0x120",
+      "operand": "edi",
+      "evidence": "Zero at guest initialization and at every observed step with a device."
+    },
+    "0xf7a1e": {
+      "via": "SDL video",
+      "offset": "0x60",
+      "operand": "ecx",
+      "evidence": "Zero at guest initialization and at every observed step with a device."
+    },
+    "0xf7a58": {
+      "via": "SDL video",
+      "offset": "0x64",
+      "operand": "eax",
+      "evidence": "Zero at guest initialization and at every observed step with a device."
+    },
+    "0xf7a71": {
+      "via": "SDL video",
+      "offset": "0x54",
+      "operand": "ecx",
+      "evidence": "Zero at guest initialization and at every observed step with a device."
+    },
+    "0xf7cab": {
+      "via": "SDL video",
+      "offset": "0x74",
+      "operand": "eax",
+      "evidence": "Zero at guest initialization and at every observed step with a device."
+    },
+    "0xf7d45": {
+      "via": "SDL video",
+      "offset": "0x64",
+      "operand": "eax",
+      "evidence": "Zero at guest initialization and at every observed step with a device."
+    },
+    "0xf7e36": {
+      "via": "SDL video",
+      "offset": "0x74",
+      "operand": "eax",
+      "evidence": "Zero at guest initialization and at every observed step with a device."
+    },
+    "0xf82d6": {
+      "via": "SDL video",
+      "offset": "0x58",
+      "operand": "eax",
+      "evidence": "Zero at guest initialization and at every observed step with a device."
+    },
+    "0xf8327": {
+      "via": "SDL video",
+      "offset": "0xb0",
+      "operand": "ecx",
+      "evidence": "Zero at guest initialization and at every observed step with a device."
+    },
+    "0xf84dd": {
+      "via": "SDL video",
+      "offset": "0x30",
+      "operand": "ecx",
+      "evidence": "Zero at guest initialization and at every observed step with a device."
+    },
+    "0xf8a43": {
+      "via": "SDL video",
+      "offset": "0x38",
+      "operand": "ecx",
+      "evidence": "Zero at guest initialization and at every observed step with a device."
+    },
+    "0xf8f56": {
+      "via": "SDL video",
+      "offset": "0x64",
+      "operand": "eax",
+      "evidence": "Zero at guest initialization and at every observed step with a device."
+    },
+    "0xf8f9f": {
+      "via": "SDL video",
+      "offset": "0x68",
+      "operand": "edx",
+      "evidence": "Zero at guest initialization and at every observed step with a device."
+    },
+    "0xf939b": {
+      "via": "SDL video",
+      "offset": "0x78",
+      "operand": "dword ptr [eax + 0x78]",
+      "evidence": "Zero at guest initialization and at every observed step with a device."
+    },
+    "0xf9631": {
+      "via": "SDL video",
+      "offset": "0x7c",
+      "operand": "ecx",
+      "evidence": "Zero at guest initialization and at every observed step with a device."
+    },
+    "0xf975f": {
+      "via": "SDL video",
+      "offset": "0x80",
+      "operand": "ecx",
+      "evidence": "Zero at guest initialization and at every observed step with a device."
+    },
+    "0xf9781": {
+      "via": "SDL video",
+      "offset": "0x80",
+      "operand": "edx",
+      "evidence": "Zero at guest initialization and at every observed step with a device."
+    },
+    "0xf984b": {
+      "via": "SDL video",
+      "offset": "0x80",
+      "operand": "ecx",
+      "evidence": "Zero at guest initialization and at every observed step with a device."
+    },
+    "0xf986d": {
+      "via": "SDL video",
+      "offset": "0x80",
+      "operand": "edx",
+      "evidence": "Zero at guest initialization and at every observed step with a device."
+    },
+    "0xf9945": {
+      "via": "SDL video",
+      "offset": "0x94",
+      "operand": "eax",
+      "evidence": "Zero at guest initialization and at every observed step with a device."
+    },
+    "0xf9984": {
+      "via": "SDL video",
+      "offset": "0x78",
+      "operand": "ecx",
+      "evidence": "Zero at guest initialization and at every observed step with a device."
+    },
+    "0xf9a19": {
+      "via": "SDL video",
+      "offset": "0x80",
+      "operand": "ecx",
+      "evidence": "Zero at guest initialization and at every observed step with a device."
+    },
+    "0xf9a3b": {
+      "via": "SDL video",
+      "offset": "0x80",
+      "operand": "edx",
+      "evidence": "Zero at guest initialization and at every observed step with a device."
+    },
+    "0xf9a6d": {
+      "via": "SDL video",
+      "offset": "0x78",
+      "operand": "eax",
+      "evidence": "Zero at guest initialization and at every observed step with a device."
+    },
+    "0xf9acc": {
+      "via": "SDL video",
+      "offset": "0x80",
+      "operand": "ecx",
+      "evidence": "Zero at guest initialization and at every observed step with a device."
+    },
+    "0xf9aee": {
+      "via": "SDL video",
+      "offset": "0x80",
+      "operand": "edx",
+      "evidence": "Zero at guest initialization and at every observed step with a device."
+    },
+    "0xf9b61": {
+      "via": "SDL video",
+      "offset": "0x64",
+      "operand": "eax",
+      "evidence": "Zero at guest initialization and at every observed step with a device."
+    },
+    "0xf9c3d": {
+      "via": "SDL video",
+      "offset": "0xb8",
+      "operand": "dword ptr [eax + 0xb8]",
+      "evidence": "Zero at guest initialization and at every observed step with a device."
+    },
+    "0xfa144": {
+      "via": "SDL video",
+      "offset": "0xf4",
+      "operand": "ecx",
+      "evidence": "Zero at guest initialization and at every observed step with a device."
+    },
+    "0xfa17e": {
+      "via": "SDL video",
+      "offset": "0x104",
+      "operand": "edx",
+      "evidence": "Zero at guest initialization and at every observed step with a device."
+    },
+    "0xfa2de": {
+      "via": "SDL video",
+      "offset": "0x118",
+      "operand": "edx",
+      "evidence": "Zero at guest initialization and at every observed step with a device."
+    },
+    "0xfa365": {
+      "via": "SDL video",
+      "offset": "0x5c",
+      "operand": "ecx",
+      "evidence": "Zero at guest initialization and at every observed step with a device."
+    },
+    "0xfbb31": {
+      "via": "SDL_SetEventFilter",
+      "address": "0x27412c",
+      "operand": "eax",
+      "evidence": "No direct or literal setter reference. Filter stays zero."
+    },
+    "0xfc947": {
+      "via": "SDL video",
+      "offset": "0xf4",
+      "operand": "ecx",
+      "evidence": "Zero at guest initialization and at every observed step with a device."
+    },
+    "0xfc98c": {
+      "via": "SDL video",
+      "offset": "0xf0",
+      "operand": "ecx",
+      "evidence": "Zero at guest initialization and at every observed step with a device."
+    },
+    "0x100d0f": {
+      "via": "SDL mouse",
+      "address": "0x274fdc",
+      "operand": "eax",
+      "evidence": "Zero at guest initialization and throughout replay."
+    },
+    "0x100e37": {
+      "via": "SDL mouse",
+      "address": "0x274fdc",
+      "operand": "eax",
+      "evidence": "Zero at guest initialization and throughout replay."
+    },
+    "0x100ed7": {
+      "via": "SDL mouse",
+      "address": "0x274fdc",
+      "operand": "eax",
+      "evidence": "Zero at guest initialization and throughout replay."
+    },
+    "0x101037": {
+      "via": "SDL mouse",
+      "address": "0x274fe8",
+      "operand": "eax",
+      "evidence": "Zero at guest initialization and throughout replay."
+    },
+    "0x1013f1": {
+      "via": "SDL mouse",
+      "address": "0x274fe0",
+      "operand": "eax",
+      "evidence": "Zero at guest initialization and throughout replay."
+    },
+    "0x101b0f": {
+      "via": "SDL mouse",
+      "address": "0x274ff4",
+      "operand": "dword ptr [0x274ff4]",
+      "evidence": "Zero at guest initialization and throughout replay."
+    },
+    "0x101b70": {
+      "via": "SDL mouse",
+      "address": "0x274fdc",
+      "operand": "eax",
+      "evidence": "Zero at guest initialization and throughout replay."
+    },
+    "0x101be0": {
+      "via": "SDL mouse",
+      "address": "0x274fdc",
+      "operand": "ecx",
+      "evidence": "Zero at guest initialization and throughout replay."
+    },
+    "0x101c1d": {
+      "via": "SDL mouse",
+      "address": "0x274fe4",
+      "operand": "ecx",
+      "evidence": "Zero at guest initialization and throughout replay."
+    },
+    "0x101c4f": {
+      "via": "SDL mouse",
+      "address": "0x274fe4",
+      "operand": "ecx",
+      "evidence": "Zero at guest initialization and throughout replay."
+    },
+    "0x101ce8": {
+      "via": "SDL mouse",
+      "address": "0x274ff4",
+      "operand": "dword ptr [0x274ff4]",
+      "evidence": "Zero at guest initialization and throughout replay."
+    },
+    "0x101d0c": {
+      "via": "SDL mouse",
+      "address": "0x274ff4",
+      "operand": "dword ptr [0x274ff4]",
+      "evidence": "Zero at guest initialization and throughout replay."
+    },
+    "0x101de8": {
+      "via": "SDL mouse",
+      "address": "0x274fdc",
+      "operand": "eax",
+      "evidence": "Zero at guest initialization and throughout replay."
+    },
+    "0x101e11": {
+      "via": "SDL mouse",
+      "address": "0x274fe8",
+      "operand": "eax",
+      "evidence": "Zero at guest initialization and throughout replay."
+    },
+    "0x101e76": {
+      "via": "SDL mouse",
+      "address": "0x274ff0",
+      "operand": "dword ptr [0x274ff0]",
+      "evidence": "Zero at guest initialization and throughout replay."
+    },
+    "0x101ee7": {
+      "via": "SDL mouse",
+      "address": "0x274fe8",
+      "operand": "eax",
+      "evidence": "Zero at guest initialization and throughout replay."
+    },
+    "0x101f5d": {
+      "via": "SDL mouse",
+      "address": "0x274fdc",
+      "operand": "eax",
+      "evidence": "Zero at guest initialization and throughout replay."
+    },
+    "0x101fd8": {
+      "via": "SDL mouse",
+      "address": "0x274fdc",
+      "operand": "edx",
+      "evidence": "Zero at guest initialization and throughout replay."
+    },
+    "0x10218a": {
+      "via": "SDL mouse",
+      "address": "0x274fe8",
+      "operand": "eax",
+      "evidence": "Zero at guest initialization and throughout replay."
+    },
+    "0x102359": {
+      "via": "SDL mouse",
+      "address": "0x274fd4",
+      "operand": "ecx",
+      "evidence": "Zero at guest initialization and throughout replay."
+    },
+    "0xfd177": {
+      "via": "SDL video",
+      "offset": "0xc",
+      "operand": "esi",
+      "evidence": "Zero at guest initialization and at every observed step with a device."
+    },
+    "0x140a2c": {
+      "via": "renderer",
+      "offset": "0xc",
+      "operand": "ecx",
+      "evidence": "Guest software renderer constructor leaves this method unset."
+    },
+    "0xd2012": {
+      "via": "exit array",
+      "address": "0x272bac",
+      "operand": "dword ptr [eax*4 + 0x272bbc]",
+      "evidence": "Only pop and test reference the count directly. Count stays zero."
+    },
+    "0x1dd524": {
+      "via": "cleanup array",
+      "address": "0x276660",
+      "operand": "dword ptr [edi*4 + 0x276660]",
+      "evidence": "All 64 slots stay zero. Direct base references compare or dispatch."
+    },
+    "0x1dd5a4": {
+      "via": "cleanup array",
+      "address": "0x276660",
+      "operand": "dword ptr [edi*4 + 0x276660]",
+      "evidence": "All 64 slots stay zero. Direct base references compare or dispatch."
+    },
+    "0x1dd624": {
+      "via": "cleanup array",
+      "address": "0x276660",
+      "operand": "dword ptr [edi*4 + 0x276660]",
+      "evidence": "All 64 slots stay zero. Direct base references compare or dispatch."
+    },
+    "0x1dd6a4": {
+      "via": "cleanup array",
+      "address": "0x276660",
+      "operand": "dword ptr [edi*4 + 0x276660]",
+      "evidence": "All 64 slots stay zero. Direct base references compare or dispatch."
+    },
+    "0x117ab4": {
+      "via": "TLS allocator",
+      "address": "0x27565c",
+      "operand": "eax",
+      "evidence": "The only direct allocator call passes zero. All 64 destructor slots stay zero."
+    },
+    "0x159676": {
+      "via": "signal setter",
+      "address": "0x276260",
+      "operand": "eax",
+      "evidence": "The only direct setter call passes zero. All six signal slots stay zero."
+    },
+    "0x17e382": {
+      "via": "USB callback registrar",
+      "address": "0x276074",
+      "operand": "eax",
+      "evidence": "No direct or literal setter reference. Slot stays zero."
+    },
+    "0x17ece4": {
+      "via": "USB callback registrar",
+      "address": "0x276070",
+      "operand": "ecx",
+      "evidence": "No direct or literal setter reference. Slot stays zero."
+    },
+    "0x17f0aa": {
+      "via": "USB class registrar",
+      "address": "0x276058",
+      "operand": "dword ptr [eax]",
+      "evidence": "Unoccupied in all five reachable class tables under the two linked wrappers."
+    },
+    "0x17f0c1": {
+      "via": "USB class registrar",
+      "address": "0x27605c",
+      "operand": "dword ptr [eax]",
+      "evidence": "Unoccupied in all five reachable class tables under the two linked wrappers."
+    },
+    "0x17f0d4": {
+      "via": "USB class registrar",
+      "address": "0x276060",
+      "operand": "dword ptr [eax]",
+      "evidence": "Unoccupied in all five reachable class tables under the two linked wrappers."
+    },
+    "0x17f0e7": {
+      "via": "USB class registrar",
+      "address": "0x276064",
+      "operand": "dword ptr [eax]",
+      "evidence": "Unoccupied in all five reachable class tables under the two linked wrappers."
+    },
+    "0x17f0fa": {
+      "via": "USB class registrar",
+      "address": "0x276068",
+      "operand": "dword ptr [eax]",
+      "evidence": "Unoccupied in all five reachable class tables under the two linked wrappers."
+    },
+    "0x17f10d": {
+      "via": "USB class registrar",
+      "address": "0x27606c",
+      "operand": "dword ptr [eax]",
+      "evidence": "Unoccupied in all five reachable class tables under the two linked wrappers."
+    },
+    "0x147b76": {
+      "via": "timer registration store",
+      "offset": "0x4",
+      "operand": "dword ptr [ebp + 4]",
+      "evidence": "No direct or literal reference to the timer registrar. No observed dispatch."
+    },
+    "0x1dd211": {
+      "via": "exit guard",
+      "address": "0x20f5e8",
+      "operand": "eax",
+      "evidence": "Read-only one-word range contains a zero sentinel."
+    }
+  },
+  "replay": {
+    "payload_sha256": "b746337a5472c458d07b07f6fbdf02d369be0e9ef75fd9fcc7ee6c19b2e9f891",
+    "observations": 257268536,
+    "device_present": 252236588,
+    "both_usb_classes_present": 249290967,
+    "global_words": 152,
+    "device_words": 32,
+    "transfers": 152220,
+    "transfer_digest": "3f1d73ee9ef2c48c9523d950ae4baa71a18b24d60515c175e1ae15bd9cfcfbf0",
+    "records_digest": "07960c86dcdfc86e65faa38dded2569da45f732decedd8e28e1016a8089e4f6b",
+    "stop": "0x10ab50"
+  },
+  "direct_call_or_jump": {
+    "0xfbc60": [],
+    "0x17e3f0": [],
+    "0x17e4b0": [
+      "0x17f9d5",
+      "0x1804f9"
+    ],
+    "0x117ad0": [
+      "0x1a45c2"
+    ],
+    "0x19ddb0": [
+      "0x15966d"
+    ],
+    "0x13fcc0": [],
+    "0x147cf0": []
+  },
+  "registration": {
+    "usb": [
+      [
+        [],
+        "0x1804e0",
+        [
+          "0x213398"
+        ]
+      ],
+      [
+        [],
+        "0x17f9d0",
+        [
+          "0x213388"
+        ]
+      ],
+      [
+        [
+          "0x213398"
+        ],
+        "0x1804e0",
+        [
+          "0x213398"
+        ]
+      ],
+      [
+        [
+          "0x213398"
+        ],
+        "0x17f9d0",
+        [
+          "0x213398",
+          "0x213388"
+        ]
+      ],
+      [
+        [
+          "0x213388"
+        ],
+        "0x1804e0",
+        [
+          "0x213388",
+          "0x213398"
+        ]
+      ],
+      [
+        [
+          "0x213388"
+        ],
+        "0x17f9d0",
+        [
+          "0x213388"
+        ]
+      ],
+      [
+        [
+          "0x213398",
+          "0x213388"
+        ],
+        "0x1804e0",
+        [
+          "0x213398",
+          "0x213388"
+        ]
+      ],
+      [
+        [
+          "0x213398",
+          "0x213388"
+        ],
+        "0x17f9d0",
+        [
+          "0x213398",
+          "0x213388"
+        ]
+      ],
+      [
+        [
+          "0x213388",
+          "0x213398"
+        ],
+        "0x1804e0",
+        [
+          "0x213388",
+          "0x213398"
+        ]
+      ],
+      [
+        [
+          "0x213388",
+          "0x213398"
+        ],
+        "0x17f9d0",
+        [
+          "0x213388",
+          "0x213398"
+        ]
+      ]
+    ],
+    "video_initialized": true,
+    "software_renderer_initialized": true,
+    "signal_reset": [
+      2,
+      4,
+      6,
+      8,
+      11,
+      15
+    ]
+  }
+}

@@ -1,22 +1,22 @@
 {
   "platform": "xbox",
   "sha256": "10c7c715239ce10daca8679cd693af8e4f6867a40ab729269a05ff5cef50ab47",
-  "nodes": 410131,
+  "nodes": 410151,
   "previous_bound": 1343,
   "added_sites": 4,
-  "previous_open_now_bound": 3,
+  "previous_open_now_bound": 4,
   "sites": 1510,
-  "bound": 1350,
-  "remaining": 160,
-  "added_pairs": 10,
+  "bound": 1351,
+  "remaining": 159,
+  "added_pairs": 13,
   "gaps": {},
   "differential": {
     "controlled_sites": 1510,
-    "recorded_pairs": 2847,
+    "recorded_pairs": 2850,
     "link_changes": 2644,
     "delay_slots": 0,
     "delay_stores": 0,
     "controlled_target": "0x11202",
-    "states_sha256": "9060076f82b09dc1bb95a8ab50d2f84d780f4f79a46870746597294e4aa4d922"
+    "states_sha256": "357654056405cae962f8ede11592771a30d4cf118c8916054e147238aa1743bb"
   }
 }

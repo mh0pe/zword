@@ -245,6 +245,8 @@ def run(xbe, build, output, bench):
             finally:
                 m.close()
     check(hashlib.sha256(xbe.read_bytes()).hexdigest() == M.DIGEST, "changed release")
+    import flush
+    observations.extend(flush.run(xbe, build, bench))
     edges = sorted({(int(e["pc"], 0), int(e["target"], 0), e["kind"]) for e in observations})
     manifest = dict(version=1, platform="xbox", sha256=M.DIGEST,
                     edges=[dict(site=s, target=t, kind=k) for s,t,k in edges])
