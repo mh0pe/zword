@@ -1,0 +1,165 @@
+{
+  "platform": "gamecube",
+  "sha256": "ea9d0577523c1b476bcd3be98dcb4e1612c5d689e7617ecd27cd69cc042c2e30",
+  "module": "204e4dac60789919721b0982920177895c471dc3857c8851fd56c040da1c7eac",
+  "controls_sha256": "80f37db7cde213a113327f71a9754ddfeb763e2455d527cc2f292d0dd4681ce8",
+  "steps": 1320359993,
+  "frames": 796,
+  "unique_images": 429,
+  "positions": 170,
+  "cell_changes": 79,
+  "pixels_sha256": "9099a2f93e807bb2d551ff61986559a9faa5492468ebf673f43b59eebb7c2219",
+  "cells_sha256": "8801d11a018e8a8c36f78abd46b41080f9bde8237662d9fc245e59f4928fcf1b",
+  "distinct_pcs": 14544,
+  "unicorn_transfers": 57519,
+  "trace_sha256": "ba59016d25d9621da5c44b033a3e2575403fc9dcb195a3b8c68fde1086f11fef",
+  "distinct_branches": 15,
+  "observed_pairs": 42,
+  "sites": {
+    "0x800185f4": {
+      "executions": 0,
+      "guards": {
+        "0x800185e0": 0
+      }
+    },
+    "0x8001b228": {
+      "executions": 0,
+      "guards": {
+        "0x8001b21c": 0
+      }
+    },
+    "0x8001b24c": {
+      "executions": 0,
+      "guards": {
+        "0x8001b240": 0
+      }
+    },
+    "0x8001fcf4": {
+      "executions": 0,
+      "guards": {
+        "0x8001fce4": 0
+      }
+    },
+    "0x8001fee8": {
+      "executions": 0,
+      "guards": {
+        "0x8001fed8": 0
+      }
+    },
+    "0x80020ba0": {
+      "executions": 0,
+      "guards": {
+        "0x80020b90": 0
+      }
+    },
+    "0x80024b90": {
+      "executions": 0,
+      "guards": {
+        "0x80024b88": 0
+      }
+    },
+    "0x8002c858": {
+      "executions": 0,
+      "guards": {
+        "0x8002c84c": 0
+      }
+    },
+    "0x8002dea8": {
+      "executions": 0,
+      "guards": {
+        "0x8002de9c": 0
+      }
+    },
+    "0x8002f958": {
+      "executions": 0,
+      "guards": {
+        "0x8002f950": 0
+      }
+    },
+    "0x80040dd8": {
+      "executions": 0,
+      "guards": {
+        "0x80040dcc": 0
+      }
+    },
+    "0x80040f58": {
+      "executions": 0,
+      "guards": {
+        "0x80040f48": 0
+      }
+    },
+    "0x8004151c": {
+      "executions": 0,
+      "guards": {
+        "0x80041514": 364
+      }
+    },
+    "0x80041570": {
+      "executions": 0,
+      "guards": {
+        "0x8004155c": 100
+      }
+    },
+    "0x80041640": {
+      "executions": 0,
+      "guards": {
+        "0x80041638": 364
+      }
+    },
+    "0x8004170c": {
+      "executions": 0,
+      "guards": {
+        "0x800416f8": 100
+      }
+    },
+    "0x80041e80": {
+      "executions": 0,
+      "guards": {
+        "0x80041e6c": 15494
+      }
+    },
+    "0x80047a1c": {
+      "executions": 0,
+      "guards": {
+        "0x80047a04": 0
+      }
+    },
+    "0x80049984": {
+      "executions": 0,
+      "guards": {
+        "0x80049974": 0
+      }
+    },
+    "0x8004f460": {
+      "executions": 0,
+      "guards": {
+        "0x8004f44c": 0
+      }
+    },
+    "0x80050bc8": {
+      "executions": 0,
+      "guards": {
+        "0x80050bb4": 0
+      }
+    },
+    "0x80073a1c": {
+      "executions": 0,
+      "guards": {
+        "0x8007395c": 0
+      }
+    },
+    "0x80073a60": {
+      "executions": 0,
+      "guards": {
+        "0x8007395c": 0
+      }
+    },
+    "0x80073a78": {
+      "executions": 0,
+      "guards": {
+        "0x8007395c": 0
+      }
+    }
+  },
+  "additional_edges": []
+}

@@ -1,0 +1,524 @@
+{
+  "sha256": "ea9d0577523c1b476bcd3be98dcb4e1612c5d689e7617ecd27cd69cc042c2e30",
+  "count": 24,
+  "sync": 93238,
+  "original": 101764,
+  "other_unbound_ctr": [
+    "0x80007d44",
+    "0x800098a0",
+    "0x8007d190"
+  ],
+  "linked": 112695,
+  "wide": 119679,
+  "roots": 15308,
+  "sites": {
+    "0x800185f4": {
+      "model": "producer-cut",
+      "producer": "audio-setup",
+      "operand": {
+        "start": "0x800185d4",
+        "register": 9,
+        "cr": 0,
+        "skip": "0x80018600",
+        "alternate_entries": {}
+      },
+      "guards": {
+        "0x800185e0": [
+          "0x80018600",
+          "0x800185e4"
+        ]
+      },
+      "bypass": null,
+      "sync": true,
+      "original": true,
+      "linked": true,
+      "wide": true
+    },
+    "0x8001b228": {
+      "model": "no-sync-path",
+      "producer": "sda",
+      "operand": null,
+      "guards": {
+        "0x8001b21c": [
+          "0x8001b22c",
+          "0x8001b220"
+        ]
+      },
+      "bypass": null,
+      "sync": false,
+      "original": false,
+      "linked": true,
+      "wide": true
+    },
+    "0x8001b24c": {
+      "model": "no-sync-path",
+      "producer": "sda",
+      "operand": null,
+      "guards": {
+        "0x8001b240": [
+          "0x8001b250",
+          "0x8001b244"
+        ]
+      },
+      "bypass": null,
+      "sync": false,
+      "original": false,
+      "linked": true,
+      "wide": true
+    },
+    "0x8001fcf4": {
+      "model": "producer-cut",
+      "producer": "sda",
+      "operand": {
+        "start": "0x8001fcdc",
+        "register": 9,
+        "cr": 0,
+        "skip": "0x8001fcf8",
+        "alternate_entries": {}
+      },
+      "guards": {
+        "0x8001fce4": [
+          "0x8001fcf8",
+          "0x8001fce8"
+        ]
+      },
+      "bypass": null,
+      "sync": true,
+      "original": true,
+      "linked": true,
+      "wide": true
+    },
+    "0x8001fee8": {
+      "model": "producer-cut",
+      "producer": "sda",
+      "operand": {
+        "start": "0x8001fec8",
+        "register": 9,
+        "cr": 0,
+        "skip": "0x8001feec",
+        "alternate_entries": {}
+      },
+      "guards": {
+        "0x8001fed8": [
+          "0x8001feec",
+          "0x8001fedc"
+        ]
+      },
+      "bypass": null,
+      "sync": true,
+      "original": true,
+      "linked": true,
+      "wide": true
+    },
+    "0x80020ba0": {
+      "model": "producer-cut",
+      "producer": "sda",
+      "operand": {
+        "start": "0x80020b88",
+        "register": 9,
+        "cr": 0,
+        "skip": "0x80020d58",
+        "alternate_entries": {}
+      },
+      "guards": {
+        "0x80020b90": [
+          "0x80020d58",
+          "0x80020b94"
+        ]
+      },
+      "bypass": null,
+      "sync": true,
+      "original": true,
+      "linked": true,
+      "wide": true
+    },
+    "0x80024b90": {
+      "model": "no-sync-path",
+      "producer": "listener-table",
+      "operand": null,
+      "guards": {
+        "0x80024b88": [
+          "0x80024b94",
+          "0x80024b8c"
+        ]
+      },
+      "bypass": null,
+      "sync": false,
+      "original": false,
+      "linked": true,
+      "wide": true
+    },
+    "0x8002c858": {
+      "model": "producer-cut",
+      "producer": "listener-table",
+      "operand": {
+        "start": "0x8002c844",
+        "register": 9,
+        "cr": 0,
+        "skip": "0x8002c80c",
+        "alternate_entries": {}
+      },
+      "guards": {
+        "0x8002c84c": [
+          "0x8002c80c",
+          "0x8002c850"
+        ]
+      },
+      "bypass": null,
+      "sync": true,
+      "original": true,
+      "linked": true,
+      "wide": true
+    },
+    "0x8002dea8": {
+      "model": "producer-cut",
+      "producer": "listener-table",
+      "operand": {
+        "start": "0x8002de94",
+        "register": 9,
+        "cr": 0,
+        "skip": "0x8002df00",
+        "alternate_entries": {}
+      },
+      "guards": {
+        "0x8002de9c": [
+          "0x8002df00",
+          "0x8002dea0"
+        ]
+      },
+      "bypass": null,
+      "sync": true,
+      "original": true,
+      "linked": true,
+      "wide": true
+    },
+    "0x8002f958": {
+      "model": "no-sync-path",
+      "producer": "sda",
+      "operand": null,
+      "guards": {
+        "0x8002f950": [
+          "0x8002f95c",
+          "0x8002f954"
+        ]
+      },
+      "bypass": null,
+      "sync": false,
+      "original": false,
+      "linked": true,
+      "wide": true
+    },
+    "0x80040dd8": {
+      "model": "producer-cut",
+      "producer": "png-abi",
+      "operand": {
+        "start": "0x80040dc4",
+        "register": 0,
+        "cr": 7,
+        "skip": "0x80040ddc",
+        "alternate_entries": {}
+      },
+      "guards": {
+        "0x80040dcc": [
+          "0x80040ddc",
+          "0x80040dd0"
+        ]
+      },
+      "bypass": null,
+      "sync": true,
+      "original": true,
+      "linked": true,
+      "wide": true
+    },
+    "0x80040f58": {
+      "model": "producer-cut",
+      "producer": "png-abi",
+      "operand": {
+        "start": "0x80040f40",
+        "register": 0,
+        "cr": 7,
+        "skip": "0x80040f5c",
+        "alternate_entries": {}
+      },
+      "guards": {
+        "0x80040f48": [
+          "0x80040f5c",
+          "0x80040f4c"
+        ]
+      },
+      "bypass": null,
+      "sync": true,
+      "original": true,
+      "linked": true,
+      "wide": true
+    },
+    "0x8004151c": {
+      "model": "producer-cut",
+      "producer": "png-abi",
+      "operand": {
+        "start": "0x8004150c",
+        "register": 0,
+        "cr": 7,
+        "skip": "0x80041530",
+        "alternate_entries": {}
+      },
+      "guards": {
+        "0x80041514": [
+          "0x80041530",
+          "0x80041518"
+        ]
+      },
+      "bypass": null,
+      "sync": true,
+      "original": true,
+      "linked": true,
+      "wide": true
+    },
+    "0x80041570": {
+      "model": "producer-cut",
+      "producer": "png-abi",
+      "operand": {
+        "start": "0x80041550",
+        "register": 4,
+        "cr": 7,
+        "skip": "0x80041584",
+        "alternate_entries": {}
+      },
+      "guards": {
+        "0x8004155c": [
+          "0x80041584",
+          "0x80041560"
+        ]
+      },
+      "bypass": null,
+      "sync": true,
+      "original": true,
+      "linked": true,
+      "wide": true
+    },
+    "0x80041640": {
+      "model": "producer-cut",
+      "producer": "png-abi",
+      "operand": {
+        "start": "0x80041630",
+        "register": 0,
+        "cr": 7,
+        "skip": "0x80041670",
+        "alternate_entries": {}
+      },
+      "guards": {
+        "0x80041638": [
+          "0x80041670",
+          "0x8004163c"
+        ]
+      },
+      "bypass": null,
+      "sync": true,
+      "original": true,
+      "linked": true,
+      "wide": true
+    },
+    "0x8004170c": {
+      "model": "producer-cut",
+      "producer": "png-abi",
+      "operand": {
+        "start": "0x800416e8",
+        "register": 0,
+        "cr": 7,
+        "skip": "0x80041754",
+        "alternate_entries": {
+          "0x800416f4": [
+            "0x80041750"
+          ]
+        }
+      },
+      "guards": {
+        "0x800416f8": [
+          "0x80041754",
+          "0x800416fc"
+        ]
+      },
+      "bypass": null,
+      "sync": true,
+      "original": true,
+      "linked": true,
+      "wide": true
+    },
+    "0x80041e80": {
+      "model": "producer-cut",
+      "producer": "png-abi",
+      "operand": {
+        "start": "0x80041e64",
+        "register": 0,
+        "cr": 7,
+        "skip": "0x80041e84",
+        "alternate_entries": {}
+      },
+      "guards": {
+        "0x80041e6c": [
+          "0x80041e84",
+          "0x80041e70"
+        ]
+      },
+      "bypass": null,
+      "sync": true,
+      "original": true,
+      "linked": true,
+      "wide": true
+    },
+    "0x80047a1c": {
+      "model": "producer-cut",
+      "producer": "png-abi",
+      "operand": {
+        "start": "0x800479fc",
+        "register": 0,
+        "cr": 7,
+        "skip": "0x80047a20",
+        "alternate_entries": {}
+      },
+      "guards": {
+        "0x80047a04": [
+          "0x80047a20",
+          "0x80047a08"
+        ]
+      },
+      "bypass": null,
+      "sync": true,
+      "original": true,
+      "linked": true,
+      "wide": true
+    },
+    "0x80049984": {
+      "model": "producer-cut",
+      "producer": "png-abi",
+      "operand": {
+        "start": "0x8004996c",
+        "register": 0,
+        "cr": 7,
+        "skip": "0x80049a0c",
+        "alternate_entries": {}
+      },
+      "guards": {
+        "0x80049974": [
+          "0x80049a0c",
+          "0x80049978"
+        ]
+      },
+      "bypass": null,
+      "sync": true,
+      "original": true,
+      "linked": true,
+      "wide": true
+    },
+    "0x8004f460": {
+      "model": "producer-cut",
+      "producer": "png-abi",
+      "operand": {
+        "start": "0x8004f444",
+        "register": 0,
+        "cr": 7,
+        "skip": "0x8004f464",
+        "alternate_entries": {}
+      },
+      "guards": {
+        "0x8004f44c": [
+          "0x8004f464",
+          "0x8004f450"
+        ]
+      },
+      "bypass": null,
+      "sync": true,
+      "original": true,
+      "linked": true,
+      "wide": true
+    },
+    "0x80050bc8": {
+      "model": "producer-cut",
+      "producer": "png-abi",
+      "operand": {
+        "start": "0x80050bac",
+        "register": 9,
+        "cr": 7,
+        "skip": "0x80050b50",
+        "alternate_entries": {}
+      },
+      "guards": {
+        "0x80050bb4": [
+          "0x80050b50",
+          "0x80050bb8"
+        ]
+      },
+      "bypass": null,
+      "sync": true,
+      "original": true,
+      "linked": true,
+      "wide": true
+    },
+    "0x80073a1c": {
+      "model": "producer-cut",
+      "producer": "exit-list",
+      "operand": {
+        "start": "0x80073954",
+        "register": 29,
+        "cr": 0,
+        "skip": "0x800739ac",
+        "alternate_entries": {}
+      },
+      "guards": {
+        "0x8007395c": [
+          "0x800739ac",
+          "0x80073960"
+        ]
+      },
+      "bypass": null,
+      "sync": true,
+      "original": true,
+      "linked": true,
+      "wide": true
+    },
+    "0x80073a60": {
+      "model": "producer-cut",
+      "producer": "exit-list",
+      "operand": {
+        "start": "0x80073954",
+        "register": 29,
+        "cr": 0,
+        "skip": "0x800739ac",
+        "alternate_entries": {}
+      },
+      "guards": {
+        "0x8007395c": [
+          "0x800739ac",
+          "0x80073960"
+        ]
+      },
+      "bypass": null,
+      "sync": true,
+      "original": true,
+      "linked": true,
+      "wide": true
+    },
+    "0x80073a78": {
+      "model": "producer-cut",
+      "producer": "exit-list",
+      "operand": {
+        "start": "0x80073954",
+        "register": 29,
+        "cr": 0,
+        "skip": "0x800739ac",
+        "alternate_entries": {}
+      },
+      "guards": {
+        "0x8007395c": [
+          "0x800739ac",
+          "0x80073960"
+        ]
+      },
+      "bypass": null,
+      "sync": true,
+      "original": true,
+      "linked": true,
+      "wide": true
+    }
+  }
+}
