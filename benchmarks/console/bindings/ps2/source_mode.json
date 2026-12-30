@@ -1,0 +1,24 @@
+{
+  "revision": "602441a6877a3136709d6320664340d52e3027a1",
+  "source_manifest_sha256": "54cf8f6cf69f8b67a3b5d3104296c08ce5db19945c1a6cefa151aec0adee77f7",
+  "files": 48,
+  "application_units": 18,
+  "references": [
+    [
+      "source/framework/texture.cpp",
+      494,
+      "stbi_load_from_memory"
+    ]
+  ],
+  "stbi_no_stdio_line": 461,
+  "memory_initializer": [
+    746,
+    747
+  ],
+  "callback_initializer": [
+    755,
+    758
+  ],
+  "clear_on_eof": 1128,
+  "stdio_callbacks_linked": false
+}

@@ -102,7 +102,7 @@ def pixels(data):
     return dict(sha256=sha(data), center_rgb_colors=len(colors))
 
 
-def compare(root, raw, mode, expected):
+def compare(root, raw, mode, expected, *, extra_ranges=()):
     control = Run(root / ("play-"+mode), raw, False)
     test = Run(root / ("c-"+mode), raw, True)
     different = [n for n in test.player if test.player[n]!=control.player[n]]
@@ -127,7 +127,8 @@ def compare(root, raw, mode, expected):
             target = ((hi & 0xffff)<<16) + ((lo & 0xffff) ^ 0x8000) - 0x8000
             actual = {b:n for (a,b),n in run.all.items() if a==pc}
             require(actual == {target:1}, "misattributed startup call")
-    require(test.generated.keys() == {pair for pair in expected if 0x118318<=pair[0]<0x125288},
+    ranges = ((0x118318, 0x125288), (0x134ba8, 0x134c30)) + tuple(extra_ranges)
+    require(test.generated.keys() == {pair for pair in expected if any(lo<=pair[0]<hi for lo, hi in ranges)},
             "generated coverage differs")
     require(all(control.all[k]==n for k,n in test.generated.items()), "generated counts differ")
     pos = {n: [float(r[k]) for k in "xyz"] for n,r in test.player.items()}
@@ -177,7 +178,7 @@ def compare(root, raw, mode, expected):
                 elapsed_seconds=dict(play=control.seconds, mixed=test.seconds))
 
 
-def verify(elf, module, ee, root):
+def verify(elf, module, ee, root, *, extra_ranges=()):
     checked(elf, ELF_SHA)
     raw = elf.read_bytes()
     report = dict(elf_sha256=ELF_SHA, guest_so_sha256=sha((module/"guest.so").read_bytes()))
@@ -189,7 +190,7 @@ def verify(elf, module, ee, root):
     observed = set()
     for mode in ("idle","attack"):
         expected = {(int(row["site"],16),int(row["target"],16)) for row in pairs if int(row[mode])}
-        report[mode] = compare(root, raw, mode, expected)
+        report[mode] = compare(root, raw, mode, expected, extra_ranges=extra_ranges)
         excluded = {(int(a,16),int(b,16)) for a,b in report[mode]["historical_only"]}
         observed.update(pc for pc,_ in expected - excluded)
         observed.update(int(a,16) for a,_ in report[mode]["pc_specific_only"])

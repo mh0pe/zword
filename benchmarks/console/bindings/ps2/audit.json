@@ -1,0 +1,613 @@
+{
+  "added_edges": 0,
+  "counts": {
+    "caller_supplied": 2,
+    "empty_exit_list": 1,
+    "initially_unregistered": 2,
+    "memory_reader_disabled": 43
+  },
+  "references": {
+    "data_bytes": 3753892,
+    "embedded_addresses": [
+      [
+        "0x102e04",
+        "0x4b5cfb"
+      ],
+      [
+        "0x102e14",
+        "0x429c85"
+      ],
+      [
+        "0x102e20",
+        "0x474124"
+      ],
+      [
+        "0x102ee4",
+        "0x40566c"
+      ]
+    ],
+    "gp_references": [],
+    "immediate_candidates": {
+      "0x11df10": {
+        "address": "0x24ea40",
+        "base_pc": "0x11df08",
+        "op": 9
+      },
+      "0x128794": {
+        "address": "0x4c9184",
+        "base_pc": "0x128784",
+        "op": 35
+      },
+      "0x1287a8": {
+        "address": "0x4de700",
+        "base_pc": "0x1287a0",
+        "op": 9
+      },
+      "0x12d310": {
+        "address": "0x4e2780",
+        "base_pc": "0x12d30c",
+        "op": 9
+      },
+      "0x12d408": {
+        "address": "0x4e2780",
+        "base_pc": "0x12d404",
+        "op": 9
+      },
+      "0x12d4e4": {
+        "address": "0x4e2780",
+        "base_pc": "0x12d4dc",
+        "op": 9
+      },
+      "0x12ea30": {
+        "address": "0x4c97f4",
+        "base_pc": "0x12ea28",
+        "op": 43
+      },
+      "0x12ea70": {
+        "address": "0x4c97fc",
+        "base_pc": "0x12ea50",
+        "op": 43
+      },
+      "0x12ea84": {
+        "address": "0x4c97fc",
+        "base_pc": "0x12ea50",
+        "op": 43
+      },
+      "0x12eabc": {
+        "address": "0x4c97f4",
+        "base_pc": "0x12eab4",
+        "op": 35
+      },
+      "0x12eaf4": {
+        "address": "0x4c97fc",
+        "base_pc": "0x12eaec",
+        "op": 35
+      }
+    },
+    "incoming": [],
+    "text_words": 55160
+  },
+  "sha256": "25faee2f98483f7f86d0dd7043e7b506c998728989347c8a38ae8af49c0a1af4",
+  "sites": {
+    "0x1027f8": {
+      "argument": "a0[0:12]",
+      "classification": "caller_supplied",
+      "operand": "io.read",
+      "slot": "sp+16",
+      "transfer_register": 21
+    },
+    "0x102e24": {
+      "argument": "a0[0:12]",
+      "classification": "caller_supplied",
+      "operand": "io.read",
+      "slot": "sp+16",
+      "transfer_register": 2
+    },
+    "0x1036f8": {
+      "bypass": "0x1036b8",
+      "cfg_counts": [
+        66,
+        61
+      ],
+      "classification": "memory_reader_disabled",
+      "generated_steps": 2,
+      "guard": "0x1036b0",
+      "operand": "io.eof"
+    },
+    "0x104654": {
+      "bypass": "0x1045e0",
+      "cfg_counts": [
+        88,
+        72
+      ],
+      "classification": "memory_reader_disabled",
+      "generated_steps": 2,
+      "guard": "0x10463c",
+      "operand": "io.read"
+    },
+    "0x1046b0": {
+      "bypass": "0x1045b0",
+      "cfg_counts": [
+        88,
+        72
+      ],
+      "classification": "memory_reader_disabled",
+      "generated_steps": 2,
+      "guard": "0x104698",
+      "operand": "io.read"
+    },
+    "0x104b00": {
+      "bypass": "0x104a84",
+      "cfg_counts": [
+        221,
+        204
+      ],
+      "classification": "memory_reader_disabled",
+      "generated_steps": 2,
+      "guard": "0x104ae8",
+      "operand": "io.read"
+    },
+    "0x104b60": {
+      "bypass": "0x104a48",
+      "cfg_counts": [
+        221,
+        204
+      ],
+      "classification": "memory_reader_disabled",
+      "generated_steps": 2,
+      "guard": "0x104b48",
+      "operand": "io.read"
+    },
+    "0x104bc0": {
+      "bypass": "0x104a0c",
+      "cfg_counts": [
+        221,
+        204
+      ],
+      "classification": "memory_reader_disabled",
+      "generated_steps": 2,
+      "guard": "0x104ba8",
+      "operand": "io.read"
+    },
+    "0x104c10": {
+      "bypass": "0x104c20",
+      "cfg_counts": [
+        221,
+        212
+      ],
+      "classification": "memory_reader_disabled",
+      "generated_steps": 2,
+      "guard": "0x1049cc",
+      "operand": "io.skip"
+    },
+    "0x104c40": {
+      "bypass": "0x104964",
+      "cfg_counts": [
+        221,
+        204
+      ],
+      "classification": "memory_reader_disabled",
+      "generated_steps": 2,
+      "guard": "0x104c28",
+      "operand": "io.read"
+    },
+    "0x104ca0": {
+      "bypass": "0x104938",
+      "cfg_counts": [
+        221,
+        204
+      ],
+      "classification": "memory_reader_disabled",
+      "generated_steps": 2,
+      "guard": "0x104c88",
+      "operand": "io.read"
+    },
+    "0x104d04": {
+      "bypass": "0x104924",
+      "cfg_counts": [
+        221,
+        202
+      ],
+      "classification": "memory_reader_disabled",
+      "generated_steps": 2,
+      "guard": "0x104cec",
+      "operand": "io.read"
+    },
+    "0x104fb0": {
+      "bypass": "0x104f58",
+      "cfg_counts": [
+        303,
+        286
+      ],
+      "classification": "memory_reader_disabled",
+      "generated_steps": 2,
+      "guard": "0x104f98",
+      "operand": "io.read"
+    },
+    "0x105010": {
+      "bypass": "0x104f20",
+      "cfg_counts": [
+        303,
+        286
+      ],
+      "classification": "memory_reader_disabled",
+      "generated_steps": 2,
+      "guard": "0x104ff8",
+      "operand": "io.read"
+    },
+    "0x105064": {
+      "bypass": "0x104ee8",
+      "cfg_counts": [
+        303,
+        287
+      ],
+      "classification": "memory_reader_disabled",
+      "generated_steps": 2,
+      "guard": "0x104ee0",
+      "operand": "io.read"
+    },
+    "0x1050b8": {
+      "bypass": "0x104ec0",
+      "cfg_counts": [
+        303,
+        288
+      ],
+      "classification": "memory_reader_disabled",
+      "generated_steps": 2,
+      "guard": "0x104eb8",
+      "operand": "io.read"
+    },
+    "0x105108": {
+      "bypass": "0x104e98",
+      "cfg_counts": [
+        303,
+        288
+      ],
+      "classification": "memory_reader_disabled",
+      "generated_steps": 2,
+      "guard": "0x104e90",
+      "operand": "io.read"
+    },
+    "0x105168": {
+      "bypass": "0x104e84",
+      "cfg_counts": [
+        303,
+        284
+      ],
+      "classification": "memory_reader_disabled",
+      "generated_steps": 2,
+      "guard": "0x105150",
+      "operand": "io.read"
+    },
+    "0x1051c0": {
+      "bypass": "0x104e58",
+      "cfg_counts": [
+        303,
+        288
+      ],
+      "classification": "memory_reader_disabled",
+      "generated_steps": 2,
+      "guard": "0x104e50",
+      "operand": "io.read"
+    },
+    "0x105210": {
+      "bypass": "0x104e30",
+      "cfg_counts": [
+        303,
+        288
+      ],
+      "classification": "memory_reader_disabled",
+      "generated_steps": 2,
+      "guard": "0x104e28",
+      "operand": "io.read"
+    },
+    "0x105270": {
+      "bypass": "0x104dc8",
+      "cfg_counts": [
+        303,
+        286
+      ],
+      "classification": "memory_reader_disabled",
+      "generated_steps": 2,
+      "guard": "0x105258",
+      "operand": "io.read"
+    },
+    "0x1052d0": {
+      "bypass": "0x104d9c",
+      "cfg_counts": [
+        303,
+        286
+      ],
+      "classification": "memory_reader_disabled",
+      "generated_steps": 2,
+      "guard": "0x1052b8",
+      "operand": "io.read"
+    },
+    "0x105330": {
+      "bypass": "0x104d88",
+      "cfg_counts": [
+        303,
+        284
+      ],
+      "classification": "memory_reader_disabled",
+      "generated_steps": 2,
+      "guard": "0x105318",
+      "operand": "io.read"
+    },
+    "0x105c90": {
+      "bypass": "0x1059a4",
+      "cfg_counts": [
+        803,
+        786
+      ],
+      "classification": "memory_reader_disabled",
+      "generated_steps": 2,
+      "guard": "0x105c78",
+      "operand": "io.read"
+    },
+    "0x105d44": {
+      "bypass": "0x105d08",
+      "cfg_counts": [
+        803,
+        787
+      ],
+      "classification": "memory_reader_disabled",
+      "generated_steps": 4,
+      "guard": "0x105d34",
+      "operand": "io.read"
+    },
+    "0x105da4": {
+      "bypass": "0x105950",
+      "cfg_counts": [
+        803,
+        786
+      ],
+      "classification": "memory_reader_disabled",
+      "generated_steps": 2,
+      "guard": "0x105d8c",
+      "operand": "io.read"
+    },
+    "0x105e5c": {
+      "bypass": "0x1058b0",
+      "cfg_counts": [
+        803,
+        795
+      ],
+      "classification": "memory_reader_disabled",
+      "generated_steps": 2,
+      "guard": "0x105894",
+      "operand": "io.skip"
+    },
+    "0x105e74": {
+      "bypass": "0x1056ec",
+      "cfg_counts": [
+        803,
+        794
+      ],
+      "classification": "memory_reader_disabled",
+      "generated_steps": 2,
+      "guard": "0x1056cc",
+      "operand": "io.skip"
+    },
+    "0x105ea4": {
+      "bypass": "0x1055ac",
+      "cfg_counts": [
+        803,
+        786
+      ],
+      "classification": "memory_reader_disabled",
+      "generated_steps": 2,
+      "guard": "0x105e8c",
+      "operand": "io.read"
+    },
+    "0x105f04": {
+      "bypass": "0x105580",
+      "cfg_counts": [
+        803,
+        785
+      ],
+      "classification": "memory_reader_disabled",
+      "generated_steps": 2,
+      "guard": "0x105eec",
+      "operand": "io.read"
+    },
+    "0x105f6c": {
+      "bypass": "0x105548",
+      "cfg_counts": [
+        803,
+        786
+      ],
+      "classification": "memory_reader_disabled",
+      "generated_steps": 2,
+      "guard": "0x105f54",
+      "operand": "io.read"
+    },
+    "0x105fc0": {
+      "bypass": "0x105514",
+      "cfg_counts": [
+        803,
+        787
+      ],
+      "classification": "memory_reader_disabled",
+      "generated_steps": 2,
+      "guard": "0x10550c",
+      "operand": "io.read"
+    },
+    "0x106014": {
+      "bypass": "0x1054ec",
+      "cfg_counts": [
+        803,
+        788
+      ],
+      "classification": "memory_reader_disabled",
+      "generated_steps": 2,
+      "guard": "0x1054e4",
+      "operand": "io.read"
+    },
+    "0x106064": {
+      "bypass": "0x1054c4",
+      "cfg_counts": [
+        803,
+        788
+      ],
+      "classification": "memory_reader_disabled",
+      "generated_steps": 2,
+      "guard": "0x1054bc",
+      "operand": "io.read"
+    },
+    "0x1060c4": {
+      "bypass": "0x1054a4",
+      "cfg_counts": [
+        803,
+        785
+      ],
+      "classification": "memory_reader_disabled",
+      "generated_steps": 2,
+      "guard": "0x1060ac",
+      "operand": "io.read"
+    },
+    "0x10612c": {
+      "bypass": "0x10546c",
+      "cfg_counts": [
+        803,
+        786
+      ],
+      "classification": "memory_reader_disabled",
+      "generated_steps": 2,
+      "guard": "0x106114",
+      "operand": "io.read"
+    },
+    "0x10618c": {
+      "bypass": "0x10543c",
+      "cfg_counts": [
+        803,
+        786
+      ],
+      "classification": "memory_reader_disabled",
+      "generated_steps": 2,
+      "guard": "0x106174",
+      "operand": "io.read"
+    },
+    "0x1061ec": {
+      "bypass": "0x105420",
+      "cfg_counts": [
+        803,
+        785
+      ],
+      "classification": "memory_reader_disabled",
+      "generated_steps": 2,
+      "guard": "0x1061d4",
+      "operand": "io.read"
+    },
+    "0x106254": {
+      "bypass": "0x105400",
+      "cfg_counts": [
+        803,
+        785
+      ],
+      "classification": "memory_reader_disabled",
+      "generated_steps": 2,
+      "guard": "0x10623c",
+      "operand": "io.read"
+    },
+    "0x1062bc": {
+      "bypass": "0x1053e0",
+      "cfg_counts": [
+        803,
+        785
+      ],
+      "classification": "memory_reader_disabled",
+      "generated_steps": 2,
+      "guard": "0x1062a4",
+      "operand": "io.read"
+    },
+    "0x106374": {
+      "bypass": "0x10633c",
+      "cfg_counts": [
+        37,
+        21
+      ],
+      "classification": "memory_reader_disabled",
+      "generated_steps": 4,
+      "guard": "0x106364",
+      "operand": "io.read"
+    },
+    "0x10648c": {
+      "bypass": "0x1064a8",
+      "cfg_counts": [
+        49,
+        32
+      ],
+      "classification": "memory_reader_disabled",
+      "generated_steps": 2,
+      "guard": "0x1063e8",
+      "operand": "io.read"
+    },
+    "0x106b60": {
+      "bypass": "0x106b70",
+      "cfg_counts": [
+        263,
+        254
+      ],
+      "classification": "memory_reader_disabled",
+      "generated_steps": 3,
+      "guard": "0x106b28",
+      "operand": "io.skip"
+    },
+    "0x1077e0": {
+      "bypass": "0x107784",
+      "cfg_counts": [
+        66,
+        61
+      ],
+      "classification": "memory_reader_disabled",
+      "generated_steps": 2,
+      "guard": "0x10777c",
+      "operand": "io.eof"
+    },
+    "0x1095a0": {
+      "bypass": "0x1095b0",
+      "cfg_counts": [
+        449,
+        440
+      ],
+      "classification": "memory_reader_disabled",
+      "generated_steps": 2,
+      "guard": "0x109548",
+      "operand": "io.skip"
+    },
+    "0x1287b8": {
+      "bypass": "0x1287c8",
+      "cfg_counts": [
+        19,
+        12
+      ],
+      "classification": "empty_exit_list",
+      "generated_steps": 8,
+      "guard": "0x12879c",
+      "operand": "__stdlib_exit_func"
+    },
+    "0x12ead8": {
+      "bypass": "0x12eac8",
+      "cfg_counts": [
+        9,
+        7
+      ],
+      "classification": "initially_unregistered",
+      "generated_steps": 5,
+      "guard": "0x12eac0",
+      "operand": "on_cdda_stop"
+    },
+    "0x12eb10": {
+      "bypass": "0x12eb00",
+      "cfg_counts": [
+        9,
+        7
+      ],
+      "classification": "initially_unregistered",
+      "generated_steps": 5,
+      "guard": "0x12eaf8",
+      "operand": "on_fillbuf"
+    }
+  }
+}
