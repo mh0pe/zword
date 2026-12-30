@@ -1,0 +1,205 @@
+{
+  "platform": "wii",
+  "original_sha256": "c1787aa5410f0a66d03bd2eee3e20375d4eb5d755267ec05ebc97d5a18d8c57b",
+  "module_sha256": "f6121f88304a8a4746fd6fee32219eef1f155b827310eefeeaf6a0bb2783dfdd",
+  "unmodified_text_sha256": "5b27519f870c276647c91ef01839260b64a84121dab605772065b8e16dc24f02",
+  "checkpoint_sha256": "c403dbb56e7d46be9902bf9a00ca0eaaf4120d75a9a921faedbe8b5a938098b6",
+  "input_sha256": "a6f5a7038163206600aca0b2a1b99efb7a9e1951e4b4055181d8b98b42fb5d28",
+  "level": 0,
+  "help_polls": 3,
+  "guest_steps": 102853337,
+  "clears": 125,
+  "retraces": 154,
+  "cpu_seconds": 3.567793,
+  "gameplay_cpu_seconds": 0.813692,
+  "wall_seconds": 3.593526,
+  "presentations": 38,
+  "states_verified": 38,
+  "states_bytes": 2944,
+  "xfb_bytes": 614400,
+  "xfb_verified": 38,
+  "changes": [
+    {
+      "x": 0,
+      "y": 0,
+      "frame": 0,
+      "errors": 0,
+      "filled": 0,
+      "marked": 60
+    },
+    {
+      "x": 1,
+      "y": 0,
+      "frame": 3,
+      "errors": 0,
+      "filled": 0,
+      "marked": 60
+    },
+    {
+      "x": 1,
+      "y": 1,
+      "frame": 5,
+      "errors": 0,
+      "filled": 0,
+      "marked": 60
+    },
+    {
+      "x": 1,
+      "y": 1,
+      "frame": 7,
+      "errors": 0,
+      "filled": 0,
+      "marked": 59
+    },
+    {
+      "x": 2,
+      "y": 1,
+      "frame": 10,
+      "errors": 0,
+      "filled": 0,
+      "marked": 59
+    },
+    {
+      "x": 2,
+      "y": 1,
+      "frame": 12,
+      "errors": 1,
+      "filled": 0,
+      "marked": 60
+    },
+    {
+      "x": 3,
+      "y": 1,
+      "frame": 15,
+      "errors": 1,
+      "filled": 0,
+      "marked": 60
+    },
+    {
+      "x": 3,
+      "y": 1,
+      "frame": 17,
+      "errors": 1,
+      "filled": 0,
+      "marked": 61
+    },
+    {
+      "x": 2,
+      "y": 1,
+      "frame": 20,
+      "errors": 1,
+      "filled": 0,
+      "marked": 61
+    },
+    {
+      "x": 2,
+      "y": 2,
+      "frame": 22,
+      "errors": 1,
+      "filled": 0,
+      "marked": 61
+    },
+    {
+      "x": 2,
+      "y": 2,
+      "frame": 24,
+      "errors": 2,
+      "filled": 0,
+      "marked": 62
+    },
+    {
+      "x": 3,
+      "y": 2,
+      "frame": 26,
+      "errors": 2,
+      "filled": 0,
+      "marked": 62
+    },
+    {
+      "x": 4,
+      "y": 2,
+      "frame": 28,
+      "errors": 2,
+      "filled": 0,
+      "marked": 62
+    },
+    {
+      "x": 4,
+      "y": 3,
+      "frame": 30,
+      "errors": 2,
+      "filled": 0,
+      "marked": 62
+    },
+    {
+      "x": 4,
+      "y": 4,
+      "frame": 32,
+      "errors": 2,
+      "filled": 0,
+      "marked": 62
+    },
+    {
+      "x": 4,
+      "y": 4,
+      "frame": 34,
+      "errors": 2,
+      "filled": 1,
+      "marked": 63
+    }
+  ],
+  "unique_xfb_images": 31,
+  "branch_order_verified": 87,
+  "branch_histogram": [
+    {
+      "site": 2147547284,
+      "target": 2147547288,
+      "count": 12,
+      "kind": "jump"
+    },
+    {
+      "site": 2147547284,
+      "target": 2147558572,
+      "count": 14,
+      "kind": "jump"
+    },
+    {
+      "site": 2147547284,
+      "target": 2147558640,
+      "count": 9,
+      "kind": "jump"
+    },
+    {
+      "site": 2147547284,
+      "target": 2147558724,
+      "count": 3,
+      "kind": "jump"
+    },
+    {
+      "site": 2147547284,
+      "target": 2147558892,
+      "count": 9,
+      "kind": "jump"
+    },
+    {
+      "site": 2147547284,
+      "target": 2147558988,
+      "count": 14,
+      "kind": "jump"
+    },
+    {
+      "site": 2147547284,
+      "target": 2147559048,
+      "count": 25,
+      "kind": "jump"
+    },
+    {
+      "site": 2147547284,
+      "target": 2147559144,
+      "count": 1,
+      "kind": "jump"
+    }
+  ],
+  "sequence_sha256": "ee0ca8f56826b73abd8a28acd170a85a825134066c86e6d4bd048cb323c2212b",
+  "branch_order_sha256": "924614ffbb79439ab22af069d3abf4eb0078beb81c3a5acc3fb4baf0911bb966"
+}

@@ -1,0 +1,92 @@
+{
+  "checkpoint_sha256": "c403dbb56e7d46be9902bf9a00ca0eaaf4120d75a9a921faedbe8b5a938098b6",
+  "platform": "wii",
+  "distinct_sites": 11,
+  "fields": [
+    {
+      "site": "0x80069b00",
+      "field": "0x8045e080",
+      "value": "0x0"
+    },
+    {
+      "site": "0x80034a08",
+      "field": "0x8050a150",
+      "value": "0x0"
+    },
+    {
+      "site": "0x80034a08",
+      "field": "0x8050a154",
+      "value": "0x0"
+    },
+    {
+      "site": "0x80034a08",
+      "field": "0x8050a158",
+      "value": "0x0"
+    },
+    {
+      "site": "0x80034a08",
+      "field": "0x8050a15c",
+      "value": "0x0"
+    },
+    {
+      "site": "0x80044018",
+      "field": "0x8041fe90",
+      "value": "0x0"
+    },
+    {
+      "site": "0x80044018",
+      "field": "0x8041fe94",
+      "value": "0x0"
+    },
+    {
+      "site": "0x80044018",
+      "field": "0x8041fe98",
+      "value": "0x0"
+    },
+    {
+      "site": "0x80045668",
+      "field": "0x8041fe90",
+      "value": "0x0"
+    },
+    {
+      "site": "0x80045668",
+      "field": "0x8041fe94",
+      "value": "0x0"
+    },
+    {
+      "site": "0x8008fab4",
+      "field": "0x8044c1b8",
+      "value": "0x0"
+    },
+    {
+      "site": "0x8008faf8",
+      "field": "0x8044c1b8",
+      "value": "0x0"
+    },
+    {
+      "site": "0x8008fb10",
+      "field": "0x8044c1b8",
+      "value": "0x0"
+    },
+    {
+      "site": "0x800263d4",
+      "field": "0x804b5d60",
+      "value": "0x0"
+    },
+    {
+      "site": "0x80026410",
+      "field": "0x804b5d68",
+      "value": "0x0"
+    },
+    {
+      "site": "0x800264ac",
+      "field": "0x804b5d70",
+      "value": "0x0"
+    },
+    {
+      "site": "0x80026874",
+      "field": "0x804b5d54",
+      "value": "0x0"
+    }
+  ]
+}

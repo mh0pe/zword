@@ -1,0 +1,97 @@
+{
+  "checkpoint_sha256": "859c26b1629ea40d5889f75c217e8021d3df71d51914f6522805e3e135298d76",
+  "platform": "gamecube",
+  "distinct_sites": 12,
+  "fields": [
+    {
+      "site": "0x8001b228",
+      "field": "0x8043c648",
+      "value": "0x0"
+    },
+    {
+      "site": "0x8001b24c",
+      "field": "0x8043c644",
+      "value": "0x0"
+    },
+    {
+      "site": "0x8001fcf4",
+      "field": "0x8043c6e8",
+      "value": "0x0"
+    },
+    {
+      "site": "0x8001fee8",
+      "field": "0x8043c6e8",
+      "value": "0x0"
+    },
+    {
+      "site": "0x80020ba0",
+      "field": "0x8043c6e8",
+      "value": "0x0"
+    },
+    {
+      "site": "0x8002f958",
+      "field": "0x8043c82c",
+      "value": "0x0"
+    },
+    {
+      "site": "0x80024b90",
+      "field": "0x8047f390",
+      "value": "0x0"
+    },
+    {
+      "site": "0x80024b90",
+      "field": "0x8047f394",
+      "value": "0x0"
+    },
+    {
+      "site": "0x80024b90",
+      "field": "0x8047f398",
+      "value": "0x0"
+    },
+    {
+      "site": "0x80024b90",
+      "field": "0x8047f39c",
+      "value": "0x0"
+    },
+    {
+      "site": "0x8002c858",
+      "field": "0x80404744",
+      "value": "0x0"
+    },
+    {
+      "site": "0x8002c858",
+      "field": "0x80404748",
+      "value": "0x0"
+    },
+    {
+      "site": "0x8002c858",
+      "field": "0x8040474c",
+      "value": "0x0"
+    },
+    {
+      "site": "0x8002dea8",
+      "field": "0x80404744",
+      "value": "0x0"
+    },
+    {
+      "site": "0x8002dea8",
+      "field": "0x80404748",
+      "value": "0x0"
+    },
+    {
+      "site": "0x80073a1c",
+      "field": "0x8042f650",
+      "value": "0x0"
+    },
+    {
+      "site": "0x80073a60",
+      "field": "0x8042f650",
+      "value": "0x0"
+    },
+    {
+      "site": "0x80073a78",
+      "field": "0x8042f650",
+      "value": "0x0"
+    }
+  ]
+}

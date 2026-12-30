@@ -1,0 +1,205 @@
+{
+  "platform": "gamecube",
+  "original_sha256": "ea9d0577523c1b476bcd3be98dcb4e1612c5d689e7617ecd27cd69cc042c2e30",
+  "module_sha256": "603d3792f6efc1cf457d36a0d241a3ba884f8220f13ba793fa91f5077ca77c52",
+  "unmodified_text_sha256": "c503f7bd2db63f749110314cbb5bfbfb2b68067892aa465d18ff21b85bc36c2a",
+  "checkpoint_sha256": "859c26b1629ea40d5889f75c217e8021d3df71d51914f6522805e3e135298d76",
+  "input_sha256": "aca52c4722f22dc7f3383403b58cd85c75e9f047248b53bc324423ea4e374740",
+  "level": 0,
+  "help_polls": 3,
+  "guest_steps": 99537960,
+  "clears": 125,
+  "retraces": 154,
+  "cpu_seconds": 3.587591,
+  "gameplay_cpu_seconds": 0.880071,
+  "wall_seconds": 3.615396,
+  "presentations": 38,
+  "states_verified": 38,
+  "states_bytes": 2944,
+  "xfb_bytes": 614400,
+  "xfb_verified": 38,
+  "changes": [
+    {
+      "x": 0,
+      "y": 0,
+      "frame": 0,
+      "errors": 0,
+      "filled": 0,
+      "marked": 60
+    },
+    {
+      "x": 1,
+      "y": 0,
+      "frame": 3,
+      "errors": 0,
+      "filled": 0,
+      "marked": 60
+    },
+    {
+      "x": 1,
+      "y": 1,
+      "frame": 5,
+      "errors": 0,
+      "filled": 0,
+      "marked": 60
+    },
+    {
+      "x": 1,
+      "y": 1,
+      "frame": 7,
+      "errors": 0,
+      "filled": 0,
+      "marked": 59
+    },
+    {
+      "x": 2,
+      "y": 1,
+      "frame": 10,
+      "errors": 0,
+      "filled": 0,
+      "marked": 59
+    },
+    {
+      "x": 2,
+      "y": 1,
+      "frame": 12,
+      "errors": 1,
+      "filled": 0,
+      "marked": 60
+    },
+    {
+      "x": 3,
+      "y": 1,
+      "frame": 15,
+      "errors": 1,
+      "filled": 0,
+      "marked": 60
+    },
+    {
+      "x": 3,
+      "y": 1,
+      "frame": 17,
+      "errors": 1,
+      "filled": 0,
+      "marked": 61
+    },
+    {
+      "x": 2,
+      "y": 1,
+      "frame": 20,
+      "errors": 1,
+      "filled": 0,
+      "marked": 61
+    },
+    {
+      "x": 2,
+      "y": 2,
+      "frame": 22,
+      "errors": 1,
+      "filled": 0,
+      "marked": 61
+    },
+    {
+      "x": 2,
+      "y": 2,
+      "frame": 24,
+      "errors": 2,
+      "filled": 0,
+      "marked": 62
+    },
+    {
+      "x": 3,
+      "y": 2,
+      "frame": 26,
+      "errors": 2,
+      "filled": 0,
+      "marked": 62
+    },
+    {
+      "x": 4,
+      "y": 2,
+      "frame": 28,
+      "errors": 2,
+      "filled": 0,
+      "marked": 62
+    },
+    {
+      "x": 4,
+      "y": 3,
+      "frame": 30,
+      "errors": 2,
+      "filled": 0,
+      "marked": 62
+    },
+    {
+      "x": 4,
+      "y": 4,
+      "frame": 32,
+      "errors": 2,
+      "filled": 0,
+      "marked": 62
+    },
+    {
+      "x": 4,
+      "y": 4,
+      "frame": 34,
+      "errors": 2,
+      "filled": 1,
+      "marked": 63
+    }
+  ],
+  "unique_xfb_images": 31,
+  "branch_order_verified": 87,
+  "branch_histogram": [
+    {
+      "site": 2147538164,
+      "target": 2147538168,
+      "count": 12,
+      "kind": "jump"
+    },
+    {
+      "site": 2147538164,
+      "target": 2147542456,
+      "count": 14,
+      "kind": "jump"
+    },
+    {
+      "site": 2147538164,
+      "target": 2147542524,
+      "count": 14,
+      "kind": "jump"
+    },
+    {
+      "site": 2147538164,
+      "target": 2147542584,
+      "count": 3,
+      "kind": "jump"
+    },
+    {
+      "site": 2147538164,
+      "target": 2147542732,
+      "count": 1,
+      "kind": "jump"
+    },
+    {
+      "site": 2147538164,
+      "target": 2147542780,
+      "count": 25,
+      "kind": "jump"
+    },
+    {
+      "site": 2147538164,
+      "target": 2147542876,
+      "count": 9,
+      "kind": "jump"
+    },
+    {
+      "site": 2147538164,
+      "target": 2147548436,
+      "count": 9,
+      "kind": "jump"
+    }
+  ],
+  "sequence_sha256": "48e44334464d2ce13231215b049cb194c73369ae1d9cf71a5d65a2bfc09c98f9",
+  "branch_order_sha256": "a3a79dd9a8d4c2a7375cb76ce2785eb24fa4af15acd3ee0ec539e72d9a096d9f"
+}

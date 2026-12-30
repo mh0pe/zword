@@ -113,6 +113,33 @@ class Evidence(unittest.TestCase):
                 self.assertEqual(len(samples),3)
                 self.assertEqual(cols[mode],median(r[k] for r in samples))
 
+    def test_dolphin_play(self):
+        for k in ("gamecube","wii"):
+            result = read(f"ppc/{k}-play.json")
+            archive = read(HERE.parent/f"next/nintendo/{k}-checks.json")
+            self.assertEqual(result["original_sha256"],self.checks[k]["image"])
+            for key in ("platform","unmodified_text_sha256","level",
+                        "branch_histogram","branch_order_sha256"):
+                self.assertEqual(result[key],archive[key],key)
+            for key in ("presentations","states_verified","xfb_verified"):
+                self.assertEqual(result[key],38,key)
+            self.assertGreater(result["unique_xfb_images"],2)
+            self.assertEqual(result["branch_order_verified"],87)
+            end = result["changes"][-1]
+            self.assertGreater(end["filled"],0)
+            self.assertGreater(end["errors"],0)
+            for row in result["branch_histogram"]:
+                self.assertIn(row["target"],self.sites[k][row["site"]]["targets"])
+
+            evidence = read(f"ppc/{k}-fields.json")
+            self.assertEqual(evidence["checkpoint_sha256"],result["checkpoint_sha256"])
+            checked = {row["site"] for row in evidence["fields"]}
+            self.assertEqual(len(checked),evidence["distinct_sites"])
+            self.assertEqual(len(checked),12 if k=="gamecube" else 11)
+            self.assertTrue(all(row["value"]=="0x0" for row in evidence["fields"]))
+            indexed = inventory.index()
+            self.assertTrue(all(indexed[k,a][0]=="guard_skipped" for a in checked))
+
     def test_play_ee(self):
         latest = read("receipt.json")
         prior = read(PRIOR/"ps2/play.json")
