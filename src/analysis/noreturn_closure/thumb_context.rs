@@ -452,6 +452,18 @@ mod tests {
     }
 
     #[test]
+    fn thumb_resume_marks_an_interrupted_scan_as_limited() {
+        let code = fixture(false);
+        let mut transfer = run(&code).unwrap();
+        // run() decodes offsets in the fixture. Only the code moves into TEXT.
+        transfer.restore += u64::from(TEXT);
+        let target = u64::from(TEXT) + START as u64;
+        let image = image(&code, 2, 5);
+        assert!(resume::scan(&image, target, transfer, None, &|| true).limited);
+        assert!(!resume::scan(&image, target, transfer, None, &|| false).limited);
+    }
+
+    #[test]
     fn thumb_context_only_ends_the_proven_site_in_a_fixed_image() {
         use crate::analysis::{AnalysisProfile, Limits, analyze_function_with_profile};
         const HELPER: usize = 152;
