@@ -1,0 +1,444 @@
+{
+  "sha256": "10c7c715239ce10daca8679cd693af8e4f6867a40ab729269a05ff5cef50ab47",
+  "instructions": 410813,
+  "sites": {
+    "0xf5403": {
+      "via": "SDL video",
+      "exclusion": "linked registration model"
+    },
+    "0xf5564": {
+      "via": "SDL video",
+      "exclusion": "linked registration model"
+    },
+    "0xf5591": {
+      "via": "SDL video",
+      "exclusion": "linked registration model"
+    },
+    "0xf5600": {
+      "via": "SDL video",
+      "exclusion": "linked registration model"
+    },
+    "0xf5d91": {
+      "via": "SDL video",
+      "exclusion": "linked registration model"
+    },
+    "0xf5daa": {
+      "via": "SDL video",
+      "exclusion": "linked registration model"
+    },
+    "0xf6065": {
+      "via": "SDL video",
+      "exclusion": "linked registration model"
+    },
+    "0xf6743": {
+      "via": "SDL video",
+      "exclusion": "linked registration model"
+    },
+    "0xf6f87": {
+      "via": "SDL video",
+      "exclusion": "linked registration model"
+    },
+    "0xf706e": {
+      "via": "SDL video",
+      "exclusion": "linked registration model"
+    },
+    "0xf708e": {
+      "via": "SDL video",
+      "exclusion": "linked registration model"
+    },
+    "0xf7476": {
+      "via": "SDL video",
+      "exclusion": "linked registration model"
+    },
+    "0xf74c3": {
+      "via": "SDL video",
+      "exclusion": "linked registration model"
+    },
+    "0xf768f": {
+      "via": "SDL video",
+      "exclusion": "linked registration model"
+    },
+    "0xf772a": {
+      "via": "SDL video",
+      "exclusion": "linked registration model"
+    },
+    "0xf775c": {
+      "via": "SDL video",
+      "exclusion": "linked registration model"
+    },
+    "0xf779a": {
+      "via": "SDL video",
+      "exclusion": "linked registration model"
+    },
+    "0xf78dc": {
+      "via": "SDL video",
+      "exclusion": "linked registration model"
+    },
+    "0xf7936": {
+      "via": "SDL video",
+      "exclusion": "linked registration model"
+    },
+    "0xf7a1e": {
+      "via": "SDL video",
+      "exclusion": "linked registration model"
+    },
+    "0xf7a58": {
+      "via": "SDL video",
+      "exclusion": "linked registration model"
+    },
+    "0xf7a71": {
+      "via": "SDL video",
+      "exclusion": "linked registration model"
+    },
+    "0xf7cab": {
+      "via": "SDL video",
+      "exclusion": "linked registration model"
+    },
+    "0xf7d45": {
+      "via": "SDL video",
+      "exclusion": "linked registration model"
+    },
+    "0xf7e36": {
+      "via": "SDL video",
+      "exclusion": "linked registration model"
+    },
+    "0xf84dd": {
+      "via": "SDL video",
+      "exclusion": "linked registration model"
+    },
+    "0xf8a43": {
+      "via": "SDL video",
+      "exclusion": "linked registration model"
+    },
+    "0xf975f": {
+      "via": "SDL video",
+      "exclusion": "linked registration model"
+    },
+    "0xf9781": {
+      "via": "SDL video",
+      "exclusion": "linked registration model"
+    },
+    "0xf984b": {
+      "via": "SDL video",
+      "exclusion": "linked registration model"
+    },
+    "0xf986d": {
+      "via": "SDL video",
+      "exclusion": "linked registration model"
+    },
+    "0xf9945": {
+      "via": "SDL video",
+      "exclusion": "linked registration model"
+    },
+    "0xf9984": {
+      "via": "SDL video",
+      "exclusion": "linked registration model"
+    },
+    "0xf9a19": {
+      "via": "SDL video",
+      "exclusion": "linked registration model"
+    },
+    "0xf9a3b": {
+      "via": "SDL video",
+      "exclusion": "linked registration model"
+    },
+    "0xf9a6d": {
+      "via": "SDL video",
+      "exclusion": "linked registration model"
+    },
+    "0xf9acc": {
+      "via": "SDL video",
+      "exclusion": "linked registration model"
+    },
+    "0xf9aee": {
+      "via": "SDL video",
+      "exclusion": "linked registration model"
+    },
+    "0xf9b61": {
+      "via": "SDL video",
+      "exclusion": "linked registration model"
+    },
+    "0xf9c3d": {
+      "via": "SDL video",
+      "exclusion": "linked registration model"
+    },
+    "0xfa144": {
+      "via": "SDL video",
+      "exclusion": "linked registration model"
+    },
+    "0xfa17e": {
+      "via": "SDL video",
+      "exclusion": "linked registration model"
+    },
+    "0xfbb31": {
+      "via": "SDL_SetEventFilter",
+      "exclusion": "linked registration model"
+    },
+    "0xfc947": {
+      "via": "SDL video",
+      "exclusion": "linked registration model"
+    },
+    "0xfc98c": {
+      "via": "SDL video",
+      "exclusion": "linked registration model"
+    },
+    "0x100d0f": {
+      "via": "SDL mouse",
+      "exclusion": "linked registration model"
+    },
+    "0x100e37": {
+      "via": "SDL mouse",
+      "exclusion": "linked registration model"
+    },
+    "0x100ed7": {
+      "via": "SDL mouse",
+      "exclusion": "linked registration model"
+    },
+    "0x101037": {
+      "via": "SDL mouse",
+      "exclusion": "linked registration model"
+    },
+    "0x1013f1": {
+      "via": "SDL mouse",
+      "exclusion": "linked registration model"
+    },
+    "0x101b0f": {
+      "via": "SDL mouse",
+      "exclusion": "linked registration model"
+    },
+    "0x101b70": {
+      "via": "SDL mouse",
+      "exclusion": "linked registration model"
+    },
+    "0x101be0": {
+      "via": "SDL mouse",
+      "exclusion": "linked registration model"
+    },
+    "0x101c1d": {
+      "via": "SDL mouse",
+      "exclusion": "linked registration model"
+    },
+    "0x101c4f": {
+      "via": "SDL mouse",
+      "exclusion": "linked registration model"
+    },
+    "0x101ce8": {
+      "via": "SDL mouse",
+      "exclusion": "linked registration model"
+    },
+    "0x101d0c": {
+      "via": "SDL mouse",
+      "exclusion": "linked registration model"
+    },
+    "0x101de8": {
+      "via": "SDL mouse",
+      "exclusion": "linked registration model"
+    },
+    "0x101e11": {
+      "via": "SDL mouse",
+      "exclusion": "linked registration model"
+    },
+    "0x101e76": {
+      "via": "SDL mouse",
+      "exclusion": "linked registration model"
+    },
+    "0x101ee7": {
+      "via": "SDL mouse",
+      "exclusion": "linked registration model"
+    },
+    "0x101f5d": {
+      "via": "SDL mouse",
+      "exclusion": "linked registration model"
+    },
+    "0x101fd8": {
+      "via": "SDL mouse",
+      "exclusion": "linked registration model"
+    },
+    "0x10218a": {
+      "via": "SDL mouse",
+      "exclusion": "linked registration model"
+    },
+    "0xfd177": {
+      "via": "SDL video",
+      "exclusion": "linked registration model"
+    },
+    "0xd2012": {
+      "via": "exit array",
+      "exclusion": "linked registration model"
+    },
+    "0x1dd524": {
+      "via": "cleanup array",
+      "exclusion": "linked registration model"
+    },
+    "0x1dd5a4": {
+      "via": "cleanup array",
+      "exclusion": "linked registration model"
+    },
+    "0x1dd624": {
+      "via": "cleanup array",
+      "exclusion": "linked registration model"
+    },
+    "0x1dd6a4": {
+      "via": "cleanup array",
+      "exclusion": "linked registration model"
+    },
+    "0x117ab4": {
+      "via": "TLS allocator",
+      "exclusion": "linked registration model"
+    },
+    "0x159676": {
+      "via": "signal setter",
+      "exclusion": "linked registration model"
+    },
+    "0x17e382": {
+      "via": "USB callback registrar",
+      "exclusion": "linked registration model"
+    },
+    "0x17ece4": {
+      "via": "USB callback registrar",
+      "exclusion": "linked registration model"
+    },
+    "0x17f0aa": {
+      "via": "USB class registrar",
+      "exclusion": "linked registration model"
+    },
+    "0x17f0c1": {
+      "via": "USB class registrar",
+      "exclusion": "linked registration model"
+    },
+    "0x17f0d4": {
+      "via": "USB class registrar",
+      "exclusion": "linked registration model"
+    },
+    "0x17f0e7": {
+      "via": "USB class registrar",
+      "exclusion": "linked registration model"
+    },
+    "0x17f0fa": {
+      "via": "USB class registrar",
+      "exclusion": "linked registration model"
+    },
+    "0x17f10d": {
+      "via": "USB class registrar",
+      "exclusion": "linked registration model"
+    },
+    "0x147b76": {
+      "via": "timer registration store",
+      "exclusion": "linked registration model"
+    },
+    "0x1dd211": {
+      "via": "exit guard",
+      "exclusion": "linked registration model"
+    }
+  },
+  "video": {
+    "seeds": 127,
+    "states": 1753,
+    "methods": {
+      "0x4": "0x13ed10",
+      "0x8": "0x13edd0",
+      "0x20": "0x13ede0",
+      "0x24": "0x13ec90",
+      "0x88": "0x17bf50",
+      "0x8c": "0x17c060",
+      "0x90": "0x17c180",
+      "0xe8": "0x17bf40",
+      "0x3e0": "0x13edf0"
+    },
+    "changes": {
+      "0xf5319": "0x0",
+      "0xf54ee": "0x88",
+      "0xf54f8": "0x8c",
+      "0xf5502": "0x90"
+    },
+    "verified_loads": {
+      "0xf5403": "0xf53e3",
+      "0xf5564": "0xf5559",
+      "0xf5591": "0xf5586",
+      "0xf5600": "0xf55f5",
+      "0xf5d91": "0xf5d85",
+      "0xf5daa": "0xf5d9f",
+      "0xf6065": "0xf605b",
+      "0xf6743": "0xf673a",
+      "0xf6f87": "0xf6f87",
+      "0xf706e": "0xf7061",
+      "0xf708e": "0xf7081",
+      "0xf7476": "0xf7469",
+      "0xf74c3": "0xf74b6",
+      "0xf768f": "0xf7686",
+      "0xf772a": "0xf771e",
+      "0xf775c": "0xf7751",
+      "0xf779a": "0xf778f",
+      "0xf78dc": "0xf78d3",
+      "0xf7936": "0xf78fc",
+      "0xf7a1e": "0xf7a11",
+      "0xf7a58": "0xf7a4b",
+      "0xf7a71": "0xf7a68",
+      "0xf7cab": "0xf7c9f",
+      "0xf7d45": "0xf7d38",
+      "0xf7e36": "0xf7e2a",
+      "0xf84dd": "0xf84d3",
+      "0xf8a43": "0xf8a3a",
+      "0xf975f": "0xf9751",
+      "0xf9781": "0xf9774",
+      "0xf984b": "0xf983d",
+      "0xf986d": "0xf9860",
+      "0xf9945": "0xf9936",
+      "0xf9984": "0xf997a",
+      "0xf9a19": "0xf9a0b",
+      "0xf9a3b": "0xf9a2e",
+      "0xf9a6d": "0xf9a61",
+      "0xf9acc": "0xf9abe",
+      "0xf9aee": "0xf9ae1",
+      "0xf9b61": "0xf9b58",
+      "0xf9c3d": "0xf9c3d",
+      "0xfa144": "0xfa139",
+      "0xfa17e": "0xfa172",
+      "0xfc947": "0xfc93c",
+      "0xfc98c": "0xfc981",
+      "0xfd177": "0xfd16e"
+    }
+  },
+  "mouse": {
+    "seeds": 13,
+    "states": 231,
+    "changes": {
+      "0x100a50": "0x70",
+      "0x100a80": "0x74",
+      "0x100abc": "0x60",
+      "0x100afc": "0x64",
+      "0x100b3c": "0x78",
+      "0x100b7b": "0x7c",
+      "0x100b84": "0x7c"
+    }
+  },
+  "absolute_stores": {
+    "0x272bac": [
+      "0xd200c"
+    ],
+    "0x273d1c": [
+      "0xf530e",
+      "0xf576d"
+    ],
+    "0x27565c": [
+      "0x117b14"
+    ],
+    "0x276050": [
+      "0x17e56c"
+    ],
+    "0x276070": [
+      "0x17e2bd"
+    ],
+    "0x276074": [
+      "0x17e2c7"
+    ],
+    "0x276260": [
+      "0x19dde1",
+      "0x19dded",
+      "0x19ddf9",
+      "0x19de18",
+      "0x19de24",
+      "0x19de30"
+    ]
+  }
+}

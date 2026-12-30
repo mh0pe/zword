@@ -1,0 +1,921 @@
+{
+  "sha256": "10c7c715239ce10daca8679cd693af8e4f6867a40ab729269a05ff5cef50ab47",
+  "scope": "linked registration and entry model",
+  "sites": {
+    "0xf5403": {
+      "invariant": "zero",
+      "reads": [
+        "0xf53e3"
+      ],
+      "blocked": [
+        "0xf53eb"
+      ],
+      "reverse_nodes": 8
+    },
+    "0xf5564": {
+      "invariant": "zero",
+      "reads": [
+        "0xf5559"
+      ],
+      "blocked": [
+        "0xf5561"
+      ],
+      "reverse_nodes": 2
+    },
+    "0xf5591": {
+      "invariant": "zero",
+      "reads": [
+        "0xf5586"
+      ],
+      "blocked": [
+        "0xf558e"
+      ],
+      "reverse_nodes": 2
+    },
+    "0xf5600": {
+      "invariant": "zero",
+      "reads": [
+        "0xf55f5"
+      ],
+      "blocked": [
+        "0xf55fd"
+      ],
+      "reverse_nodes": 2
+    },
+    "0xf5d91": {
+      "invariant": "zero",
+      "reads": [
+        "0xf5d85"
+      ],
+      "blocked": [
+        "0xf5d8d"
+      ],
+      "reverse_nodes": 3
+    },
+    "0xf5daa": {
+      "invariant": "zero",
+      "reads": [
+        "0xf5d9f"
+      ],
+      "blocked": [
+        "0xf5da7"
+      ],
+      "reverse_nodes": 2
+    },
+    "0xf6065": {
+      "invariant": "zero",
+      "reads": [
+        "0xf605b"
+      ],
+      "blocked": [
+        "0xf6060"
+      ],
+      "reverse_nodes": 4
+    },
+    "0xf6743": {
+      "invariant": "zero",
+      "reads": [
+        "0xf673a"
+      ],
+      "blocked": [
+        "0xf673f"
+      ],
+      "reverse_nodes": 3
+    },
+    "0xf6f87": {
+      "invariant": "zero",
+      "reads": [
+        "0xf6f2b"
+      ],
+      "blocked": [
+        "0xf6f32"
+      ],
+      "reverse_nodes": 28
+    },
+    "0xf706e": {
+      "invariant": "zero",
+      "reads": [
+        "0xf7061"
+      ],
+      "blocked": [
+        "0xf7069"
+      ],
+      "reverse_nodes": 3
+    },
+    "0xf708e": {
+      "invariant": "zero",
+      "reads": [
+        "0xf7081"
+      ],
+      "blocked": [
+        "0xf7089"
+      ],
+      "reverse_nodes": 3
+    },
+    "0xf7476": {
+      "invariant": "zero",
+      "reads": [
+        "0xf7469"
+      ],
+      "blocked": [
+        "0xf7471"
+      ],
+      "reverse_nodes": 3
+    },
+    "0xf74c3": {
+      "invariant": "zero",
+      "reads": [
+        "0xf74b6"
+      ],
+      "blocked": [
+        "0xf74bb"
+      ],
+      "reverse_nodes": 3
+    },
+    "0xf768f": {
+      "invariant": "zero",
+      "reads": [
+        "0xf7686"
+      ],
+      "blocked": [
+        "0xf768b"
+      ],
+      "reverse_nodes": 3
+    },
+    "0xf772a": {
+      "invariant": "zero",
+      "reads": [
+        "0xf771e"
+      ],
+      "blocked": [
+        "0xf7726"
+      ],
+      "reverse_nodes": 3
+    },
+    "0xf775c": {
+      "invariant": "zero",
+      "reads": [
+        "0xf7751"
+      ],
+      "blocked": [
+        "0xf7759"
+      ],
+      "reverse_nodes": 2
+    },
+    "0xf779a": {
+      "invariant": "zero",
+      "reads": [
+        "0xf778f"
+      ],
+      "blocked": [
+        "0xf7797"
+      ],
+      "reverse_nodes": 2
+    },
+    "0xf78dc": {
+      "invariant": "zero",
+      "reads": [
+        "0xf78d3"
+      ],
+      "blocked": [
+        "0xf78d8"
+      ],
+      "reverse_nodes": 3
+    },
+    "0xf7936": {
+      "invariant": "zero",
+      "reads": [
+        "0xf78fc"
+      ],
+      "blocked": [
+        "0xf7904"
+      ],
+      "reverse_nodes": 17
+    },
+    "0xf7a1e": {
+      "invariant": "zero",
+      "reads": [
+        "0xf7a11"
+      ],
+      "blocked": [
+        "0xf7a16"
+      ],
+      "reverse_nodes": 3
+    },
+    "0xf7a58": {
+      "invariant": "zero",
+      "reads": [
+        "0xf7a4b"
+      ],
+      "blocked": [
+        "0xf7a50"
+      ],
+      "reverse_nodes": 3
+    },
+    "0xf7a71": {
+      "invariant": "zero",
+      "reads": [
+        "0xf7a68"
+      ],
+      "blocked": [
+        "0xf7a6d"
+      ],
+      "reverse_nodes": 3
+    },
+    "0xf7cab": {
+      "invariant": "zero",
+      "reads": [
+        "0xf7c9f"
+      ],
+      "blocked": [
+        "0xf7ca4"
+      ],
+      "reverse_nodes": 5
+    },
+    "0xf7d45": {
+      "invariant": "zero",
+      "reads": [
+        "0xf7d38"
+      ],
+      "blocked": [
+        "0xf7d3d"
+      ],
+      "reverse_nodes": 3
+    },
+    "0xf7e36": {
+      "invariant": "zero",
+      "reads": [
+        "0xf7e2a"
+      ],
+      "blocked": [
+        "0xf7e2f"
+      ],
+      "reverse_nodes": 5
+    },
+    "0xf84dd": {
+      "invariant": "zero",
+      "reads": [
+        "0xf84d3"
+      ],
+      "blocked": [
+        "0xf84d8"
+      ],
+      "reverse_nodes": 4
+    },
+    "0xf8a43": {
+      "invariant": "zero",
+      "reads": [
+        "0xf8a3a"
+      ],
+      "blocked": [
+        "0xf8a3f"
+      ],
+      "reverse_nodes": 3
+    },
+    "0xf975f": {
+      "invariant": "zero",
+      "reads": [
+        "0xf9751"
+      ],
+      "blocked": [
+        "0xf9759"
+      ],
+      "reverse_nodes": 4
+    },
+    "0xf9781": {
+      "invariant": "zero",
+      "reads": [
+        "0xf9774"
+      ],
+      "blocked": [
+        "0xf977c"
+      ],
+      "reverse_nodes": 4
+    },
+    "0xf984b": {
+      "invariant": "zero",
+      "reads": [
+        "0xf983d"
+      ],
+      "blocked": [
+        "0xf9845"
+      ],
+      "reverse_nodes": 4
+    },
+    "0xf986d": {
+      "invariant": "zero",
+      "reads": [
+        "0xf9860"
+      ],
+      "blocked": [
+        "0xf9868"
+      ],
+      "reverse_nodes": 4
+    },
+    "0xf9945": {
+      "invariant": "zero",
+      "reads": [
+        "0xf9936"
+      ],
+      "blocked": [
+        "0xf993e"
+      ],
+      "reverse_nodes": 3
+    },
+    "0xf9984": {
+      "invariant": "zero",
+      "reads": [
+        "0xf997a"
+      ],
+      "blocked": [
+        "0xf997f"
+      ],
+      "reverse_nodes": 4
+    },
+    "0xf9a19": {
+      "invariant": "zero",
+      "reads": [
+        "0xf9a0b"
+      ],
+      "blocked": [
+        "0xf9a13"
+      ],
+      "reverse_nodes": 4
+    },
+    "0xf9a3b": {
+      "invariant": "zero",
+      "reads": [
+        "0xf9a2e"
+      ],
+      "blocked": [
+        "0xf9a36"
+      ],
+      "reverse_nodes": 4
+    },
+    "0xf9a6d": {
+      "invariant": "zero",
+      "reads": [
+        "0xf9a61"
+      ],
+      "blocked": [
+        "0xf9a66"
+      ],
+      "reverse_nodes": 4
+    },
+    "0xf9acc": {
+      "invariant": "zero",
+      "reads": [
+        "0xf9abe"
+      ],
+      "blocked": [
+        "0xf9ac6"
+      ],
+      "reverse_nodes": 4
+    },
+    "0xf9aee": {
+      "invariant": "zero",
+      "reads": [
+        "0xf9ae1"
+      ],
+      "blocked": [
+        "0xf9ae9"
+      ],
+      "reverse_nodes": 4
+    },
+    "0xf9b61": {
+      "invariant": "zero",
+      "reads": [
+        "0xf9b58"
+      ],
+      "blocked": [
+        "0xf9b5d"
+      ],
+      "reverse_nodes": 3
+    },
+    "0xfa144": {
+      "invariant": "zero",
+      "reads": [
+        "0xfa139"
+      ],
+      "blocked": [
+        "0xfa141"
+      ],
+      "reverse_nodes": 2
+    },
+    "0xfa17e": {
+      "invariant": "zero",
+      "reads": [
+        "0xfa172"
+      ],
+      "blocked": [
+        "0xfa17a"
+      ],
+      "reverse_nodes": 3
+    },
+    "0xfc947": {
+      "invariant": "zero",
+      "reads": [
+        "0xfc93c"
+      ],
+      "blocked": [
+        "0xfc944"
+      ],
+      "reverse_nodes": 2
+    },
+    "0xfc98c": {
+      "invariant": "zero",
+      "reads": [
+        "0xfc981"
+      ],
+      "blocked": [
+        "0xfc989"
+      ],
+      "reverse_nodes": 2
+    },
+    "0x100d0f": {
+      "invariant": "zero",
+      "reads": [
+        "0x100ce7"
+      ],
+      "blocked": [
+        "0x100cee"
+      ],
+      "reverse_nodes": 11
+    },
+    "0x100e37": {
+      "invariant": "zero",
+      "reads": [
+        "0x100df7"
+      ],
+      "blocked": [
+        "0x100dfe"
+      ],
+      "reverse_nodes": 16
+    },
+    "0x100ed7": {
+      "invariant": "zero",
+      "reads": [
+        "0x100ea6"
+      ],
+      "blocked": [
+        "0x100ead"
+      ],
+      "reverse_nodes": 12
+    },
+    "0x101037": {
+      "invariant": "zero",
+      "reads": [
+        "0x101023"
+      ],
+      "blocked": [
+        "0x10102a"
+      ],
+      "reverse_nodes": 4
+    },
+    "0x1013f1": {
+      "invariant": "zero",
+      "reads": [
+        "0x1013db"
+      ],
+      "blocked": [
+        "0x1013e2"
+      ],
+      "reverse_nodes": 5
+    },
+    "0x101b0f": {
+      "invariant": "zero",
+      "reads": [
+        "0x101af3"
+      ],
+      "blocked": [
+        "0x101afa"
+      ],
+      "reverse_nodes": 8
+    },
+    "0x101b70": {
+      "invariant": "zero",
+      "reads": [
+        "0x101b3f"
+      ],
+      "blocked": [
+        "0x101b46"
+      ],
+      "reverse_nodes": 12
+    },
+    "0x101be0": {
+      "invariant": "zero",
+      "reads": [
+        "0x101bb6"
+      ],
+      "blocked": [
+        "0x101bbe"
+      ],
+      "reverse_nodes": 10
+    },
+    "0x101c1d": {
+      "invariant": "zero",
+      "reads": [
+        "0x101c0e"
+      ],
+      "blocked": [
+        "0x101c16"
+      ],
+      "reverse_nodes": 2
+    },
+    "0x101c4f": {
+      "invariant": "zero",
+      "reads": [
+        "0x101c44"
+      ],
+      "blocked": [
+        "0x101c4c"
+      ],
+      "reverse_nodes": 2
+    },
+    "0x101ce8": {
+      "invariant": "zero",
+      "reads": [
+        "0x101cb1"
+      ],
+      "blocked": [
+        "0x101cb8"
+      ],
+      "reverse_nodes": 19
+    },
+    "0x101d0c": {
+      "invariant": "zero",
+      "reads": [
+        "0x101cb1"
+      ],
+      "blocked": [
+        "0x101cb8"
+      ],
+      "reverse_nodes": 17
+    },
+    "0x101de8": {
+      "invariant": "zero",
+      "reads": [
+        "0x101dac"
+      ],
+      "blocked": [
+        "0x101db3"
+      ],
+      "reverse_nodes": 15
+    },
+    "0x101e11": {
+      "invariant": "zero",
+      "reads": [
+        "0x101e05"
+      ],
+      "blocked": [
+        "0x101e0c"
+      ],
+      "reverse_nodes": 4
+    },
+    "0x101ee7": {
+      "invariant": "zero",
+      "reads": [
+        "0x101edb"
+      ],
+      "blocked": [
+        "0x101ee2"
+      ],
+      "reverse_nodes": 4
+    },
+    "0x101f5d": {
+      "invariant": "zero",
+      "reads": [
+        "0x101f37"
+      ],
+      "blocked": [
+        "0x101f52",
+        "0x101f59"
+      ],
+      "reverse_nodes": 4
+    },
+    "0x101fd8": {
+      "invariant": "zero",
+      "reads": [
+        "0x101f9f"
+      ],
+      "blocked": [
+        "0x101fa7"
+      ],
+      "reverse_nodes": 15
+    },
+    "0x10218a": {
+      "invariant": "zero",
+      "reads": [
+        "0x10217e"
+      ],
+      "blocked": [
+        "0x102185"
+      ],
+      "reverse_nodes": 4
+    },
+    "0xfd177": {
+      "invariant": "zero",
+      "reads": [
+        "0xfd152"
+      ],
+      "blocked": [
+        "0xfd156"
+      ],
+      "reverse_nodes": 9
+    },
+    "0xfbb31": {
+      "invariant": "zero",
+      "reads": [
+        "0xfbaf0",
+        "0xfbb21"
+      ],
+      "blocked": [
+        "0xfbb28"
+      ],
+      "reverse_nodes": 3
+    },
+    "0x117ab4": {
+      "invariant": "zero",
+      "reads": [
+        "0x117aa0"
+      ],
+      "blocked": [
+        "0x117aa9"
+      ],
+      "reverse_nodes": 5
+    },
+    "0x159676": {
+      "invariant": "zero",
+      "reads": [
+        "0x15965f"
+      ],
+      "blocked": [
+        "0x159668"
+      ],
+      "reverse_nodes": 6
+    },
+    "0x1dd211": {
+      "invariant": "zero",
+      "reads": [
+        "0x1dd20b"
+      ],
+      "blocked": [
+        "0x1dd20f"
+      ],
+      "reverse_nodes": 1
+    },
+    "0xd2012": {
+      "invariant": "zero",
+      "reads": [
+        "0xd2000"
+      ],
+      "blocked": [
+        "0xd2007"
+      ],
+      "reverse_nodes": 3
+    },
+    "0x17e382": {
+      "invariant": "zero",
+      "reads": [
+        "0x17e376"
+      ],
+      "blocked": [
+        "0x17e37d"
+      ],
+      "reverse_nodes": 3
+    },
+    "0x17ece4": {
+      "invariant": "zero",
+      "reads": [
+        "0x17ecd5"
+      ],
+      "blocked": [
+        "0x17ecdf"
+      ],
+      "reverse_nodes": 3
+    },
+    "0x1dd524": {
+      "invariant": "zero",
+      "reads": [
+        "0x1dd4f6"
+      ],
+      "blocked": [
+        "0x1dd4fe"
+      ],
+      "reverse_nodes": 15
+    },
+    "0x1dd5a4": {
+      "invariant": "zero",
+      "reads": [
+        "0x1dd576"
+      ],
+      "blocked": [
+        "0x1dd57e"
+      ],
+      "reverse_nodes": 15
+    },
+    "0x1dd624": {
+      "invariant": "zero",
+      "reads": [
+        "0x1dd5f6"
+      ],
+      "blocked": [
+        "0x1dd5fe"
+      ],
+      "reverse_nodes": 15
+    },
+    "0x1dd6a4": {
+      "invariant": "zero",
+      "reads": [
+        "0x1dd676"
+      ],
+      "blocked": [
+        "0x1dd67e"
+      ],
+      "reverse_nodes": 15
+    },
+    "0x17f0aa": {
+      "invariant": "zero",
+      "reads": [
+        "0x17f0a0"
+      ],
+      "blocked": [
+        "0x17f0a7"
+      ],
+      "reverse_nodes": 2
+    },
+    "0x17f0c1": {
+      "invariant": "zero",
+      "reads": [
+        "0x17f0b7"
+      ],
+      "blocked": [
+        "0x17f0be"
+      ],
+      "reverse_nodes": 2
+    },
+    "0x17f0d4": {
+      "invariant": "zero",
+      "reads": [
+        "0x17f0ca"
+      ],
+      "blocked": [
+        "0x17f0d1"
+      ],
+      "reverse_nodes": 2
+    },
+    "0x17f0e7": {
+      "invariant": "zero",
+      "reads": [
+        "0x17f0dd"
+      ],
+      "blocked": [
+        "0x17f0e4"
+      ],
+      "reverse_nodes": 2
+    },
+    "0x17f0fa": {
+      "invariant": "zero",
+      "reads": [
+        "0x17f0f0"
+      ],
+      "blocked": [
+        "0x17f0f7"
+      ],
+      "reverse_nodes": 2
+    },
+    "0x17f10d": {
+      "invariant": "zero",
+      "reads": [
+        "0x17f103"
+      ],
+      "blocked": [
+        "0x17f10a"
+      ],
+      "reverse_nodes": 2
+    },
+    "0xf9c3d": {
+      "invariant": "no current GL window",
+      "states": 2426,
+      "reads": [
+        "0xf76db"
+      ],
+      "writer": {
+        "blocked": [
+          "0xf9c3d"
+        ],
+        "reverse_nodes": 5
+      },
+      "blocked": [
+        "0xf76e1"
+      ],
+      "reverse_nodes": 51
+    },
+    "0x147b76": {
+      "invariant": "empty timer lists",
+      "reads": [
+        "0x147a97",
+        "0x147b1f"
+      ],
+      "writers": {
+        "0x147ac0": {
+          "blocked": [
+            "0x147a79"
+          ],
+          "reverse_nodes": 22
+        },
+        "0x147b3e": {
+          "blocked": [
+            "0x147aa1",
+            "0x147b27"
+          ],
+          "reverse_nodes": 8
+        },
+        "0x147bb9": {
+          "blocked": [
+            "0x147b76"
+          ],
+          "reverse_nodes": 13
+        },
+        "0x147c7c": {
+          "blocked": [
+            "0x147c77"
+          ],
+          "reverse_nodes": 2
+        }
+      },
+      "blocked": [
+        "0x147aa1",
+        "0x147b27"
+      ],
+      "reverse_nodes": 17
+    },
+    "0x101e76": {
+      "invariant": "relative mode equals emulation",
+      "reads": [
+        "0x101d4e",
+        "0x101e1b",
+        "0x101e59"
+      ],
+      "transitions": [
+        [
+          [
+            0,
+            0
+          ],
+          0,
+          [
+            0,
+            0
+          ]
+        ],
+        [
+          [
+            0,
+            0
+          ],
+          1,
+          [
+            1,
+            1
+          ]
+        ],
+        [
+          [
+            1,
+            1
+          ],
+          0,
+          [
+            0,
+            0
+          ]
+        ],
+        [
+          [
+            1,
+            1
+          ],
+          1,
+          [
+            1,
+            1
+          ]
+        ]
+      ],
+      "commits": {
+        "blocked": [
+          "0x101e22",
+          "0x101e26",
+          "0x101e60"
+        ],
+        "reverse_nodes": 19
+      },
+      "blocked": [
+        "0x101e26",
+        "0x101e60"
+      ],
+      "reverse_nodes": 9
+    }
+  }
+}
