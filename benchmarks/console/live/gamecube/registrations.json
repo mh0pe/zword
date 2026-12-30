@@ -1,0 +1,349 @@
+{
+  "platform": "gamecube",
+  "sha256": "ea9d0577523c1b476bcd3be98dcb4e1612c5d689e7617ecd27cd69cc042c2e30",
+  "text_words": 124984,
+  "sda": "0x8043c4e0",
+  "counts": {
+    "external": 4,
+    "physical": 1,
+    "empty-destructor-list": 1,
+    "conditional": 24,
+    "constructor-end": 1
+  },
+  "sites": [
+    {
+      "site": "0x80007d44",
+      "kind": "external",
+      "source": "0x80007d38",
+      "target": "0x80001800"
+    },
+    {
+      "site": "0x800098a0",
+      "kind": "external",
+      "source": "0x80009894",
+      "target": "0x80001800"
+    },
+    {
+      "site": "0x8000a42c",
+      "kind": "physical",
+      "caller": "0x8000a804",
+      "target": "0xa430",
+      "cached_alias": "0x8000a430"
+    },
+    {
+      "site": "0x8000b6f0",
+      "kind": "empty-destructor-list",
+      "begin": "0x8043c4c0",
+      "end": "0x8043c4c4",
+      "count": 0
+    },
+    {
+      "site": "0x800185f4",
+      "kind": "conditional",
+      "scope": "object",
+      "displacement": "0xc18",
+      "nearby_loads": [
+        "0x800185d4"
+      ],
+      "overlapping_d_form": 0,
+      "word_stores": 0,
+      "stores_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "site": "0x8001b228",
+      "kind": "conditional",
+      "scope": "direct-r13",
+      "slot": "0x8043c648",
+      "loads": [
+        "0x8001b1fc"
+      ],
+      "writers": [
+        "0x8001b878"
+      ],
+      "initial": 0
+    },
+    {
+      "site": "0x8001b24c",
+      "kind": "conditional",
+      "scope": "direct-r13",
+      "slot": "0x8043c644",
+      "loads": [
+        "0x8001b238"
+      ],
+      "writers": [
+        "0x8001b87c"
+      ],
+      "initial": 0
+    },
+    {
+      "site": "0x8001fcf4",
+      "kind": "conditional",
+      "scope": "direct-r13",
+      "slot": "0x8043c6e8",
+      "loads": [
+        "0x8001fcdc",
+        "0x8001fec8",
+        "0x80020b88"
+      ],
+      "writers": [],
+      "initial": 0
+    },
+    {
+      "site": "0x8001fee8",
+      "kind": "conditional",
+      "scope": "direct-r13",
+      "slot": "0x8043c6e8",
+      "loads": [
+        "0x8001fcdc",
+        "0x8001fec8",
+        "0x80020b88"
+      ],
+      "writers": [],
+      "initial": 0
+    },
+    {
+      "site": "0x80020ba0",
+      "kind": "conditional",
+      "scope": "direct-r13",
+      "slot": "0x8043c6e8",
+      "loads": [
+        "0x8001fcdc",
+        "0x8001fec8",
+        "0x80020b88"
+      ],
+      "writers": [],
+      "initial": 0
+    },
+    {
+      "site": "0x800225b4",
+      "kind": "external",
+      "source": "0x800225a8",
+      "target": "0x80001800"
+    },
+    {
+      "site": "0x80024b90",
+      "kind": "conditional",
+      "scope": "indexed",
+      "table": "0x8047f390",
+      "empty_slots": 4,
+      "address_low_half_matches": [
+        "0x80024f8c"
+      ]
+    },
+    {
+      "site": "0x8002848c",
+      "kind": "external",
+      "slot": "0x8043c7bc",
+      "writers": [
+        "0x8002840c",
+        "0x800284a4"
+      ],
+      "source": "0x80022ae8",
+      "target": "0x80001800"
+    },
+    {
+      "site": "0x8002c858",
+      "kind": "conditional",
+      "scope": "indexed",
+      "table": "0x80404744",
+      "empty_slots": 3,
+      "address_low_half_matches": [
+        "0x8002c720",
+        "0x8002c840",
+        "0x8002de90"
+      ]
+    },
+    {
+      "site": "0x8002dea8",
+      "kind": "conditional",
+      "scope": "indexed",
+      "table": "0x80404744",
+      "empty_slots": 2,
+      "address_low_half_matches": [
+        "0x8002c720",
+        "0x8002c840",
+        "0x8002de90"
+      ]
+    },
+    {
+      "site": "0x8002f958",
+      "kind": "conditional",
+      "scope": "direct-r13",
+      "slot": "0x8043c82c",
+      "loads": [
+        "0x8002f948"
+      ],
+      "writers": [],
+      "initial": 0
+    },
+    {
+      "site": "0x80040dd8",
+      "kind": "conditional",
+      "scope": "object",
+      "displacement": "0x104",
+      "nearby_loads": [
+        "0x80040dc4"
+      ],
+      "overlapping_d_form": 29,
+      "word_stores": 28,
+      "stores_sha256": "bad635b4c8dd8edcf67300da9d1acd25e5be6cb7fcdd9aa013bb7da4230565c0"
+    },
+    {
+      "site": "0x80040f58",
+      "kind": "conditional",
+      "scope": "object",
+      "displacement": "0x100",
+      "nearby_loads": [
+        "0x80040f40"
+      ],
+      "overlapping_d_form": 34,
+      "word_stores": 26,
+      "stores_sha256": "e6b00c96b3cc0d4da7e2c1e6549e761f59b7b4911bfc66fdb51488662a6a1813"
+    },
+    {
+      "site": "0x8004151c",
+      "kind": "conditional",
+      "scope": "object",
+      "displacement": "0x30c",
+      "nearby_loads": [
+        "0x8004150c"
+      ],
+      "overlapping_d_form": 9,
+      "word_stores": 9,
+      "stores_sha256": "4bc1872dd42d76d78061484445d850cb4c6524a39b0344e1ec316de1cf6bf275"
+    },
+    {
+      "site": "0x80041570",
+      "kind": "conditional",
+      "scope": "argument",
+      "register": "r4",
+      "entry": "0x80041540",
+      "direct_callers": [
+        "0x800415a0",
+        "0x80041af4",
+        "0x80041b28",
+        "0x80041b40",
+        "0x80042ba0",
+        "0x8004f170",
+        "0x8004f194",
+        "0x8004f1f4"
+      ]
+    },
+    {
+      "site": "0x80041640",
+      "kind": "conditional",
+      "scope": "object",
+      "displacement": "0x308",
+      "nearby_loads": [
+        "0x80041630"
+      ],
+      "overlapping_d_form": 5,
+      "word_stores": 5,
+      "stores_sha256": "7faa2b4049bb3d747bc5a4c2f853b7e8dd2b0b808fe58ab9c4896587c7d6b0f4"
+    },
+    {
+      "site": "0x8004170c",
+      "kind": "conditional",
+      "scope": "argument",
+      "register": "r4",
+      "entry": "0x800416d0",
+      "direct_callers": [
+        "0x80040b38",
+        "0x80041770",
+        "0x800428c8",
+        "0x8004f6c0"
+      ]
+    },
+    {
+      "site": "0x80041e80",
+      "kind": "conditional",
+      "scope": "object",
+      "displacement": "0x258",
+      "nearby_loads": [
+        "0x80041e64"
+      ],
+      "overlapping_d_form": 8,
+      "word_stores": 6,
+      "stores_sha256": "7c7d8fd15e2f9149d3f920e82152eef346bfa58749d38f63430b32897dd9a580"
+    },
+    {
+      "site": "0x80047a1c",
+      "kind": "conditional",
+      "scope": "object",
+      "displacement": "0x118",
+      "nearby_loads": [
+        "0x800479fc"
+      ],
+      "overlapping_d_form": 12,
+      "word_stores": 11,
+      "stores_sha256": "775bf3160890b1ca917648023071d7eba09448452f1693b0208fc0a51286f82f"
+    },
+    {
+      "site": "0x80049984",
+      "kind": "conditional",
+      "scope": "object",
+      "displacement": "0x2dc",
+      "nearby_loads": [
+        "0x80049930",
+        "0x8004996c"
+      ],
+      "overlapping_d_form": 2,
+      "word_stores": 2,
+      "stores_sha256": "1d58d1548a6f1bd163828ab0d1e2005daed2322a0957ed715841e7ea0396ae12"
+    },
+    {
+      "site": "0x8004f460",
+      "kind": "conditional",
+      "scope": "object",
+      "displacement": "0x25c",
+      "nearby_loads": [
+        "0x8004f444"
+      ],
+      "overlapping_d_form": 4,
+      "word_stores": 1,
+      "stores_sha256": "2aabb9a2f54df3af1abfc89eef7b6823fa03b622ec4299037a8c2a22c6b93bac"
+    },
+    {
+      "site": "0x80050bc8",
+      "kind": "conditional",
+      "scope": "object",
+      "displacement": "0x11c",
+      "nearby_loads": [
+        "0x80050bac"
+      ],
+      "overlapping_d_form": 21,
+      "word_stores": 20,
+      "stores_sha256": "2ac0ff0773618c20466b7bbe032caaf002a8ebb56e3441b30f9223a2d11e4065"
+    },
+    {
+      "site": "0x80073a1c",
+      "kind": "conditional",
+      "scope": "exit-list",
+      "root_pointer": "0x8043c4e4",
+      "slot": "0x8042f650",
+      "initial": 0
+    },
+    {
+      "site": "0x80073a60",
+      "kind": "conditional",
+      "scope": "exit-list",
+      "root_pointer": "0x8043c4e4",
+      "slot": "0x8042f650",
+      "initial": 0
+    },
+    {
+      "site": "0x80073a78",
+      "kind": "conditional",
+      "scope": "exit-list",
+      "root_pointer": "0x8043c4e4",
+      "slot": "0x8042f650",
+      "initial": 0
+    },
+    {
+      "site": "0x8007d190",
+      "kind": "constructor-end",
+      "slot": "0x8043c4b4",
+      "sentinel": "0xffffffff"
+    }
+  ]
+}

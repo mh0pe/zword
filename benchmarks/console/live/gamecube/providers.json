@@ -1,0 +1,173 @@
+{
+  "platform": "gamecube",
+  "sha256": "ea9d0577523c1b476bcd3be98dcb4e1612c5d689e7617ecd27cd69cc042c2e30",
+  "png": {
+    "sites": [
+      "0x80040dd8",
+      "0x80040f58",
+      "0x8004151c",
+      "0x80041570",
+      "0x80041640",
+      "0x8004170c",
+      "0x80041e80",
+      "0x80047a1c",
+      "0x80049984",
+      "0x8004f460",
+      "0x80050bc8"
+    ],
+    "constructors": [
+      {
+        "api": "read",
+        "application": "0x80003fcc",
+        "wrapper": "0x80042bc4",
+        "constructor": "0x80042890",
+        "allocation": "0x800428c8",
+        "memory_setter": "0x80042908",
+        "error_setter": "0x8004291c",
+        "callback_arguments": [
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "api": "write",
+        "application": "0x80006b94",
+        "wrapper": "0x8004f918",
+        "constructor": "0x8004f688",
+        "allocation": "0x8004f6c0",
+        "memory_setter": "0x8004f700",
+        "error_setter": "0x8004f714",
+        "callback_arguments": [
+          0,
+          0,
+          0,
+          0
+        ]
+      }
+    ],
+    "scanned_interval": [
+      "0x80040488",
+      "0x80054100"
+    ],
+    "nonstack_stores": {
+      "0x104": [
+        "0x80040c80",
+        "0x800419b4",
+        "0x8004d0bc",
+        "0x8004f0a0"
+      ],
+      "0x100": [
+        "0x80040c88",
+        "0x800419b0",
+        "0x8004d0b8",
+        "0x8004f09c"
+      ],
+      "0x308": [
+        "0x8004145c"
+      ],
+      "0x30c": [
+        "0x80041454",
+        "0x800419c4",
+        "0x8004f0b0"
+      ],
+      "0x258": [],
+      "0x25c": [],
+      "0x118": [
+        "0x8004d0d0"
+      ],
+      "0x11c": [
+        "0x8004d0d4"
+      ],
+      "0x2dc": []
+    },
+    "numeric_block": "0x8004d0b8",
+    "numeric_store_max": {
+      "0x100": 2147483647,
+      "0x104": 2147483647,
+      "0x118": 2147483647,
+      "0x11c": 2147483647
+    },
+    "allocator_sources": {
+      "zero": 3,
+      "parent_context": 1
+    },
+    "deallocator_sources": {
+      "zero": 1,
+      "argument_saved_on_stack": 1,
+      "saved_context": 6
+    }
+  },
+  "tables": {
+    "sites": [
+      "0x80024b90",
+      "0x8002c858",
+      "0x8002dea8"
+    ],
+    "materializations": {
+      "0x8047f38c": [
+        "0x80024b68",
+        "0x80024f3c"
+      ],
+      "0x8047f390": [
+        "0x80024f8c"
+      ],
+      "0x80404744": [
+        "0x8002c720",
+        "0x8002c840",
+        "0x8002de90"
+      ]
+    },
+    "serial_clear": "0x80024f94"
+  },
+  "audio": {
+    "sites": [
+      "0x800185f4"
+    ],
+    "load": "0x800185d4",
+    "displacement": "0xc18",
+    "overlapping_d_form_stores": 0,
+    "same_immediate_data_addresses": [
+      "0x80410c18"
+    ]
+  },
+  "direct_callers": {
+    "0x80042bc4": [
+      "0x80003fcc"
+    ],
+    "0x80042890": [
+      "0x80042bd0"
+    ],
+    "0x8004f918": [
+      "0x80006b94"
+    ],
+    "0x8004f688": [
+      "0x8004f924"
+    ],
+    "0x80040c78": [
+      "0x8004291c",
+      "0x8004f714"
+    ],
+    "0x8004144c": [
+      "0x80042908",
+      "0x8004f700"
+    ],
+    "0x800416d0": [
+      "0x80040b38",
+      "0x80041770",
+      "0x800428c8",
+      "0x8004f6c0"
+    ],
+    "0x80041540": [
+      "0x800415a0",
+      "0x80041af4",
+      "0x80041b28",
+      "0x80041b40",
+      "0x80042ba0",
+      "0x8004f170",
+      "0x8004f194",
+      "0x8004f1f4"
+    ]
+  }
+}
