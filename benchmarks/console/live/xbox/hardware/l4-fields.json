@@ -1,0 +1,46 @@
+{
+  "sha256": "10c7c715239ce10daca8679cd693af8e4f6867a40ab729269a05ff5cef50ab47",
+  "sites": 88,
+  "observations": [
+    {
+      "state": "0x0",
+      "samples": 9,
+      "nonzero": {}
+    },
+    {
+      "state": "0x210f44",
+      "samples": 52,
+      "nonzero": {}
+    },
+    {
+      "state": "0x211250",
+      "samples": 2,
+      "nonzero": {}
+    },
+    {
+      "state": "0x211328",
+      "samples": 2,
+      "nonzero": {}
+    },
+    {
+      "state": "0x211390",
+      "samples": 288,
+      "nonzero": {}
+    },
+    {
+      "state": "0x211408",
+      "samples": 4,
+      "nonzero": {}
+    },
+    {
+      "state": "0x211440",
+      "samples": 49,
+      "nonzero": {}
+    },
+    {
+      "state": "0x211474",
+      "samples": 30,
+      "nonzero": {}
+    }
+  ]
+}
