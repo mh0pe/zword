@@ -140,6 +140,25 @@ pub(super) fn lift(
             if !indirect_branch(record, decoded) {
                 return None;
             }
+            // A dominating T16 literal load to a low register or an
+            // immutable MOVW/MOVT veneer using IP supplied this sole
+            // successor. Dynamic BX and unresolved modes stay open.
+            if mode == ArmMode::Thumb
+                && (rm < 8 || rm == 12)
+                && record.thumb_it.is_none()
+                && record.jump_table.is_none()
+                && let [address] = &record.successors[..]
+                && *address <= u64::from(u32::MAX)
+                && *address & 1 == 0
+            {
+                return Some((
+                    LiftStatus::Exact,
+                    vec![Effect::Branch {
+                        target: ControlTarget::Direct { address: *address },
+                        condition: None,
+                    }],
+                ));
+            }
             Some(partial(
                 Effect::Branch {
                     target: ControlTarget::Indirect { value: read(rm) },
