@@ -1,0 +1,761 @@
+{
+  "platform": "wii",
+  "sha256": "c1787aa5410f0a66d03bd2eee3e20375d4eb5d755267ec05ebc97d5a18d8c57b",
+  "entry": "0x80004000",
+  "steps": 1209856617,
+  "cpu_seconds": 53.076537,
+  "menu_presentations": 124,
+  "menu_polls": 42,
+  "level_steps": 1161190677,
+  "gameplay_steps": 1204334974,
+  "changes": [
+    {
+      "x": 0,
+      "y": 0,
+      "frame": 0,
+      "errors": 0,
+      "filled": 0,
+      "marked": 60
+    },
+    {
+      "x": 1,
+      "y": 0,
+      "frame": 3,
+      "errors": 0,
+      "filled": 0,
+      "marked": 60
+    },
+    {
+      "x": 1,
+      "y": 1,
+      "frame": 5,
+      "errors": 0,
+      "filled": 0,
+      "marked": 60
+    },
+    {
+      "x": 1,
+      "y": 1,
+      "frame": 7,
+      "errors": 0,
+      "filled": 0,
+      "marked": 59
+    },
+    {
+      "x": 2,
+      "y": 1,
+      "frame": 10,
+      "errors": 0,
+      "filled": 0,
+      "marked": 59
+    },
+    {
+      "x": 2,
+      "y": 1,
+      "frame": 12,
+      "errors": 1,
+      "filled": 0,
+      "marked": 60
+    },
+    {
+      "x": 3,
+      "y": 1,
+      "frame": 15,
+      "errors": 1,
+      "filled": 0,
+      "marked": 60
+    },
+    {
+      "x": 3,
+      "y": 1,
+      "frame": 17,
+      "errors": 1,
+      "filled": 0,
+      "marked": 61
+    },
+    {
+      "x": 2,
+      "y": 1,
+      "frame": 20,
+      "errors": 1,
+      "filled": 0,
+      "marked": 61
+    },
+    {
+      "x": 2,
+      "y": 2,
+      "frame": 22,
+      "errors": 1,
+      "filled": 0,
+      "marked": 61
+    },
+    {
+      "x": 2,
+      "y": 2,
+      "frame": 24,
+      "errors": 2,
+      "filled": 0,
+      "marked": 62
+    },
+    {
+      "x": 3,
+      "y": 2,
+      "frame": 26,
+      "errors": 2,
+      "filled": 0,
+      "marked": 62
+    },
+    {
+      "x": 4,
+      "y": 2,
+      "frame": 28,
+      "errors": 2,
+      "filled": 0,
+      "marked": 62
+    },
+    {
+      "x": 4,
+      "y": 3,
+      "frame": 30,
+      "errors": 2,
+      "filled": 0,
+      "marked": 62
+    },
+    {
+      "x": 4,
+      "y": 4,
+      "frame": 32,
+      "errors": 2,
+      "filled": 0,
+      "marked": 62
+    },
+    {
+      "x": 4,
+      "y": 4,
+      "frame": 34,
+      "errors": 2,
+      "filled": 1,
+      "marked": 63
+    }
+  ],
+  "distinct_pixels": 31,
+  "presentations": 38,
+  "sequence_sha256": "e0878533a8526044ba78b7e3475b53bb11deca52d8b254fb8ca87c7ec604656d",
+  "branch_order_sha256": "924614ffbb79439ab22af069d3abf4eb0078beb81c3a5acc3fb4baf0911bb966",
+  "verified_branches": 87,
+  "transfer_count": 57566,
+  "sites": 17,
+  "pairs": 43,
+  "cells_sha256": "7c91f6035603a70c9905645963678fb2cd26ae0db6a92cdbd49e3673c85507e5",
+  "pixels_sha256": "478bb9e8b687ae869c3871d87b167390edce898c6823085efd3aaf0d46d60666",
+  "former_sites": [
+    {
+      "site": "0x8000c92c",
+      "kind": "physical",
+      "visits": 1,
+      "transfers": {
+        "0xc930": 1
+      },
+      "guard_visits": {}
+    },
+    {
+      "site": "0x8000d810",
+      "kind": "empty-destructor-list",
+      "visits": 0,
+      "transfers": {},
+      "guard_visits": {}
+    },
+    {
+      "site": "0x8001ac94",
+      "kind": "conditional",
+      "visits": 0,
+      "transfers": {},
+      "guard_visits": {
+        "0x8001ac80": 0
+      }
+    },
+    {
+      "site": "0x8001ce84",
+      "kind": "conditional",
+      "visits": 0,
+      "transfers": {},
+      "guard_visits": {
+        "0x8001ce78": 0
+      }
+    },
+    {
+      "site": "0x8001d80c",
+      "kind": "conditional",
+      "visits": 0,
+      "transfers": {},
+      "guard_visits": {
+        "0x8001d804": 0
+      }
+    },
+    {
+      "site": "0x80022d98",
+      "kind": "conditional",
+      "visits": 0,
+      "transfers": {},
+      "guard_visits": {
+        "0x80022d84": 0
+      }
+    },
+    {
+      "site": "0x80023004",
+      "kind": "conditional",
+      "visits": 0,
+      "transfers": {},
+      "guard_visits": {
+        "0x80022ff0": 0
+      }
+    },
+    {
+      "site": "0x80023330",
+      "kind": "conditional",
+      "visits": 0,
+      "transfers": {},
+      "guard_visits": {
+        "0x80023328": 0,
+        "0x8002336c": 0
+      }
+    },
+    {
+      "site": "0x800263d4",
+      "kind": "conditional",
+      "visits": 0,
+      "transfers": {},
+      "guard_visits": {
+        "0x800263b0": 0
+      }
+    },
+    {
+      "site": "0x80026410",
+      "kind": "conditional",
+      "visits": 0,
+      "transfers": {},
+      "guard_visits": {
+        "0x800263e4": 0
+      }
+    },
+    {
+      "site": "0x800264ac",
+      "kind": "conditional",
+      "visits": 0,
+      "transfers": {},
+      "guard_visits": {
+        "0x80026498": 0
+      }
+    },
+    {
+      "site": "0x80026874",
+      "kind": "conditional",
+      "visits": 0,
+      "transfers": {},
+      "guard_visits": {
+        "0x80026854": 0
+      }
+    },
+    {
+      "site": "0x80027cf8",
+      "kind": "conditional",
+      "visits": 0,
+      "transfers": {},
+      "guard_visits": {
+        "0x80027ce4": 0
+      }
+    },
+    {
+      "site": "0x80028388",
+      "kind": "conditional",
+      "visits": 0,
+      "transfers": {},
+      "guard_visits": {
+        "0x80028370": 0
+      }
+    },
+    {
+      "site": "0x80028b20",
+      "kind": "conditional",
+      "visits": 0,
+      "transfers": {},
+      "guard_visits": {
+        "0x80028b08": 0
+      }
+    },
+    {
+      "site": "0x80029538",
+      "kind": "conditional",
+      "visits": 0,
+      "transfers": {},
+      "guard_visits": {
+        "0x8002950c": 0
+      }
+    },
+    {
+      "site": "0x8002c8cc",
+      "kind": "external",
+      "visits": 0,
+      "transfers": {},
+      "guard_visits": {}
+    },
+    {
+      "site": "0x80032334",
+      "kind": "external",
+      "visits": 0,
+      "transfers": {},
+      "guard_visits": {}
+    },
+    {
+      "site": "0x80034a08",
+      "kind": "conditional",
+      "visits": 0,
+      "transfers": {},
+      "guard_visits": {
+        "0x80034a00": 0
+      }
+    },
+    {
+      "site": "0x80035234",
+      "kind": "conditional",
+      "visits": 0,
+      "transfers": {},
+      "guard_visits": {
+        "0x80035204": 0
+      }
+    },
+    {
+      "site": "0x80039790",
+      "kind": "conditional",
+      "visits": 0,
+      "transfers": {},
+      "guard_visits": {
+        "0x80039770": 0
+      }
+    },
+    {
+      "site": "0x80044018",
+      "kind": "conditional",
+      "visits": 0,
+      "transfers": {},
+      "guard_visits": {
+        "0x8004400c": 0
+      }
+    },
+    {
+      "site": "0x80045668",
+      "kind": "conditional",
+      "visits": 0,
+      "transfers": {},
+      "guard_visits": {
+        "0x8004565c": 0
+      }
+    },
+    {
+      "site": "0x80047b18",
+      "kind": "conditional",
+      "visits": 0,
+      "transfers": {},
+      "guard_visits": {
+        "0x80047b0c": 0
+      }
+    },
+    {
+      "site": "0x80047c98",
+      "kind": "conditional",
+      "visits": 0,
+      "transfers": {},
+      "guard_visits": {
+        "0x80047c88": 0
+      }
+    },
+    {
+      "site": "0x8004825c",
+      "kind": "conditional",
+      "visits": 0,
+      "transfers": {},
+      "guard_visits": {
+        "0x80048254": 364
+      }
+    },
+    {
+      "site": "0x800482b0",
+      "kind": "conditional",
+      "visits": 0,
+      "transfers": {},
+      "guard_visits": {
+        "0x8004829c": 100
+      }
+    },
+    {
+      "site": "0x80048380",
+      "kind": "conditional",
+      "visits": 0,
+      "transfers": {},
+      "guard_visits": {
+        "0x80048378": 364
+      }
+    },
+    {
+      "site": "0x8004844c",
+      "kind": "conditional",
+      "visits": 0,
+      "transfers": {},
+      "guard_visits": {
+        "0x80048438": 100
+      }
+    },
+    {
+      "site": "0x80048bc0",
+      "kind": "conditional",
+      "visits": 0,
+      "transfers": {},
+      "guard_visits": {
+        "0x80048bac": 15494
+      }
+    },
+    {
+      "site": "0x8004e75c",
+      "kind": "conditional",
+      "visits": 0,
+      "transfers": {},
+      "guard_visits": {
+        "0x8004e744": 0
+      }
+    },
+    {
+      "site": "0x800506c4",
+      "kind": "conditional",
+      "visits": 0,
+      "transfers": {},
+      "guard_visits": {
+        "0x800506b4": 0
+      }
+    },
+    {
+      "site": "0x800561a0",
+      "kind": "conditional",
+      "visits": 0,
+      "transfers": {},
+      "guard_visits": {
+        "0x8005618c": 0
+      }
+    },
+    {
+      "site": "0x80057908",
+      "kind": "conditional",
+      "visits": 0,
+      "transfers": {},
+      "guard_visits": {
+        "0x800578f4": 0
+      }
+    },
+    {
+      "site": "0x80069b00",
+      "kind": "conditional",
+      "visits": 0,
+      "transfers": {},
+      "guard_visits": {
+        "0x80069af8": 0
+      }
+    },
+    {
+      "site": "0x8008fab4",
+      "kind": "conditional",
+      "visits": 0,
+      "transfers": {},
+      "guard_visits": {
+        "0x8008f9f4": 0
+      }
+    },
+    {
+      "site": "0x8008faf8",
+      "kind": "conditional",
+      "visits": 0,
+      "transfers": {},
+      "guard_visits": {
+        "0x8008f9f4": 0
+      }
+    },
+    {
+      "site": "0x8008fb10",
+      "kind": "conditional",
+      "visits": 0,
+      "transfers": {},
+      "guard_visits": {
+        "0x8008f9f4": 0
+      }
+    },
+    {
+      "site": "0x80098af4",
+      "kind": "constructor-end",
+      "visits": 0,
+      "transfers": {},
+      "guard_visits": {}
+    }
+  ],
+  "transfers": [
+    {
+      "site": "0xca5c",
+      "target": "0x8000cd74",
+      "link": false,
+      "count": 1
+    },
+    {
+      "site": "0x800051cc",
+      "target": "0x80005214",
+      "link": false,
+      "count": 45
+    },
+    {
+      "site": "0x800051cc",
+      "target": "0x80005388",
+      "link": false,
+      "count": 5
+    },
+    {
+      "site": "0x8000c92c",
+      "target": "0xc930",
+      "link": false,
+      "count": 1
+    },
+    {
+      "site": "0x8000f894",
+      "target": "0x8000f898",
+      "link": false,
+      "count": 12
+    },
+    {
+      "site": "0x8000f894",
+      "target": "0x800124ac",
+      "link": false,
+      "count": 14
+    },
+    {
+      "site": "0x8000f894",
+      "target": "0x800124f0",
+      "link": false,
+      "count": 9
+    },
+    {
+      "site": "0x8000f894",
+      "target": "0x80012544",
+      "link": false,
+      "count": 3
+    },
+    {
+      "site": "0x8000f894",
+      "target": "0x800125ec",
+      "link": false,
+      "count": 9
+    },
+    {
+      "site": "0x8000f894",
+      "target": "0x8001264c",
+      "link": false,
+      "count": 14
+    },
+    {
+      "site": "0x8000f894",
+      "target": "0x80012688",
+      "link": false,
+      "count": 25
+    },
+    {
+      "site": "0x8000f894",
+      "target": "0x800126e8",
+      "link": false,
+      "count": 1
+    },
+    {
+      "site": "0x8002c620",
+      "target": "0x8000d88c",
+      "link": true,
+      "count": 1
+    },
+    {
+      "site": "0x80048c28",
+      "target": "0x80048d0c",
+      "link": false,
+      "count": 540
+    },
+    {
+      "site": "0x80048c28",
+      "target": "0x80048d50",
+      "link": false,
+      "count": 540
+    },
+    {
+      "site": "0x80048c28",
+      "target": "0x80048d88",
+      "link": false,
+      "count": 540
+    },
+    {
+      "site": "0x80048c28",
+      "target": "0x80048da8",
+      "link": false,
+      "count": 540
+    },
+    {
+      "site": "0x80048c28",
+      "target": "0x80048dc0",
+      "link": false,
+      "count": 540
+    },
+    {
+      "site": "0x80048c28",
+      "target": "0x80048de0",
+      "link": false,
+      "count": 540
+    },
+    {
+      "site": "0x80048c28",
+      "target": "0x80048df8",
+      "link": false,
+      "count": 540
+    },
+    {
+      "site": "0x80049a18",
+      "target": "0x8000580c",
+      "link": true,
+      "count": 2496
+    },
+    {
+      "site": "0x8004f088",
+      "target": "0x8004f08c",
+      "link": false,
+      "count": 8268
+    },
+    {
+      "site": "0x8004f088",
+      "target": "0x8004f17c",
+      "link": false,
+      "count": 1859
+    },
+    {
+      "site": "0x8004f088",
+      "target": "0x8004f1d4",
+      "link": false,
+      "count": 3856
+    },
+    {
+      "site": "0x8004f088",
+      "target": "0x8004f214",
+      "link": false,
+      "count": 100
+    },
+    {
+      "site": "0x800533f8",
+      "target": "0x800533fc",
+      "link": false,
+      "count": 5
+    },
+    {
+      "site": "0x800533f8",
+      "target": "0x800534b4",
+      "link": false,
+      "count": 45
+    },
+    {
+      "site": "0x8005f164",
+      "target": "0x80047710",
+      "link": true,
+      "count": 50
+    },
+    {
+      "site": "0x8005f4ac",
+      "target": "0x80047710",
+      "link": true,
+      "count": 50
+    },
+    {
+      "site": "0x8005f65c",
+      "target": "0x8005fa18",
+      "link": false,
+      "count": 14158
+    },
+    {
+      "site": "0x8005f65c",
+      "target": "0x8005fb6c",
+      "link": false,
+      "count": 68
+    },
+    {
+      "site": "0x8005f65c",
+      "target": "0x8005fb80",
+      "link": false,
+      "count": 17693
+    },
+    {
+      "site": "0x8005f65c",
+      "target": "0x8005fbd0",
+      "link": false,
+      "count": 13
+    },
+    {
+      "site": "0x8005f65c",
+      "target": "0x8005fbec",
+      "link": false,
+      "count": 30
+    },
+    {
+      "site": "0x8005f65c",
+      "target": "0x80060034",
+      "link": false,
+      "count": 50
+    },
+    {
+      "site": "0x8005f65c",
+      "target": "0x80060800",
+      "link": false,
+      "count": 4707
+    },
+    {
+      "site": "0x80061634",
+      "target": "0x800471a8",
+      "link": true,
+      "count": 50
+    },
+    {
+      "site": "0x80061648",
+      "target": "0x800471a8",
+      "link": true,
+      "count": 50
+    },
+    {
+      "site": "0x80084490",
+      "target": "0x80084868",
+      "link": false,
+      "count": 1
+    },
+    {
+      "site": "0x80084490",
+      "target": "0x80084880",
+      "link": false,
+      "count": 1
+    },
+    {
+      "site": "0x80086cc4",
+      "target": "0x80080b68",
+      "link": true,
+      "count": 78
+    },
+    {
+      "site": "0x80086ddc",
+      "target": "0x80086f94",
+      "link": false,
+      "count": 16
+    },
+    {
+      "site": "0x80086ddc",
+      "target": "0x80087510",
+      "link": false,
+      "count": 2
+    }
+  ],
+  "physical_steps": 76,
+  "distinct_text_pcs": 15307,
+  "module_sha256": "6972ef2d3be5695970e26ec00ac9bc7f3fb87742e0a4a7efbe4cd13e72a5d6ac",
+  "wall_seconds": 54.752512
+}

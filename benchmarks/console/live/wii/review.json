@@ -200,5 +200,67 @@
       "result": "conditional",
       "evidence": "wii/checks.json"
     }
+  ],
+  "additional": [
+    {
+      "site": "0x80048c28",
+      "target": "0x80048d0c",
+      "result": "in_image",
+      "evidence": "wii/cold.json"
+    },
+    {
+      "site": "0x80048c28",
+      "target": "0x80048d50",
+      "result": "in_image",
+      "evidence": "wii/cold.json"
+    },
+    {
+      "site": "0x80048c28",
+      "target": "0x80048d88",
+      "result": "in_image",
+      "evidence": "wii/cold.json"
+    },
+    {
+      "site": "0x80048c28",
+      "target": "0x80048da8",
+      "result": "in_image",
+      "evidence": "wii/cold.json"
+    },
+    {
+      "site": "0x80048c28",
+      "target": "0x80048dc0",
+      "result": "in_image",
+      "evidence": "wii/cold.json"
+    },
+    {
+      "site": "0x8004f088",
+      "target": "0x8004f214",
+      "result": "in_image",
+      "evidence": "wii/cold.json"
+    },
+    {
+      "site": "0x8005f65c",
+      "target": "0x8005fa18",
+      "result": "in_image",
+      "evidence": "wii/cold.json"
+    },
+    {
+      "site": "0x8005f65c",
+      "target": "0x8005fb6c",
+      "result": "in_image",
+      "evidence": "wii/cold.json"
+    },
+    {
+      "site": "0x8005f65c",
+      "target": "0x8005fbd0",
+      "result": "in_image",
+      "evidence": "wii/cold.json"
+    },
+    {
+      "site": "0x8005f65c",
+      "target": "0x8005fbec",
+      "result": "in_image",
+      "evidence": "wii/cold.json"
+    }
   ]
 }

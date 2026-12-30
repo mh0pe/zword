@@ -1,22 +1,22 @@
 {
   "platform": "wii",
   "sha256": "c1787aa5410f0a66d03bd2eee3e20375d4eb5d755267ec05ebc97d5a18d8c57b",
-  "nodes": 145832,
+  "nodes": 145877,
   "previous_bound": 229,
   "added_sites": 0,
   "previous_open_now_bound": 0,
   "sites": 268,
   "bound": 229,
   "remaining": 39,
-  "added_pairs": 0,
+  "added_pairs": 10,
   "gaps": {},
   "differential": {
     "controlled_sites": 268,
-    "recorded_pairs": 523,
+    "recorded_pairs": 533,
     "link_changes": 446,
     "delay_slots": 0,
     "delay_stores": 0,
     "controlled_target": "0x80004700",
-    "states_sha256": "3a30d56ed3100130edd2f74db36519f89ec8f93078ce35b9605519b8cb321891"
+    "states_sha256": "b472e8a056db9ef0e60160a48273ce3063ad8950e1c7250dfdfdc6d0723cbcb5"
   }
 }
