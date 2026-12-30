@@ -19,3 +19,5 @@ python3 "$d/objects.py" "$xbe" "$previous_build" "$out"
 cmp "$out/xbox.json" "$d/xbox.json"
 cmp "$out/observations.json" "$d/observations.json"
 ```
+
+Two new state switches also match the earlier spill detector. The [range checks](spill.json) cover all 29 indices and both default branches. Starting one instruction later than objects.py, the independent detector must reproduce the exact archived results plus these 17 distinct pairs. The ledger counts each pair once.

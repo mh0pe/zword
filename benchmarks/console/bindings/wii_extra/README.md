@@ -21,7 +21,7 @@ gameplay reachability or that the set of possible targets is complete.
 
 ## Unresolved conditional branches
 
-An additional diagnostic run on the same DOL checked bypass paths. These
+The same script checks four bypass paths on the original DOL. The [guard records](wii-checks.json) include the start, controlling branch and observed successor. A return to zero ends the empty device test. These
 trials are separate from the two recorded transfers. No bypass counts as a
 recovered target.
 

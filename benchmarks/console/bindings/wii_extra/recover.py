@@ -117,9 +117,46 @@ def recover(k,path):
         check(get(3)==obj and get(4)==4 and word(obj+0x48)==0,"disconnect")
         dispatch(0x1f428,target,"controller",producer=BASE+0x1df1c,store=BASE+0x21600,
                  start=BASE+0x1f3a0,slot=44)
+    # A diagnostic may establish a particular bypass but cannot supply
+    # an edge. Retain the actual sequence through its controlling branch.
+    skips = []
+    def skipped(pc, case, start, last, guard):
+        trace.clear()
+        run(start,last)
+        check(BASE+pc not in trace and trace[-1]==BASE+guard,"guard")
+        skips.append(dict(site=hex(BASE+pc),case=case,start=hex(BASE+start),
+                          guard=hex(BASE+guard),next_pc=hex(BASE+last),steps=len(trace)))
+
+    reset()
+    run(0x4108,0x4118)
+    check(get(13)+0x20c==0x8045de2c and word(get(13)+0x20c)==0,"cold slot")
+    put(4,0x14)
+    # LR is zero, so beqlr terminates the run at the emulator stop address.
+    skipped(0x1ce84,"empty device slot",0x1ce4c,-BASE,0x1ce78)
+    check(get(9)==0,"device load")
+
+    for queued in (False, True):
+        reset()
+        put(31,obj)
+        if queued:
+            data(obj+12,args)
+            skipped(0x23330,"request without callback",0x23300,0x23370,0x2336c)
+            check(get(30)==args and word(args+16)==0 and
+                  m.reg_read(p.UC_PPC_REG_CTR)==0,"request")
+        else:
+            skipped(0x23330,"empty queue",0x23300,0x2337c,0x23328)
+            check(get(30)==0,"queue")
+
+    reset()
+    run(0x4ab4,0x1d834)
+    check(get(24)==0 and get(27)==0,"game poll arguments")
+    # Model a successful poll return. Preserve the caller's CR4 field.
+    put(3,0)
+    skipped(0x1d80c,"successful poll without callback",0x1d840,0x1d810,0x1d804)
+
     check(m.mem_read(low,high-low)==raw[hdr[0]:hdr[0]+hdr[36]],"modified guest code")
     check(path.read_bytes()==raw,"modified image")
-    return dict(sha256=digest,observations=rows)
+    return dict(sha256=digest,observations=rows,skips=skips)
 
 
 def main(image,output):

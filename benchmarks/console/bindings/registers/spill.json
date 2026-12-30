@@ -1,0 +1,16 @@
+{
+  "0x3cddb": {
+    "start": "0x3cdc5",
+    "base": "0x1dee00",
+    "indices": 12,
+    "unique": 7,
+    "default": "0x3d005"
+  },
+  "0x5a525": {
+    "start": "0x5a50f",
+    "base": "0x1df0f4",
+    "indices": 17,
+    "unique": 10,
+    "default": "0x5a6ad"
+  }
+}

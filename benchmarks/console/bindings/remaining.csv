@@ -33,11 +33,11 @@ gamecube,0x8007d190,bctrl,CTR,constructor-end,,../gaps/ppc/evidence.json
 wii,0x8000c92c,rfi,SRR0,physical,0xc930,boot.json
 wii,0x8000d810,bctrl,CTR,empty-destructor-list,,../gaps/ppc/evidence.json
 wii,0x8001ac94,bctrl,CTR,unverified,,
-wii,0x8001ce84,bctr,CTR,guard_skipped,zero BSS,wii_extra/README.md
-wii,0x8001d80c,bctrl,CTR,guard_skipped,null poll argument,wii_extra/README.md
+wii,0x8001ce84,bctr,CTR,guard_skipped,empty device slot,wii_extra/wii-checks.json
+wii,0x8001d80c,bctrl,CTR,guard_skipped,successful poll without callback,wii_extra/wii-checks.json
 wii,0x80022d98,bctrl,CTR,unverified,,
 wii,0x80023004,bctrl,CTR,unverified,,
-wii,0x80023330,bctrl,CTR,guard_skipped,queue,wii_extra/README.md
+wii,0x80023330,bctrl,CTR,guard_skipped,empty queue / request without callback,wii_extra/wii-checks.json
 wii,0x800263d4,bctr,CTR,unverified,,
 wii,0x80026410,bctr,CTR,unverified,,
 wii,0x800264ac,bctrl,CTR,unverified,,

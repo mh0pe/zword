@@ -23,5 +23,39 @@
       "start": 2147611552,
       "slot": 44
     }
+  ],
+  "skips": [
+    {
+      "site": "0x8001ce84",
+      "case": "empty device slot",
+      "start": "0x8001ce4c",
+      "guard": "0x8001ce78",
+      "next_pc": "0x0",
+      "steps": 5
+    },
+    {
+      "site": "0x80023330",
+      "case": "empty queue",
+      "start": "0x80023300",
+      "guard": "0x80023328",
+      "next_pc": "0x8002337c",
+      "steps": 11
+    },
+    {
+      "site": "0x80023330",
+      "case": "request without callback",
+      "start": "0x80023300",
+      "guard": "0x8002336c",
+      "next_pc": "0x80023370",
+      "steps": 18
+    },
+    {
+      "site": "0x8001d80c",
+      "case": "successful poll without callback",
+      "start": "0x8001d840",
+      "guard": "0x8001d804",
+      "next_pc": "0x8001d810",
+      "steps": 6
+    }
   ]
 }

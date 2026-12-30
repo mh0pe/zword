@@ -1,0 +1,55 @@
+{
+  "image": "10c7c715239ce10daca8679cd693af8e4f6867a40ab729269a05ff5cef50ab47",
+  "steps_per_triplet": 44681840,
+  "compile": "-O0 -std=c11 -fPIC",
+  "medians": {
+    "full": {
+      "binary_seconds": 4.75520543399989,
+      "index_seconds": 3.1559042005001174,
+      "ratio": 1.5067648229773043
+    },
+    "input_and_steps": {
+      "binary_seconds": 4.247895225499633,
+      "index_seconds": 2.888396361499872,
+      "ratio": 1.4706760062853033
+    }
+  },
+  "samples": {
+    "binary": [
+      {
+        "full": 4.760188652000579,
+        "input_and_steps": 4.249150452998947
+      },
+      {
+        "full": 4.830067735000739,
+        "input_and_steps": 4.313713019000716
+      },
+      {
+        "full": 4.750222215999202,
+        "input_and_steps": 4.246639998000319
+      },
+      {
+        "full": 4.723537775000295,
+        "input_and_steps": 4.220893202000298
+      }
+    ],
+    "index": [
+      {
+        "full": 3.1511067670007833,
+        "input_and_steps": 2.883990776999781
+      },
+      {
+        "full": 3.1285649659994306,
+        "input_and_steps": 2.8618678299999374
+      },
+      {
+        "full": 3.1607016339994516,
+        "input_and_steps": 2.892801945999963
+      },
+      {
+        "full": 3.194095298999855,
+        "input_and_steps": 2.9248287849995904
+      }
+    ]
+  }
+}

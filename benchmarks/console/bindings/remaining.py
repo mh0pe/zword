@@ -48,9 +48,12 @@ def index():
     for k, records in read(path).items():
         for r in records["excluded"]:
             add(k, r["site"], r["type"], hex(r["target"]) if "target" in r else "", path)
-    for pc, detail in [(0x8001ce84, "zero BSS"), (0x80023330, "queue"),
-                       (0x8001d80c, "null poll argument")]:
-        add("wii", pc, "guard_skipped", detail, "wii_extra/README.md")
+    path = "wii_extra/wii-checks.json"
+    cases = {}
+    for r in read(path)["skips"]:
+        cases.setdefault(r["site"], []).append(r["case"])
+    for pc, details in cases.items():
+        add("wii", pc, "guard_skipped", " / ".join(details), path)
     return evidence
 
 

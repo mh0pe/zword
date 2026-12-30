@@ -7,6 +7,7 @@ from pathlib import Path
 import unittest
 import io
 import tempfile
+import statistics
 from hashlib import sha256
 
 import profiles
@@ -243,6 +244,49 @@ class Bindings(unittest.TestCase):
                 self.assertGreater(row["steps"], 0)
             self.assertEqual({(r["site"], r["target"], r["kind"])
                               for r in extra["observations"]}, manifest(group, platform))
+
+    def test_wii_guards(self):
+        skips = read("wii_extra/wii-checks.json")["skips"]
+        self.assertCountEqual([r["site"] for r in skips],
+                              ["0x8001ce84", "0x80023330", "0x80023330", "0x8001d80c"])
+        for r in skips:
+            self.assertFalse(self.sites["wii"][int(r["site"], 16)]["targets"])
+            self.assertGreater(r["steps"], 0)
+            self.assertNotEqual(r["site"], r["next_pc"])
+            self.assertNotEqual(r["guard"], r["site"])
+
+    def test_xbox_replay(self):
+        prior = read(PRIOR / "xbox/play.json")
+
+        def strip_times(results):
+            return [{key: val for key, val in row.items()
+                     if key not in ("loop_seconds", "run_seconds")} for row in results]
+
+        for name in ("play", "tuned"):
+            observed = read(f"replay/{name}.json")
+            for key in ("image", "level", "device", "pre_enumerated"):
+                self.assertEqual(observed[key], prior[key])
+            self.assertEqual(strip_times(observed["results"]), strip_times(prior["results"]))
+            for case in observed["results"]:
+                self.assertEqual(case["bit_exact_samples"], 31)
+                self.assertEqual(case["dma"]["dma_verified"], 31)
+        timing = read("replay/timing.json")
+        self.assertEqual(timing["image"], prior["image"])
+        self.assertEqual(timing["steps_per_triplet"], sum(r["guest_steps"] for r in prior["results"]))
+        for field, values in timing["medians"].items():
+            for mode in ("binary", "index"):
+                rows = timing["samples"][mode]
+                self.assertEqual(len(rows), 4)
+                self.assertEqual(values[mode+"_seconds"], statistics.median(r[field] for r in rows))
+            self.assertAlmostEqual(values["ratio"], values["binary_seconds"]/values["index_seconds"])
+        perf = read("replay/performance.json")
+        self.assertLessEqual(perf["selected_hits"], perf["total_hits"])
+        self.assertGreaterEqual(perf["selected_hits"], .98*perf["total_hits"])
+        for field, values in perf["medians"].items():
+            for mode in ("base", "tuned"):
+                rows = perf["samples"][mode]
+                self.assertEqual(len(rows), 3)
+                self.assertEqual(values[mode], statistics.median(r[field] for r in rows))
 
     def test_xbox_objects(self):
         for group, filename in (
