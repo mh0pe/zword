@@ -1,0 +1,712 @@
+{
+  "version": 1,
+  "platform": "xbox",
+  "sha256": "10c7c715239ce10daca8679cd693af8e4f6867a40ab729269a05ff5cef50ab47",
+  "edges": [
+    {
+      "site": 73990,
+      "target": 369728,
+      "kind": "call"
+    },
+    {
+      "site": 91727,
+      "target": 986144,
+      "kind": "call"
+    },
+    {
+      "site": 192745,
+      "target": 1048384,
+      "kind": "call"
+    },
+    {
+      "site": 192983,
+      "target": 1048624,
+      "kind": "call"
+    },
+    {
+      "site": 205513,
+      "target": 75648,
+      "kind": "call"
+    },
+    {
+      "site": 205513,
+      "target": 395344,
+      "kind": "call"
+    },
+    {
+      "site": 205513,
+      "target": 396864,
+      "kind": "call"
+    },
+    {
+      "site": 205513,
+      "target": 409024,
+      "kind": "call"
+    },
+    {
+      "site": 205513,
+      "target": 417616,
+      "kind": "call"
+    },
+    {
+      "site": 205561,
+      "target": 75648,
+      "kind": "call"
+    },
+    {
+      "site": 205561,
+      "target": 395344,
+      "kind": "call"
+    },
+    {
+      "site": 205561,
+      "target": 396864,
+      "kind": "call"
+    },
+    {
+      "site": 205561,
+      "target": 409024,
+      "kind": "call"
+    },
+    {
+      "site": 205561,
+      "target": 417616,
+      "kind": "call"
+    },
+    {
+      "site": 205853,
+      "target": 397536,
+      "kind": "call"
+    },
+    {
+      "site": 205853,
+      "target": 403024,
+      "kind": "call"
+    },
+    {
+      "site": 205853,
+      "target": 404976,
+      "kind": "call"
+    },
+    {
+      "site": 205853,
+      "target": 408624,
+      "kind": "call"
+    },
+    {
+      "site": 205853,
+      "target": 418000,
+      "kind": "call"
+    },
+    {
+      "site": 206021,
+      "target": 397488,
+      "kind": "call"
+    },
+    {
+      "site": 206021,
+      "target": 402928,
+      "kind": "call"
+    },
+    {
+      "site": 206021,
+      "target": 404896,
+      "kind": "call"
+    },
+    {
+      "site": 206021,
+      "target": 409696,
+      "kind": "call"
+    },
+    {
+      "site": 206021,
+      "target": 417824,
+      "kind": "call"
+    },
+    {
+      "site": 213819,
+      "target": 383008,
+      "kind": "call"
+    },
+    {
+      "site": 213819,
+      "target": 416864,
+      "kind": "call"
+    },
+    {
+      "site": 213919,
+      "target": 383008,
+      "kind": "call"
+    },
+    {
+      "site": 213919,
+      "target": 416864,
+      "kind": "call"
+    },
+    {
+      "site": 213997,
+      "target": 383008,
+      "kind": "call"
+    },
+    {
+      "site": 213997,
+      "target": 416864,
+      "kind": "call"
+    },
+    {
+      "site": 232498,
+      "target": 235456,
+      "kind": "call"
+    },
+    {
+      "site": 232540,
+      "target": 451312,
+      "kind": "call"
+    },
+    {
+      "site": 249307,
+      "target": 249309,
+      "kind": "jump"
+    },
+    {
+      "site": 249307,
+      "target": 249330,
+      "kind": "jump"
+    },
+    {
+      "site": 249307,
+      "target": 249403,
+      "kind": "jump"
+    },
+    {
+      "site": 249307,
+      "target": 249488,
+      "kind": "jump"
+    },
+    {
+      "site": 249307,
+      "target": 249504,
+      "kind": "jump"
+    },
+    {
+      "site": 249307,
+      "target": 249509,
+      "kind": "jump"
+    },
+    {
+      "site": 249307,
+      "target": 249861,
+      "kind": "jump"
+    },
+    {
+      "site": 249554,
+      "target": 430928,
+      "kind": "call"
+    },
+    {
+      "site": 329933,
+      "target": 410080,
+      "kind": "call"
+    },
+    {
+      "site": 369957,
+      "target": 369959,
+      "kind": "jump"
+    },
+    {
+      "site": 369957,
+      "target": 370015,
+      "kind": "jump"
+    },
+    {
+      "site": 369957,
+      "target": 370034,
+      "kind": "jump"
+    },
+    {
+      "site": 369957,
+      "target": 370053,
+      "kind": "jump"
+    },
+    {
+      "site": 369957,
+      "target": 370072,
+      "kind": "jump"
+    },
+    {
+      "site": 369957,
+      "target": 370091,
+      "kind": "jump"
+    },
+    {
+      "site": 369957,
+      "target": 370122,
+      "kind": "jump"
+    },
+    {
+      "site": 369957,
+      "target": 370141,
+      "kind": "jump"
+    },
+    {
+      "site": 369957,
+      "target": 370246,
+      "kind": "jump"
+    },
+    {
+      "site": 369957,
+      "target": 370349,
+      "kind": "jump"
+    },
+    {
+      "site": 486388,
+      "target": 487808,
+      "kind": "call"
+    },
+    {
+      "site": 500846,
+      "target": 455376,
+      "kind": "call"
+    },
+    {
+      "site": 501187,
+      "target": 455376,
+      "kind": "call"
+    },
+    {
+      "site": 501262,
+      "target": 455376,
+      "kind": "call"
+    },
+    {
+      "site": 501400,
+      "target": 455376,
+      "kind": "call"
+    },
+    {
+      "site": 501697,
+      "target": 455376,
+      "kind": "call"
+    },
+    {
+      "site": 501926,
+      "target": 455376,
+      "kind": "call"
+    },
+    {
+      "site": 501950,
+      "target": 455376,
+      "kind": "call"
+    },
+    {
+      "site": 508416,
+      "target": 455376,
+      "kind": "call"
+    },
+    {
+      "site": 653089,
+      "target": 580880,
+      "kind": "call"
+    },
+    {
+      "site": 653089,
+      "target": 581248,
+      "kind": "call"
+    },
+    {
+      "site": 654073,
+      "target": 654208,
+      "kind": "call"
+    },
+    {
+      "site": 741626,
+      "target": 757520,
+      "kind": "call"
+    },
+    {
+      "site": 741626,
+      "target": 757568,
+      "kind": "call"
+    },
+    {
+      "site": 751291,
+      "target": 757520,
+      "kind": "call"
+    },
+    {
+      "site": 751291,
+      "target": 757568,
+      "kind": "call"
+    },
+    {
+      "site": 751625,
+      "target": 757520,
+      "kind": "call"
+    },
+    {
+      "site": 751625,
+      "target": 757568,
+      "kind": "call"
+    },
+    {
+      "site": 752276,
+      "target": 757520,
+      "kind": "call"
+    },
+    {
+      "site": 752276,
+      "target": 757568,
+      "kind": "call"
+    },
+    {
+      "site": 752610,
+      "target": 757520,
+      "kind": "call"
+    },
+    {
+      "site": 752610,
+      "target": 757568,
+      "kind": "call"
+    },
+    {
+      "site": 753017,
+      "target": 757520,
+      "kind": "call"
+    },
+    {
+      "site": 753017,
+      "target": 757568,
+      "kind": "call"
+    },
+    {
+      "site": 753440,
+      "target": 757520,
+      "kind": "call"
+    },
+    {
+      "site": 753440,
+      "target": 757568,
+      "kind": "call"
+    },
+    {
+      "site": 753772,
+      "target": 757520,
+      "kind": "call"
+    },
+    {
+      "site": 753772,
+      "target": 757568,
+      "kind": "call"
+    },
+    {
+      "site": 754225,
+      "target": 757520,
+      "kind": "call"
+    },
+    {
+      "site": 754225,
+      "target": 757568,
+      "kind": "call"
+    },
+    {
+      "site": 754518,
+      "target": 757520,
+      "kind": "call"
+    },
+    {
+      "site": 754518,
+      "target": 757568,
+      "kind": "call"
+    },
+    {
+      "site": 963979,
+      "target": 863772,
+      "kind": "call"
+    },
+    {
+      "site": 967779,
+      "target": 1522576,
+      "kind": "call"
+    },
+    {
+      "site": 974710,
+      "target": 236272,
+      "kind": "call"
+    },
+    {
+      "site": 974793,
+      "target": 236272,
+      "kind": "call"
+    },
+    {
+      "site": 974940,
+      "target": 236272,
+      "kind": "call"
+    },
+    {
+      "site": 986088,
+      "target": 986144,
+      "kind": "call"
+    },
+    {
+      "site": 986127,
+      "target": 986144,
+      "kind": "call"
+    },
+    {
+      "site": 986180,
+      "target": 986224,
+      "kind": "call"
+    },
+    {
+      "site": 1208699,
+      "target": 91696,
+      "kind": "call"
+    },
+    {
+      "site": 1209957,
+      "target": 91696,
+      "kind": "call"
+    },
+    {
+      "site": 1210027,
+      "target": 91696,
+      "kind": "call"
+    },
+    {
+      "site": 1210215,
+      "target": 91696,
+      "kind": "call"
+    },
+    {
+      "site": 1210376,
+      "target": 91696,
+      "kind": "call"
+    },
+    {
+      "site": 1233633,
+      "target": 1234336,
+      "kind": "call"
+    },
+    {
+      "site": 1233844,
+      "target": 1234336,
+      "kind": "call"
+    },
+    {
+      "site": 1233873,
+      "target": 1234336,
+      "kind": "call"
+    },
+    {
+      "site": 1234100,
+      "target": 1234336,
+      "kind": "call"
+    },
+    {
+      "site": 1235803,
+      "target": 1234304,
+      "kind": "call"
+    },
+    {
+      "site": 1367848,
+      "target": 1692048,
+      "kind": "call"
+    },
+    {
+      "site": 1368015,
+      "target": 1692128,
+      "kind": "call"
+    },
+    {
+      "site": 1369084,
+      "target": 1692128,
+      "kind": "call"
+    },
+    {
+      "site": 1370300,
+      "target": 1692048,
+      "kind": "call"
+    },
+    {
+      "site": 1370431,
+      "target": 1692048,
+      "kind": "call"
+    },
+    {
+      "site": 1370563,
+      "target": 1692048,
+      "kind": "call"
+    },
+    {
+      "site": 1370633,
+      "target": 1692048,
+      "kind": "call"
+    },
+    {
+      "site": 1370716,
+      "target": 1692048,
+      "kind": "call"
+    },
+    {
+      "site": 1370800,
+      "target": 1692048,
+      "kind": "call"
+    },
+    {
+      "site": 1371021,
+      "target": 1692048,
+      "kind": "call"
+    },
+    {
+      "site": 1371125,
+      "target": 1692048,
+      "kind": "call"
+    },
+    {
+      "site": 1389364,
+      "target": 1692048,
+      "kind": "call"
+    },
+    {
+      "site": 1392635,
+      "target": 1692048,
+      "kind": "call"
+    },
+    {
+      "site": 1393642,
+      "target": 1692048,
+      "kind": "call"
+    },
+    {
+      "site": 1398181,
+      "target": 1398224,
+      "kind": "call"
+    },
+    {
+      "site": 1398637,
+      "target": 1692048,
+      "kind": "call"
+    },
+    {
+      "site": 1398694,
+      "target": 1692048,
+      "kind": "call"
+    },
+    {
+      "site": 1399122,
+      "target": 1692048,
+      "kind": "call"
+    },
+    {
+      "site": 1399183,
+      "target": 1692048,
+      "kind": "call"
+    },
+    {
+      "site": 1399286,
+      "target": 1692048,
+      "kind": "call"
+    },
+    {
+      "site": 1399550,
+      "target": 1692048,
+      "kind": "call"
+    },
+    {
+      "site": 1400533,
+      "target": 1692048,
+      "kind": "call"
+    },
+    {
+      "site": 1432673,
+      "target": 1207968,
+      "kind": "call"
+    },
+    {
+      "site": 1436507,
+      "target": 1207616,
+      "kind": "call"
+    },
+    {
+      "site": 1438941,
+      "target": 1207072,
+      "kind": "call"
+    },
+    {
+      "site": 1444722,
+      "target": 1207616,
+      "kind": "call"
+    },
+    {
+      "site": 1493333,
+      "target": 1208624,
+      "kind": "call"
+    },
+    {
+      "site": 1493395,
+      "target": 1207968,
+      "kind": "call"
+    },
+    {
+      "site": 1493572,
+      "target": 1209872,
+      "kind": "call"
+    },
+    {
+      "site": 1496183,
+      "target": 1207072,
+      "kind": "call"
+    },
+    {
+      "site": 1502135,
+      "target": 236272,
+      "kind": "call"
+    },
+    {
+      "site": 1508589,
+      "target": 236272,
+      "kind": "call"
+    },
+    {
+      "site": 1508693,
+      "target": 236272,
+      "kind": "call"
+    },
+    {
+      "site": 1508888,
+      "target": 986032,
+      "kind": "call"
+    },
+    {
+      "site": 1509331,
+      "target": 986032,
+      "kind": "call"
+    },
+    {
+      "site": 1679220,
+      "target": 1680576,
+      "kind": "call"
+    },
+    {
+      "site": 1680834,
+      "target": 1680841,
+      "kind": "jump"
+    },
+    {
+      "site": 1680834,
+      "target": 1680973,
+      "kind": "jump"
+    },
+    {
+      "site": 1680834,
+      "target": 1680986,
+      "kind": "jump"
+    },
+    {
+      "site": 1680834,
+      "target": 1680996,
+      "kind": "jump"
+    }
+  ]
+}

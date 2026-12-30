@@ -1,0 +1,568 @@
+{
+  "image": "10c7c715239ce10daca8679cd693af8e4f6867a40ab729269a05ff5cef50ab47",
+  "sites": {
+    "0xf5403": {
+      "slot": "0xd0",
+      "object": "video",
+      "value": "0x0",
+      "cxbx_states": 8,
+      "load": "0xf53e3",
+      "guard": "0xf53eb",
+      "result": "skipped",
+      "next_pc": "0xf540d"
+    },
+    "0xf5564": {
+      "slot": "0xfc",
+      "object": "video",
+      "value": "0x0",
+      "cxbx_states": 8,
+      "load": "0xf5559",
+      "guard": "0xf5561",
+      "result": "skipped",
+      "next_pc": "0xf556f"
+    },
+    "0xf5591": {
+      "slot": "0xec",
+      "object": "video",
+      "value": "0x0",
+      "cxbx_states": 8,
+      "load": "0xf5586",
+      "guard": "0xf558e",
+      "result": "skipped",
+      "next_pc": "0xf5559"
+    },
+    "0xf5600": {
+      "slot": "0xec",
+      "object": "video",
+      "value": "0x0",
+      "cxbx_states": 8,
+      "load": "0xf55f5",
+      "guard": "0xf55fd",
+      "result": "skipped",
+      "next_pc": "0xf5612"
+    },
+    "0xf5d91": {
+      "slot": "0x100",
+      "object": "video",
+      "value": "0x0",
+      "cxbx_states": 8,
+      "load": "0xf5d85",
+      "guard": "0xf5d8d",
+      "result": "skipped",
+      "next_pc": "0xf5d9f"
+    },
+    "0xf5daa": {
+      "slot": "0xf0",
+      "object": "video",
+      "value": "0x0",
+      "cxbx_states": 8,
+      "load": "0xf5d9f",
+      "guard": "0xf5da7",
+      "result": "skipped",
+      "next_pc": "0xf5d84"
+    },
+    "0xf6065": {
+      "slot": "0x10",
+      "object": "video",
+      "value": "0x0",
+      "cxbx_states": 8,
+      "load": "0xf605b",
+      "guard": "0xf6060",
+      "result": "skipped",
+      "next_pc": "0xf6072"
+    },
+    "0xf6743": {
+      "slot": "0x1c",
+      "object": "video",
+      "value": "0x0",
+      "cxbx_states": 8,
+      "load": "0xf673a",
+      "guard": "0xf673f",
+      "result": "skipped",
+      "next_pc": "0xf6762"
+    },
+    "0xf6f87": {
+      "slot": "0x120",
+      "object": "video",
+      "value": "0x0",
+      "result": "skipped",
+      "guard": "0xf6f32",
+      "next_pc": "0xf6f9a"
+    },
+    "0xf706e": {
+      "slot": "0xa8",
+      "object": "video",
+      "value": "0x0",
+      "cxbx_states": 8,
+      "load": "0xf7061",
+      "guard": "0xf7069",
+      "result": "skipped",
+      "next_pc": "0xf7097"
+    },
+    "0xf708e": {
+      "slot": "0xb0",
+      "object": "video",
+      "value": "0x0",
+      "cxbx_states": 8,
+      "load": "0xf7081",
+      "guard": "0xf7089",
+      "result": "skipped",
+      "next_pc": "0xf70a6"
+    },
+    "0xf7476": {
+      "slot": "0xd4",
+      "object": "video",
+      "value": "0x0",
+      "cxbx_states": 8,
+      "load": "0xf7469",
+      "guard": "0xf7471",
+      "result": "skipped",
+      "next_pc": "0xf74dc"
+    },
+    "0xf74c3": {
+      "slot": "0x2c",
+      "object": "video",
+      "value": "0x0",
+      "cxbx_states": 8,
+      "load": "0xf74b6",
+      "guard": "0xf74bb",
+      "result": "skipped",
+      "next_pc": "0xf743a"
+    },
+    "0xf768f": {
+      "slot": "0x58",
+      "object": "video",
+      "value": "0x0",
+      "cxbx_states": 8,
+      "load": "0xf7686",
+      "guard": "0xf768b",
+      "result": "skipped",
+      "next_pc": "0xf7694"
+    },
+    "0xf772a": {
+      "slot": "0x84",
+      "object": "video",
+      "value": "0x0",
+      "cxbx_states": 8,
+      "load": "0xf771e",
+      "guard": "0xf7726",
+      "result": "skipped",
+      "next_pc": "0xf772f"
+    },
+    "0xf775c": {
+      "slot": "0xb0",
+      "object": "video",
+      "value": "0x0",
+      "cxbx_states": 8,
+      "load": "0xf7751",
+      "guard": "0xf7759",
+      "result": "skipped",
+      "next_pc": "0xf776d"
+    },
+    "0xf779a": {
+      "slot": "0xd8",
+      "object": "video",
+      "value": "0x0",
+      "cxbx_states": 8,
+      "load": "0xf778f",
+      "guard": "0xf7797",
+      "result": "skipped",
+      "next_pc": "0xf77ab"
+    },
+    "0xf78dc": {
+      "slot": "0x2c",
+      "object": "video",
+      "value": "0x0",
+      "cxbx_states": 8,
+      "load": "0xf78d3",
+      "guard": "0xf78d8",
+      "result": "skipped",
+      "next_pc": "0xf78a0"
+    },
+    "0xf7936": {
+      "slot": "0x120",
+      "object": "video",
+      "value": "0x0",
+      "load": "0xf78fc",
+      "guard": "0xf7904",
+      "result": "skipped",
+      "next_pc": "0xf793b"
+    },
+    "0xf7a1e": {
+      "slot": "0x60",
+      "object": "video",
+      "value": "0x0",
+      "cxbx_states": 8,
+      "load": "0xf7a11",
+      "guard": "0xf7a16",
+      "result": "skipped",
+      "next_pc": "0xf796e"
+    },
+    "0xf7a58": {
+      "slot": "0x64",
+      "object": "video",
+      "value": "0x0",
+      "cxbx_states": 8,
+      "load": "0xf7a4b",
+      "guard": "0xf7a50",
+      "result": "skipped",
+      "next_pc": "0xf79a2"
+    },
+    "0xf7a71": {
+      "slot": "0x54",
+      "object": "video",
+      "value": "0x0",
+      "cxbx_states": 8,
+      "load": "0xf7a68",
+      "guard": "0xf7a6d",
+      "result": "skipped",
+      "next_pc": "0xf7a76"
+    },
+    "0xf7cab": {
+      "slot": "0x74",
+      "object": "video",
+      "value": "0x0",
+      "cxbx_states": 8,
+      "load": "0xf7c9f",
+      "guard": "0xf7ca4",
+      "result": "skipped",
+      "next_pc": "0xf7cb0"
+    },
+    "0xf7d45": {
+      "slot": "0x64",
+      "object": "video",
+      "value": "0x0",
+      "cxbx_states": 8,
+      "load": "0xf7d38",
+      "guard": "0xf7d3d",
+      "result": "skipped",
+      "next_pc": "0xf7b42"
+    },
+    "0xf7dda": {
+      "slot": "0x20",
+      "object": "video",
+      "value": "0x13ede0",
+      "cxbx_states": 8,
+      "load": "0xf7dc8",
+      "guard": "0xf7dcd",
+      "result": "call"
+    },
+    "0xf7e36": {
+      "slot": "0x74",
+      "object": "video",
+      "value": "0x0",
+      "cxbx_states": 8,
+      "load": "0xf7e2a",
+      "guard": "0xf7e2f",
+      "result": "skipped",
+      "next_pc": "0xf7e3b"
+    },
+    "0xf82d6": {
+      "slot": "0x58",
+      "object": "video",
+      "value": "0x0",
+      "cxbx_states": 8,
+      "load": "0xf82cd",
+      "guard": "0xf82d2",
+      "result": "skipped",
+      "next_pc": "0xf82db"
+    },
+    "0xf8327": {
+      "slot": "0xb0",
+      "object": "video",
+      "value": "0x0",
+      "cxbx_states": 8,
+      "load": "0xf831c",
+      "guard": "0xf8324",
+      "result": "skipped",
+      "next_pc": "0xf832c"
+    },
+    "0xf84dd": {
+      "slot": "0x30",
+      "object": "video",
+      "value": "0x0",
+      "cxbx_states": 8,
+      "load": "0xf84d3",
+      "guard": "0xf84d8",
+      "result": "skipped",
+      "next_pc": "0xf84a0"
+    },
+    "0xf8a43": {
+      "slot": "0x38",
+      "object": "video",
+      "value": "0x0",
+      "cxbx_states": 8,
+      "load": "0xf8a3a",
+      "guard": "0xf8a3f",
+      "result": "skipped",
+      "next_pc": "0xf8a4d"
+    },
+    "0xf8f56": {
+      "slot": "0x64",
+      "object": "video",
+      "value": "0x0",
+      "cxbx_states": 8,
+      "load": "0xf8f4d",
+      "guard": "0xf8f52",
+      "result": "skipped",
+      "next_pc": "0xf8f5b"
+    },
+    "0xf8f9f": {
+      "slot": "0x68",
+      "object": "video",
+      "value": "0x0",
+      "cxbx_states": 8,
+      "load": "0xf8f96",
+      "guard": "0xf8f9b",
+      "result": "skipped",
+      "next_pc": "0xf8fa4"
+    },
+    "0xf90da": {
+      "slot": "0x88",
+      "object": "video",
+      "value": "0x17bf50",
+      "cxbx_states": 8,
+      "load": "0xf90b2",
+      "guard": "0xf90ba",
+      "result": "call"
+    },
+    "0xf91c5": {
+      "slot": "0x8c",
+      "object": "video",
+      "value": "0x17c060",
+      "cxbx_states": 8,
+      "result": "other-probe"
+    },
+    "0xf939b": {
+      "slot": "0x78",
+      "object": "video",
+      "value": "0x0",
+      "cxbx_states": 8,
+      "result": "skipped",
+      "guard": "0xf930f",
+      "next_pc": "0xf93a6"
+    },
+    "0xf9631": {
+      "slot": "0x7c",
+      "object": "video",
+      "value": "0x0",
+      "cxbx_states": 8,
+      "load": "0xf9627",
+      "guard": "0xf962c",
+      "result": "skipped",
+      "next_pc": "0xf9648"
+    },
+    "0xf975f": {
+      "slot": "0x80",
+      "object": "video",
+      "value": "0x0",
+      "cxbx_states": 8,
+      "load": "0xf9751",
+      "guard": "0xf9759",
+      "result": "skipped",
+      "next_pc": "0xf9769"
+    },
+    "0xf9781": {
+      "slot": "0x80",
+      "object": "video",
+      "value": "0x0",
+      "cxbx_states": 8,
+      "load": "0xf9774",
+      "guard": "0xf977c",
+      "result": "skipped",
+      "next_pc": "0xf9786"
+    },
+    "0xf984b": {
+      "slot": "0x80",
+      "object": "video",
+      "value": "0x0",
+      "cxbx_states": 8,
+      "load": "0xf983d",
+      "guard": "0xf9845",
+      "result": "skipped",
+      "next_pc": "0xf9855"
+    },
+    "0xf986d": {
+      "slot": "0x80",
+      "object": "video",
+      "value": "0x0",
+      "cxbx_states": 8,
+      "load": "0xf9860",
+      "guard": "0xf9868",
+      "result": "skipped",
+      "next_pc": "0xf9872"
+    },
+    "0xf9945": {
+      "slot": "0x94",
+      "object": "video",
+      "value": "0x0",
+      "cxbx_states": 8,
+      "load": "0xf9936",
+      "guard": "0xf993e",
+      "result": "skipped",
+      "next_pc": "0xf994a"
+    },
+    "0xf9984": {
+      "slot": "0x78",
+      "object": "video",
+      "value": "0x0",
+      "cxbx_states": 8,
+      "load": "0xf997a",
+      "guard": "0xf997f",
+      "result": "skipped",
+      "next_pc": "0xf9989"
+    },
+    "0xf9a19": {
+      "slot": "0x80",
+      "object": "video",
+      "value": "0x0",
+      "cxbx_states": 8,
+      "load": "0xf9a0b",
+      "guard": "0xf9a13",
+      "result": "skipped",
+      "next_pc": "0xf9a23"
+    },
+    "0xf9a3b": {
+      "slot": "0x80",
+      "object": "video",
+      "value": "0x0",
+      "cxbx_states": 8,
+      "load": "0xf9a2e",
+      "guard": "0xf9a36",
+      "result": "skipped",
+      "next_pc": "0xf9a40"
+    },
+    "0xf9a6d": {
+      "slot": "0x78",
+      "object": "video",
+      "value": "0x0",
+      "cxbx_states": 8,
+      "load": "0xf9a61",
+      "guard": "0xf9a66",
+      "result": "skipped",
+      "next_pc": "0xf9a72"
+    },
+    "0xf9acc": {
+      "slot": "0x80",
+      "object": "video",
+      "value": "0x0",
+      "cxbx_states": 8,
+      "load": "0xf9abe",
+      "guard": "0xf9ac6",
+      "result": "skipped",
+      "next_pc": "0xf9ad6"
+    },
+    "0xf9aee": {
+      "slot": "0x80",
+      "object": "video",
+      "value": "0x0",
+      "cxbx_states": 8,
+      "load": "0xf9ae1",
+      "guard": "0xf9ae9",
+      "result": "skipped",
+      "next_pc": "0xf9af3"
+    },
+    "0xf9b61": {
+      "slot": "0x64",
+      "object": "video",
+      "value": "0x0",
+      "cxbx_states": 8,
+      "load": "0xf9b58",
+      "guard": "0xf9b5d",
+      "result": "skipped",
+      "next_pc": "0xf9aff"
+    },
+    "0xf9c3d": {
+      "slot": "0xb8",
+      "object": "video",
+      "value": "0x0",
+      "cxbx_states": 8,
+      "result": "empty-slot",
+      "window_check": "0xf9c9b",
+      "window_rejected": "0xf9ca1"
+    },
+    "0xfa144": {
+      "slot": "0xf4",
+      "object": "video",
+      "value": "0x0",
+      "cxbx_states": 8,
+      "load": "0xfa139",
+      "guard": "0xfa141",
+      "result": "skipped",
+      "next_pc": "0xfa152"
+    },
+    "0xfa17e": {
+      "slot": "0x104",
+      "object": "video",
+      "value": "0x0",
+      "cxbx_states": 8,
+      "load": "0xfa172",
+      "guard": "0xfa17a",
+      "result": "skipped",
+      "next_pc": "0xfa183"
+    },
+    "0xfa2de": {
+      "slot": "0x118",
+      "object": "video",
+      "value": "0x0",
+      "cxbx_states": 8,
+      "load": "0xfa2d1",
+      "guard": "0xfa2d9",
+      "result": "skipped",
+      "next_pc": "0xfa2ea"
+    },
+    "0xfa365": {
+      "slot": "0x5c",
+      "object": "video",
+      "value": "0x0",
+      "cxbx_states": 8,
+      "load": "0xfa35c",
+      "guard": "0xfa361",
+      "result": "skipped",
+      "next_pc": "0xfa327"
+    },
+    "0xfb9db": {
+      "slot": "0xe8",
+      "object": "video",
+      "value": "0x17bf40",
+      "cxbx_states": 8,
+      "result": "other-probe"
+    },
+    "0xfba64": {
+      "slot": "0xe8",
+      "object": "video",
+      "value": "0x17bf40",
+      "cxbx_states": 8,
+      "result": "other-probe"
+    },
+    "0xfbb31": {
+      "slot": "0x27412c",
+      "object": "events",
+      "value": "0x0",
+      "load": "0xfbb21",
+      "guard": "0xfbb28",
+      "result": "skipped",
+      "next_pc": "0xfbb3e"
+    },
+    "0xfc947": {
+      "slot": "0xf4",
+      "object": "video",
+      "value": "0x0",
+      "cxbx_states": 8,
+      "load": "0xfc93c",
+      "guard": "0xfc944",
+      "result": "skipped",
+      "next_pc": "0xfc94c"
+    },
+    "0xfc98c": {
+      "slot": "0xf0",
+      "object": "video",
+      "value": "0x0",
+      "cxbx_states": 8,
+      "load": "0xfc981",
+      "guard": "0xfc989",
+      "result": "skipped",
+      "next_pc": "0xfc991"
+    }
+  }
+}

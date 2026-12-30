@@ -1,0 +1,38 @@
+[
+  {
+    "pc": "0x188142",
+    "operand": "dword ptr [eax + 0x70]",
+    "source": "horizontal advance",
+    "slot": "0x1fc960",
+    "target": "0x199460",
+    "hits": 1,
+    "kind": "call"
+  },
+  {
+    "pc": "0x18819f",
+    "operand": "dword ptr [eax + 0x70]",
+    "source": "vertical advance",
+    "slot": "0x1fc960",
+    "target": "0x199460",
+    "hits": 1,
+    "kind": "call"
+  },
+  {
+    "pc": "0x198a23",
+    "operand": "dword ptr [edi + 0x1f8]",
+    "source": "bhed lookup",
+    "slot": "0x80a0b0",
+    "target": "0x1974b0",
+    "hits": 1,
+    "kind": "call"
+  },
+  {
+    "pc": "0x1882a1",
+    "operand": "dword ptr [edx + 0x6c]",
+    "source": "SFNT strike metrics",
+    "slot": "0x1fc95c",
+    "target": "0x1993e0",
+    "kind": "call",
+    "start": "0x188295"
+  }
+]

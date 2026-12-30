@@ -160,6 +160,42 @@ pub(super) fn branch(arch: Target, img: &Image, pc: u32, path: &[u32]) -> Option
     }
 }
 
+// Include explicit, implicit and conditional writes, even to AL or AH
+// when tracking EAX. Any such write ends the search for an earlier load.
+fn writes_alias(
+    factory: &mut iced_x86::InstructionInfoFactory,
+    ins: &Instruction,
+    reg: Register,
+) -> bool {
+    use iced_x86::OpAccess;
+    factory.info(ins).used_registers().iter().any(|used| {
+        used.register().full_register32() == reg
+            && matches!(
+                used.access(),
+                OpAccess::Write
+                    | OpAccess::CondWrite
+                    | OpAccess::ReadWrite
+                    | OpAccess::ReadCondWrite
+            )
+    })
+}
+
+#[cfg(test)]
+#[test]
+fn import_register_clobbers() {
+    let mut info = iced_x86::InstructionInfoFactory::new();
+    let mut writes = |bytes: &[u8], reg| {
+        let ins = Decoder::new(32, bytes, DecoderOptions::NONE).decode();
+        assert!(!ins.is_invalid());
+        writes_alias(&mut info, &ins, reg)
+    };
+    assert!(writes(&[0xb4, 0xff], Register::EAX)); // mov ah, 0xff
+    assert!(writes(&[0x0f, 0x44, 0xf2], Register::ESI)); // cmovz esi, edx
+    assert!(writes(&[0xf7, 0xe1], Register::EDX)); // mul ecx
+    assert!(!writes(&[0x89, 0x3e], Register::EDI)); // mov [esi], edi
+    assert!(!writes(&[0xff, 0xd3], Register::EBX)); // call ebx
+}
+
 /// Detect a pointer fetched from a verified kernel import. Even a perfectly
 /// contiguous load sequence can have a second entry in the middle (a loop),
 /// so this only enables a guarded runtime alternative. Never substitute the
@@ -178,53 +214,95 @@ pub(super) fn register_import(
     if reg == Register::ESP || gpr(reg).is_none() {
         return None;
     }
-    let mut at = pc;
-    for (&p, n) in code.range(..pc).rev().take(16) {
-        if n.next != at || !matches!(n.step.flow, Flow::Next) {
-            return None;
+    // A cdecl/stdcall/fastcall callee preserves these four registers.
+    let saved = matches!(
+        reg,
+        Register::EBX | Register::EBP | Register::ESI | Register::EDI
+    );
+    // Follow real intra-procedural edges. Loops can have a backward edge
+    // and padding can separate two basic blocks. Do not infer fallthrough
+    // from the previous address in the map.
+    let mut predecessors = BTreeMap::<u32, Vec<u32>>::new();
+    for (&p, n) in code.range(..pc).rev().take(256) {
+        let mut add = |to| predecessors.entry(to).or_default().push(p);
+        match n.step.flow {
+            Flow::Next => add(n.next),
+            Flow::Call(_) | Flow::IndirectCall(_) | Flow::Service(_) if saved => add(n.next),
+            Flow::Branch(_, target) => {
+                if n.taken != Some(false) {
+                    add(target);
+                }
+                if n.taken != Some(true) {
+                    add(n.next);
+                }
+            }
+            Flow::Jump(target) => add(target),
+            _ => {}
         }
-        at = p;
-        let ins = decode(img, p)?;
-        if matches!(ins.mnemonic(), Mnemonic::Push | Mnemonic::Nop) {
-            continue;
+    }
+    let mut pending = std::collections::VecDeque::from([pc]);
+    let mut info = iced_x86::InstructionInfoFactory::new();
+    // Find a path to a reaching definition. Other entries and ABI
+    // violations are handled by the live slot and token guard.
+    while let Some(at) = pending.pop_front() {
+        for p in predecessors.remove(&at).unwrap_or_default() {
+            let Some(ins) = decode(img, p) else { continue };
+            if !writes_alias(&mut info, &ins, reg) {
+                pending.push_back(p);
+                continue;
+            }
+            if let Some(alias) = import_load(img, tables, code[&pc].next, &call, &ins) {
+                return Some(alias);
+            }
         }
-        if ins.mnemonic() != Mnemonic::Mov
-            || ins.op0_register() != reg
-            || ins.op1_kind() != OpKind::Memory
-            || ins.memory_base() != Register::None
-            || ins.memory_index() != Register::None
-            || matches!(ins.segment_prefix(), Register::FS | Register::GS)
-        {
-            return None;
-        }
-        let slot = ins.memory_displacement32();
-        let token = u32::from_le_bytes(tables.bytes(slot)?.get(..4)?.try_into().ok()?);
-        let mut handler = Step {
-            len: call.len() as u32,
-            c: String::new(),
-            flow: Flow::Next,
-            reads: 0,
-            writes: 0,
-        };
-        xbox::annotate_slot(img, slot, false, &mut handler);
-        let Flow::Service(name) = handler.flow else {
-            return None;
-        };
-        let ordinal = name
-            .strip_prefix("xboxkrnl!")?
-            .split_once(':')?
-            .0
-            .parse::<u32>()
-            .ok()?;
-        if token != (0x80000000 | ordinal) {
-            return None;
-        }
-        let next = code[&pc].next;
-        let guard = format!(
-            "if(zdst=={token}u && rd32(s,{slot}u)==zdst){{ {} s->pc={next}u;break; }}",
-            handler.c
-        );
-        return Some(((p, slot, token, name), guard));
     }
     None
+}
+
+fn import_load(
+    img: &Image,
+    tables: &Image,
+    next: u32,
+    call: &Instruction,
+    ins: &Instruction,
+) -> Option<((u32, u32, u32, String), String)> {
+    let reg = call.op0_register();
+    let p = ins.ip32();
+    if ins.mnemonic() != Mnemonic::Mov
+        || ins.op0_register() != reg
+        || ins.op1_kind() != OpKind::Memory
+        || ins.memory_base() != Register::None
+        || ins.memory_index() != Register::None
+        || matches!(ins.segment_prefix(), Register::FS | Register::GS)
+    {
+        return None;
+    }
+    let slot = ins.memory_displacement32();
+    let token = u32::from_le_bytes(tables.bytes(slot)?.get(..4)?.try_into().ok()?);
+    let mut handler = Step {
+        len: call.len() as u32,
+        c: String::new(),
+        flow: Flow::Next,
+        reads: 0,
+        writes: 0,
+    };
+    xbox::annotate_slot(img, slot, false, &mut handler);
+    let Flow::Service(name) = handler.flow else {
+        return None;
+    };
+    let ordinal = name
+        .strip_prefix("xboxkrnl!")?
+        .split_once(':')?
+        .0
+        .parse::<u32>()
+        .ok()?;
+    if token != (0x80000000 | ordinal) {
+        return None;
+    }
+
+    let guard = format!(
+        "if(zdst=={token}u && rd32(s,{slot}u)==zdst){{ {} s->pc={next}u;break; }}",
+        handler.c
+    );
+    Some(((p, slot, token, name), guard))
 }

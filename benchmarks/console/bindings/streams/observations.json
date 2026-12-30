@@ -1,0 +1,92 @@
+[
+  {
+    "pc": "0xa6b68",
+    "operand": "eax",
+    "source": "ov_open_callbacks seek",
+    "slot": "0x1c00188",
+    "target": "0x33e30",
+    "start": "0x33233",
+    "kind": "call",
+    "field": "0x2109e8",
+    "args": [
+      "0x620000",
+      "0x0",
+      "0x0",
+      "0x1"
+    ]
+  },
+  {
+    "pc": "0xa8606",
+    "operand": "eax",
+    "source": "ov_open_callbacks seek",
+    "slot": "0x6102c4",
+    "target": "0x33e30",
+    "start": "0xa85d3",
+    "kind": "call",
+    "field": "0x2109e8",
+    "args": [
+      "0x620000",
+      "0x1",
+      "0x0",
+      "0x0"
+    ]
+  },
+  {
+    "pc": "0xac125",
+    "operand": "eax",
+    "source": "ov_open_callbacks seek",
+    "slot": "0x6102c4",
+    "target": "0x33e30",
+    "start": "0xac0e9",
+    "kind": "call",
+    "field": "0x2109e8",
+    "args": [
+      "0x620000",
+      "0x0",
+      "0x0",
+      "0x2"
+    ]
+  },
+  {
+    "pc": "0xac136",
+    "operand": "eax",
+    "source": "ov_open_callbacks tell",
+    "slot": "0x6102cc",
+    "target": "0x33f40",
+    "start": "0xac127",
+    "kind": "call",
+    "field": "0x2109f0",
+    "args": [
+      "0x620000"
+    ]
+  },
+  {
+    "pc": "0xad1f9",
+    "operand": "eax",
+    "source": "ov_open_callbacks read",
+    "slot": "0x6102c0",
+    "target": "0x33da0",
+    "start": "0xad1d1",
+    "kind": "call",
+    "field": "0x2109e4",
+    "args": [
+      "0x800008",
+      "0x1",
+      "0x800",
+      "0x620000"
+    ]
+  },
+  {
+    "pc": "0xa6a37",
+    "operand": "eax",
+    "source": "ov_open_callbacks close",
+    "slot": "0x6102c8",
+    "target": "0x33d70",
+    "start": "0xa6a12",
+    "kind": "call",
+    "field": "0x2109ec",
+    "args": [
+      "0x620000"
+    ]
+  }
+]

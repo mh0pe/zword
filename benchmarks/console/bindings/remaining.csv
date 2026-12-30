@@ -1,0 +1,300 @@
+platform,site,instruction,operand,disposition,detail,evidence
+gamecube,0x80007d44,bctrl,CTR,non-DOL-loader,0x80001800,../gaps/ppc/evidence.json
+gamecube,0x800098a0,bctrl,CTR,non-DOL-loader,0x80001800,../gaps/ppc/evidence.json
+gamecube,0x8000a42c,rfi,SRR0,physical,0xa430,boot.json
+gamecube,0x8000b6f0,bctrl,CTR,empty-destructor-list,,../gaps/ppc/evidence.json
+gamecube,0x800185f4,bctrl,CTR,unverified,,
+gamecube,0x8001b228,bctrl,CTR,unverified,,
+gamecube,0x8001b24c,bctrl,CTR,unverified,,
+gamecube,0x8001fcf4,bctrl,CTR,unverified,,
+gamecube,0x8001fee8,bctrl,CTR,unverified,,
+gamecube,0x80020ba0,bctrl,CTR,unverified,,
+gamecube,0x800225b4,bctrl,CTR,non-DOL-loader,0x80001800,../gaps/ppc/evidence.json
+gamecube,0x80024b90,bctrl,CTR,unverified,,
+gamecube,0x8002848c,bctr,CTR,non-DOL-loader,0x80001800,../gaps/ppc/evidence.json
+gamecube,0x8002c858,bctrl,CTR,unverified,,
+gamecube,0x8002dea8,bctrl,CTR,unverified,,
+gamecube,0x8002f958,bctrl,CTR,unverified,,
+gamecube,0x80040dd8,bctrl,CTR,unverified,,
+gamecube,0x80040f58,bctrl,CTR,unverified,,
+gamecube,0x8004151c,bctrl,CTR,unverified,,
+gamecube,0x80041570,bctrl,CTR,unverified,,
+gamecube,0x80041640,bctrl,CTR,unverified,,
+gamecube,0x8004170c,bctrl,CTR,unverified,,
+gamecube,0x80041e80,bctrl,CTR,unverified,,
+gamecube,0x80047a1c,bctrl,CTR,unverified,,
+gamecube,0x80049984,bctrl,CTR,unverified,,
+gamecube,0x8004f460,bctrl,CTR,unverified,,
+gamecube,0x80050bc8,bctrl,CTR,unverified,,
+gamecube,0x80073a1c,bctrl,CTR,unverified,,
+gamecube,0x80073a60,bctrl,CTR,unverified,,
+gamecube,0x80073a78,bctrl,CTR,unverified,,
+gamecube,0x8007d190,bctrl,CTR,constructor-end,,../gaps/ppc/evidence.json
+wii,0x8000c92c,rfi,SRR0,physical,0xc930,boot.json
+wii,0x8000d810,bctrl,CTR,empty-destructor-list,,../gaps/ppc/evidence.json
+wii,0x8001ac94,bctrl,CTR,unverified,,
+wii,0x8001ce84,bctr,CTR,guard_skipped,zero BSS,wii_extra/README.md
+wii,0x8001d80c,bctrl,CTR,guard_skipped,null poll argument,wii_extra/README.md
+wii,0x80022d98,bctrl,CTR,unverified,,
+wii,0x80023004,bctrl,CTR,unverified,,
+wii,0x80023330,bctrl,CTR,guard_skipped,queue,wii_extra/README.md
+wii,0x800263d4,bctr,CTR,unverified,,
+wii,0x80026410,bctr,CTR,unverified,,
+wii,0x800264ac,bctrl,CTR,unverified,,
+wii,0x80026874,bctr,CTR,unverified,,
+wii,0x80027cf8,bctrl,CTR,unverified,,
+wii,0x80028388,bctrl,CTR,unverified,,
+wii,0x80028b20,bctrl,CTR,unverified,,
+wii,0x80029538,bctr,CTR,unverified,,
+wii,0x8002c8cc,bctr,CTR,non-DOL-loader,0x80001800,../gaps/ppc/evidence.json
+wii,0x80032334,bctrl,CTR,non-DOL-loader,0x80001800,../gaps/ppc/evidence.json
+wii,0x80034a08,bctrl,CTR,unverified,,
+wii,0x80035234,bctr,CTR,unverified,,
+wii,0x80039790,bctrl,CTR,unverified,,
+wii,0x80044018,bctrl,CTR,unverified,,
+wii,0x80045668,bctrl,CTR,unverified,,
+wii,0x80047b18,bctrl,CTR,unverified,,
+wii,0x80047c98,bctrl,CTR,unverified,,
+wii,0x8004825c,bctrl,CTR,unverified,,
+wii,0x800482b0,bctrl,CTR,unverified,,
+wii,0x80048380,bctrl,CTR,unverified,,
+wii,0x8004844c,bctrl,CTR,unverified,,
+wii,0x80048bc0,bctrl,CTR,unverified,,
+wii,0x8004e75c,bctrl,CTR,unverified,,
+wii,0x800506c4,bctrl,CTR,unverified,,
+wii,0x800561a0,bctrl,CTR,unverified,,
+wii,0x80057908,bctrl,CTR,unverified,,
+wii,0x80069b00,bctrl,CTR,unverified,,
+wii,0x8008fab4,bctrl,CTR,unverified,,
+wii,0x8008faf8,bctrl,CTR,unverified,,
+wii,0x8008fb10,bctrl,CTR,unverified,,
+wii,0x80098af4,bctrl,CTR,constructor-end,,../gaps/ppc/evidence.json
+ps2,0x1027f8,jalr,r21 before delay slot,caller_supplied,,ps2/audit.json
+ps2,0x102e24,jalr,r2 before delay slot,caller_supplied,,ps2/audit.json
+ps2,0x1036f8,jalr,r2 before delay slot,memory_reader_disabled,,ps2/audit.json
+ps2,0x104654,jalr,r2 before delay slot,memory_reader_disabled,,ps2/audit.json
+ps2,0x1046b0,jalr,r19 before delay slot,memory_reader_disabled,,ps2/audit.json
+ps2,0x104b00,jalr,r2 before delay slot,memory_reader_disabled,,ps2/audit.json
+ps2,0x104b60,jalr,r18 before delay slot,memory_reader_disabled,,ps2/audit.json
+ps2,0x104bc0,jalr,r18 before delay slot,memory_reader_disabled,,ps2/audit.json
+ps2,0x104c10,jalr,r13 before delay slot,memory_reader_disabled,,ps2/audit.json
+ps2,0x104c40,jalr,r18 before delay slot,memory_reader_disabled,,ps2/audit.json
+ps2,0x104ca0,jalr,r19 before delay slot,memory_reader_disabled,,ps2/audit.json
+ps2,0x104d04,jalr,r18 before delay slot,memory_reader_disabled,,ps2/audit.json
+ps2,0x104fb0,jalr,r2 before delay slot,memory_reader_disabled,,ps2/audit.json
+ps2,0x105010,jalr,r2 before delay slot,memory_reader_disabled,,ps2/audit.json
+ps2,0x105064,jalr,r2 before delay slot,memory_reader_disabled,,ps2/audit.json
+ps2,0x1050b8,jalr,r2 before delay slot,memory_reader_disabled,,ps2/audit.json
+ps2,0x105108,jalr,r2 before delay slot,memory_reader_disabled,,ps2/audit.json
+ps2,0x105168,jalr,r2 before delay slot,memory_reader_disabled,,ps2/audit.json
+ps2,0x1051c0,jalr,r2 before delay slot,memory_reader_disabled,,ps2/audit.json
+ps2,0x105210,jalr,r2 before delay slot,memory_reader_disabled,,ps2/audit.json
+ps2,0x105270,jalr,r2 before delay slot,memory_reader_disabled,,ps2/audit.json
+ps2,0x1052d0,jalr,r2 before delay slot,memory_reader_disabled,,ps2/audit.json
+ps2,0x105330,jalr,r2 before delay slot,memory_reader_disabled,,ps2/audit.json
+ps2,0x105c90,jalr,r19 before delay slot,memory_reader_disabled,,ps2/audit.json
+ps2,0x105d44,jalr,r2 before delay slot,memory_reader_disabled,,ps2/audit.json
+ps2,0x105da4,jalr,r19 before delay slot,memory_reader_disabled,,ps2/audit.json
+ps2,0x105e5c,jalr,r20 before delay slot,memory_reader_disabled,,ps2/audit.json
+ps2,0x105e74,jalr,r19 before delay slot,memory_reader_disabled,,ps2/audit.json
+ps2,0x105ea4,jalr,r30 before delay slot,memory_reader_disabled,,ps2/audit.json
+ps2,0x105f04,jalr,r21 before delay slot,memory_reader_disabled,,ps2/audit.json
+ps2,0x105f6c,jalr,r23 before delay slot,memory_reader_disabled,,ps2/audit.json
+ps2,0x105fc0,jalr,r21 before delay slot,memory_reader_disabled,,ps2/audit.json
+ps2,0x106014,jalr,r23 before delay slot,memory_reader_disabled,,ps2/audit.json
+ps2,0x106064,jalr,r21 before delay slot,memory_reader_disabled,,ps2/audit.json
+ps2,0x1060c4,jalr,r18 before delay slot,memory_reader_disabled,,ps2/audit.json
+ps2,0x10612c,jalr,r22 before delay slot,memory_reader_disabled,,ps2/audit.json
+ps2,0x10618c,jalr,r18 before delay slot,memory_reader_disabled,,ps2/audit.json
+ps2,0x1061ec,jalr,r20 before delay slot,memory_reader_disabled,,ps2/audit.json
+ps2,0x106254,jalr,r19 before delay slot,memory_reader_disabled,,ps2/audit.json
+ps2,0x1062bc,jalr,r18 before delay slot,memory_reader_disabled,,ps2/audit.json
+ps2,0x106374,jalr,r2 before delay slot,memory_reader_disabled,,ps2/audit.json
+ps2,0x10648c,jalr,r18 before delay slot,memory_reader_disabled,,ps2/audit.json
+ps2,0x106b60,jalr,r3 before delay slot,memory_reader_disabled,,ps2/audit.json
+ps2,0x1077e0,jalr,r2 before delay slot,memory_reader_disabled,,ps2/audit.json
+ps2,0x1095a0,jalr,r25 before delay slot,memory_reader_disabled,,ps2/audit.json
+ps2,0x1287b8,jalr,r2 before delay slot,empty_exit_list,,ps2/audit.json
+ps2,0x12ead8,jalr,r3 before delay slot,initially_unregistered,,ps2/audit.json
+ps2,0x12eb10,jalr,r3 before delay slot,initially_unregistered,,ps2/audit.json
+xbox,0x7227b,call,eax,unverified,,
+xbox,0x80bbe,call,eax,kernel,xboxkrnl!181:MmQueryStatistics:stdcall:4,imports/receipt.json
+xbox,0xaa66d,call,eax,unverified,,
+xbox,0xab65f,call,eax,unverified,,
+xbox,0xab9d3,call,eax,unverified,,
+xbox,0xafb12,call,eax,unverified,,
+xbox,0xafb96,call,eax,unverified,,
+xbox,0xafbb8,call,eax,unverified,,
+xbox,0xbc35c,call,eax,kernel,xboxkrnl!8:DbgPrint:cdecl:-,imports/receipt.json
+xbox,0xc2984,call,eax,kernel,xboxkrnl!126:KeQueryPerformanceCounter:stdcall:0,imports/receipt.json
+xbox,0xc29c3,call,eax,kernel,xboxkrnl!126:KeQueryPerformanceCounter:stdcall:0,imports/receipt.json
+xbox,0xc29d8,call,eax,kernel,xboxkrnl!127:KeQueryPerformanceFrequency:stdcall:0,imports/receipt.json
+xbox,0xd2012,call,dword ptr [eax*4 + 0x272bbc],unverified,,
+xbox,0xd2e3a,jmp,edx,unverified,,
+xbox,0xd5046,call,ebp,kernel,xboxkrnl!208:NtQueryDirectoryObject:stdcall:24,imports/receipt.json
+xbox,0xd6785,call,edi,kernel,xboxkrnl!99:KeDelayExecutionThread:stdcall:12,imports/receipt.json
+xbox,0xd6837,call,esi,kernel,xboxkrnl!234:NtWaitForSingleObjectEx:stdcall:16,imports/receipt.json
+xbox,0xd7848,call,edi,kernel,xboxkrnl!3:AvSetDisplayMode:stdcall:24,imports/receipt.json
+xbox,0xd7d6f,call,ebp,kernel,xboxkrnl!289:RtlInitAnsiString:stdcall:8,imports/receipt.json
+xbox,0xd7d77,call,ebp,kernel,xboxkrnl!289:RtlInitAnsiString:stdcall:8,imports/receipt.json
+xbox,0xdc414,call,eax,unverified,,
+xbox,0xe0e29,call,eax,unverified,,
+xbox,0xe2841,call,eax,unverified,,
+xbox,0xe288a,jmp,ecx,unverified,,
+xbox,0xe28bf,call,eax,unverified,,
+xbox,0xe291d,call,ecx,unverified,,
+xbox,0xe296a,jmp,ecx,unverified,,
+xbox,0xe29b3,call,eax,unverified,,
+xbox,0xe2a4a,call,eax,unverified,,
+xbox,0xe2aff,call,ecx,unverified,,
+xbox,0xe9648,call,eax,unverified,,
+xbox,0xea84b,call,eax,unverified,,
+xbox,0xeab3a,call,esi,unverified,,
+xbox,0xeb88e,jmp,eax,unverified,,
+xbox,0xec295,call,eax,guard_skipped,JPEG progress manager 0x1ffee28,optional/empty.json
+xbox,0xec424,call,eax,guard_skipped,JPEG progress manager 0x1ffee28,optional/empty.json
+xbox,0xec86f,call,eax,guard_skipped,JPEG progress manager 0x1ffee28,optional/empty.json
+xbox,0xf5403,call,ecx,empty_device_method,video 0xd0,sdl/video.json
+xbox,0xf5564,call,ecx,empty_device_method,video 0xfc,sdl/video.json
+xbox,0xf5591,call,ecx,empty_device_method,video 0xec,sdl/video.json
+xbox,0xf5600,call,ecx,empty_device_method,video 0xec,sdl/video.json
+xbox,0xf5d91,call,edx,empty_device_method,video 0x100,sdl/video.json
+xbox,0xf5daa,call,ecx,empty_device_method,video 0xf0,sdl/video.json
+xbox,0xf6065,call,edx,empty_device_method,video 0x10,sdl/video.json
+xbox,0xf6743,call,eax,empty_device_method,video 0x1c,sdl/video.json
+xbox,0xf6f87,call,dword ptr [eax + 0x120],empty_device_method,video 0x120,sdl/video.json
+xbox,0xf706e,call,eax,empty_device_method,video 0xa8,sdl/video.json
+xbox,0xf708e,call,edx,empty_device_method,video 0xb0,sdl/video.json
+xbox,0xf7476,call,ecx,empty_device_method,video 0xd4,sdl/video.json
+xbox,0xf74c3,call,ecx,empty_device_method,video 0x2c,sdl/video.json
+xbox,0xf768f,call,eax,empty_device_method,video 0x58,sdl/video.json
+xbox,0xf772a,call,ecx,empty_device_method,video 0x84,sdl/video.json
+xbox,0xf775c,call,ecx,empty_device_method,video 0xb0,sdl/video.json
+xbox,0xf779a,call,ecx,empty_device_method,video 0xd8,sdl/video.json
+xbox,0xf78dc,call,eax,empty_device_method,video 0x2c,sdl/video.json
+xbox,0xf7936,call,edi,empty_device_method,video 0x120,sdl/video.json
+xbox,0xf7a1e,call,ecx,empty_device_method,video 0x60,sdl/video.json
+xbox,0xf7a58,call,eax,empty_device_method,video 0x64,sdl/video.json
+xbox,0xf7a71,call,ecx,empty_device_method,video 0x54,sdl/video.json
+xbox,0xf7cab,call,eax,empty_device_method,video 0x74,sdl/video.json
+xbox,0xf7d45,call,eax,empty_device_method,video 0x64,sdl/video.json
+xbox,0xf7e36,call,eax,empty_device_method,video 0x74,sdl/video.json
+xbox,0xf82d6,call,eax,empty_device_method,video 0x58,sdl/video.json
+xbox,0xf8327,call,ecx,empty_device_method,video 0xb0,sdl/video.json
+xbox,0xf84dd,call,ecx,empty_device_method,video 0x30,sdl/video.json
+xbox,0xf8a43,call,ecx,empty_device_method,video 0x38,sdl/video.json
+xbox,0xf8f56,call,eax,empty_device_method,video 0x64,sdl/video.json
+xbox,0xf8f9f,call,edx,empty_device_method,video 0x68,sdl/video.json
+xbox,0xf939b,call,dword ptr [eax + 0x78],empty_device_method,video 0x78,sdl/video.json
+xbox,0xf9631,call,ecx,empty_device_method,video 0x7c,sdl/video.json
+xbox,0xf975f,call,ecx,empty_device_method,video 0x80,sdl/video.json
+xbox,0xf9781,call,edx,empty_device_method,video 0x80,sdl/video.json
+xbox,0xf984b,call,ecx,empty_device_method,video 0x80,sdl/video.json
+xbox,0xf986d,call,edx,empty_device_method,video 0x80,sdl/video.json
+xbox,0xf9945,call,eax,empty_device_method,video 0x94,sdl/video.json
+xbox,0xf9984,call,ecx,empty_device_method,video 0x78,sdl/video.json
+xbox,0xf9a19,call,ecx,empty_device_method,video 0x80,sdl/video.json
+xbox,0xf9a3b,call,edx,empty_device_method,video 0x80,sdl/video.json
+xbox,0xf9a6d,call,eax,empty_device_method,video 0x78,sdl/video.json
+xbox,0xf9acc,call,ecx,empty_device_method,video 0x80,sdl/video.json
+xbox,0xf9aee,call,edx,empty_device_method,video 0x80,sdl/video.json
+xbox,0xf9b61,call,eax,empty_device_method,video 0x64,sdl/video.json
+xbox,0xf9c3d,call,dword ptr [eax + 0xb8],empty_device_method,video 0xb8,sdl/video.json
+xbox,0xfa144,call,ecx,empty_device_method,video 0xf4,sdl/video.json
+xbox,0xfa17e,call,edx,empty_device_method,video 0x104,sdl/video.json
+xbox,0xfa2de,call,edx,empty_device_method,video 0x118,sdl/video.json
+xbox,0xfa365,call,ecx,empty_device_method,video 0x5c,sdl/video.json
+xbox,0xfbb31,call,eax,empty_device_method,events 0x27412c,sdl/video.json
+xbox,0xfc947,call,ecx,empty_device_method,video 0xf4,sdl/video.json
+xbox,0xfc98c,call,ecx,empty_device_method,video 0xf0,sdl/video.json
+xbox,0xfd177,call,esi,guard_skipped,SDL video 0x800634,optional/empty.json
+xbox,0x100d0f,call,eax,guard_skipped,SDL mouse 0x274fdc,optional/empty.json
+xbox,0x100e37,call,eax,guard_skipped,SDL mouse 0x274fdc,optional/empty.json
+xbox,0x100ed7,call,eax,guard_skipped,SDL mouse 0x274fdc,optional/empty.json
+xbox,0x101037,call,eax,guard_skipped,SDL mouse 0x274fe8,optional/empty.json
+xbox,0x1013f1,call,eax,guard_skipped,SDL mouse 0x274fe0,optional/empty.json
+xbox,0x101b0f,call,dword ptr [0x274ff4],guard_skipped,SDL mouse 0x274ff4,optional/empty.json
+xbox,0x101b70,call,eax,guard_skipped,SDL mouse 0x274fdc,optional/empty.json
+xbox,0x101be0,call,ecx,guard_skipped,SDL mouse 0x274fdc,optional/empty.json
+xbox,0x101c1d,call,ecx,guard_skipped,SDL mouse 0x274fe4,optional/empty.json
+xbox,0x101c4f,call,ecx,guard_skipped,SDL mouse 0x274fe4,optional/empty.json
+xbox,0x101ce8,call,dword ptr [0x274ff4],guard_skipped,SDL mouse 0x274ff4,optional/empty.json
+xbox,0x101d0c,call,dword ptr [0x274ff4],guard_skipped,SDL mouse 0x274ff4,optional/empty.json
+xbox,0x101de8,call,eax,guard_skipped,SDL mouse 0x274fdc,optional/empty.json
+xbox,0x101e11,call,eax,guard_skipped,SDL mouse 0x274fe8,optional/empty.json
+xbox,0x101e76,call,dword ptr [0x274ff0],guard_skipped,SDL mouse 0x274ff0,optional/empty.json
+xbox,0x101ee7,call,eax,guard_skipped,SDL mouse 0x274fe8,optional/empty.json
+xbox,0x101f5d,call,eax,guard_skipped,SDL mouse 0x274fdc,optional/empty.json
+xbox,0x101fd8,call,edx,guard_skipped,SDL mouse 0x274fdc,optional/empty.json
+xbox,0x10218a,call,eax,guard_skipped,SDL mouse 0x274fe8,optional/empty.json
+xbox,0x102359,call,ecx,guard_skipped,SDL mouse 0x274fd4,optional/empty.json
+xbox,0x10859e,call,edi,kernel,xboxkrnl!205:NtPulseEvent:stdcall:8,imports/receipt.json
+xbox,0x108b8e,call,edi,kernel,xboxkrnl!205:NtPulseEvent:stdcall:8,imports/receipt.json
+xbox,0x108dfe,call,edi,kernel,xboxkrnl!205:NtPulseEvent:stdcall:8,imports/receipt.json
+xbox,0x10b19e,call,edi,kernel,xboxkrnl!205:NtPulseEvent:stdcall:8,imports/receipt.json
+xbox,0x10b46e,call,edi,kernel,xboxkrnl!205:NtPulseEvent:stdcall:8,imports/receipt.json
+xbox,0x10b53e,call,edi,kernel,xboxkrnl!205:NtPulseEvent:stdcall:8,imports/receipt.json
+xbox,0x10b96e,call,ebp,kernel,xboxkrnl!205:NtPulseEvent:stdcall:8,imports/receipt.json
+xbox,0x10ba5e,call,ebp,kernel,xboxkrnl!205:NtPulseEvent:stdcall:8,imports/receipt.json
+xbox,0x10bc2e,call,ebp,kernel,xboxkrnl!205:NtPulseEvent:stdcall:8,imports/receipt.json
+xbox,0x10bd90,call,esi,kernel,xboxkrnl!166:MmAllocateContiguousMemoryEx:stdcall:20,imports/receipt.json
+xbox,0x10bda4,call,esi,kernel,xboxkrnl!166:MmAllocateContiguousMemoryEx:stdcall:20,imports/receipt.json
+xbox,0x10bdb8,call,esi,kernel,xboxkrnl!166:MmAllocateContiguousMemoryEx:stdcall:20,imports/receipt.json
+xbox,0x117ab4,call,eax,unverified,,
+xbox,0x11baf2,call,ecx,unverified,,
+xbox,0x11bc12,call,ecx,unverified,,
+xbox,0x11bc4c,call,ecx,unverified,,
+xbox,0x1216cf,call,dword ptr [esi + 0x210],unverified,,
+xbox,0x122dc2,call,ecx,unverified,,
+xbox,0x127af9,call,eax,unverified,,
+xbox,0x127b4a,call,eax,unverified,,
+xbox,0x127e2f,call,eax,unverified,,
+xbox,0x127e66,call,eax,unverified,,
+xbox,0x127faf,call,eax,unverified,,
+xbox,0x127fe6,call,eax,unverified,,
+xbox,0x129894,call,eax,unverified,,
+xbox,0x1299d3,call,eax,unverified,,
+xbox,0x129ad0,call,eax,unverified,,
+xbox,0x12d85a,call,eax,unverified,,
+xbox,0x12d909,call,ecx,unverified,,
+xbox,0x12dd41,call,eax,unverified,,
+xbox,0x12e6a2,call,esi,unverified,,
+xbox,0x12e6d1,call,ecx,unverified,,
+xbox,0x13f327,call,eax,unverified,,
+xbox,0x140a2c,call,ecx,unverified,,
+xbox,0x14d7c9,call,eax,empty_font_method,driver.done_slot,font/empty.json
+xbox,0x14f09e,call,eax,empty_font_method,glyph.generic.finalizer,font/empty.json
+xbox,0x14f0cf,call,eax,empty_font_method,face.generic.finalizer,font/empty.json
+xbox,0x14f11b,call,eax,empty_font_method,size.generic.finalizer,font/empty.json
+xbox,0x159676,call,eax,unverified,,
+xbox,0x173c8c,call,eax,unverified,,
+xbox,0x1746c3,call,esi,kernel,xboxkrnl!173:MmGetPhysicalAddress:stdcall:4,imports/receipt.json
+xbox,0x1746d6,call,esi,kernel,xboxkrnl!173:MmGetPhysicalAddress:stdcall:4,imports/receipt.json
+xbox,0x17e382,call,eax,unverified,,
+xbox,0x17ece4,call,ecx,unverified,,
+xbox,0x17f0aa,call,dword ptr [eax],guard_skipped,USB class 0x276058,memory/empty.json
+xbox,0x17f0c1,call,dword ptr [eax],guard_skipped,USB class 0x27605c,memory/empty.json
+xbox,0x17f0d4,call,dword ptr [eax],guard_skipped,USB class 0x276060,memory/empty.json
+xbox,0x17f0e7,call,dword ptr [eax],guard_skipped,USB class 0x276064,memory/empty.json
+xbox,0x17f0fa,call,dword ptr [eax],guard_skipped,USB class 0x276068,memory/empty.json
+xbox,0x17f10d,call,dword ptr [eax],guard_skipped,USB class 0x27606c,memory/empty.json
+xbox,0x1837c7,call,eax,empty_font_method,four metrics destructor slots,memory/memory.py
+xbox,0x1873fc,call,eax,empty_font_method,face.extra.finalizer,font/empty.json
+xbox,0x187fd7,call,ecx,empty_font_method,incremental interface,font/empty.json
+xbox,0x18e123,call,dword ptr [eax],empty_font_method,incremental interface,font/empty.json
+xbox,0x18e29c,call,ecx,empty_font_method,incremental interface,font/empty.json
+xbox,0x18e3ed,call,ebp,empty_font_method,incremental interface,font/empty.json
+xbox,0x18e6b2,call,dword ptr [edx + 4],empty_font_method,incremental interface,font/empty.json
+xbox,0x198b74,call,dword ptr [ebx + 0x10],empty_font_method,PSNames service,font/empty.json
+xbox,0x198bff,call,dword ptr [ebx + 0x10],empty_font_method,PSNames service,font/empty.json
+xbox,0x1db345,call,edi,kernel,xboxkrnl!99:KeDelayExecutionThread:stdcall:12,imports/receipt.json
+xbox,0x1db7e0,call,ecx,unverified,,
+xbox,0x1dd211,call,eax,unverified,,
+xbox,0x1dd358,call,edi,kernel,xboxkrnl!336:XcSHAUpdate:stdcall:12,imports/receipt.json
+xbox,0x1dd36f,call,edi,kernel,xboxkrnl!336:XcSHAUpdate:stdcall:12,imports/receipt.json
+xbox,0x1dd3cb,call,edi,kernel,xboxkrnl!336:XcSHAUpdate:stdcall:12,imports/receipt.json
+xbox,0x1dd3e6,call,edi,kernel,xboxkrnl!336:XcSHAUpdate:stdcall:12,imports/receipt.json
+xbox,0x1dd524,call,dword ptr [edi*4 + 0x276660],guard_skipped,cleanup array 0x276660,memory/empty.json
+xbox,0x1dd5a4,call,dword ptr [edi*4 + 0x276660],guard_skipped,cleanup array 0x276660,memory/empty.json
+xbox,0x1dd624,call,dword ptr [edi*4 + 0x276660],guard_skipped,cleanup array 0x276660,memory/empty.json
+xbox,0x1dd6a4,call,dword ptr [edi*4 + 0x276660],guard_skipped,cleanup array 0x276660,memory/empty.json

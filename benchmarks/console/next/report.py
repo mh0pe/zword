@@ -41,7 +41,7 @@ def sets(k):
     return previous, feeds, previous.union(*feeds.values())
 
 
-def merge(dest):
+def merge(dest, sets=sets):
     roots = read(HERE.parent/"runtime/supplemental.json")
     for k in corpus.FILES:
         save(dest/(k+".json"), k, sets(k)[2])
@@ -49,7 +49,7 @@ def merge(dest):
     (dest/"supplemental.json").write_text(json.dumps(roots,indent=2)+"\n")
 
 
-def compare_one(k, args, prior, late):
+def compare_one(k, args, prior, late, sets=sets, profile_digest=None):
     data = audit.verify(k, args.fixtures, args.build, args.startup, late, sets=sets)
     graph = read(args.build/(k+".graph"))
     before = compare.sets(k)[2]
@@ -73,8 +73,13 @@ def compare_one(k, args, prior, late):
         check(CORRECT <= probes and not removed & probes, "startup caller identity")
     data["retracted_pairs"]=len(removed)
     check(len(old_sites | old_pending) == prior["sites"], "previous denominator")
-    check(data["service_log_sha256"] == prior["service_log_sha256"], "startup behavior changed")
-    base_digest = audit.hashlib.sha256((args.control/(k+".log")).read_bytes()).hexdigest()
+    def digest(folder):
+        path = folder/(k+".log")
+        if profile_digest is not None:
+            return profile_digest(k, path)
+        return audit.hashlib.sha256(path.read_bytes()).hexdigest()
+    check(digest(args.startup) == prior["service_log_sha256"], "startup behavior changed")
+    base_digest = digest(args.control)
     check(base_digest==read(audit.HERE/"checks.json")[k]["service_log_sha256"],"control changed")
     control = compare.entries(args.control,k)
     startup = compare.entries(args.startup,k)

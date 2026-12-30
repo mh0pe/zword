@@ -1,0 +1,12 @@
+[
+  {
+    "pc": "0xfe77b",
+    "target": "0x14ae10",
+    "slot": "0x213314",
+    "kind": "jump",
+    "start": "0xfe770",
+    "store": "0xfe101",
+    "source": "SDL joystick driver",
+    "operand": "dword ptr [eax + 0x20]"
+  }
+]

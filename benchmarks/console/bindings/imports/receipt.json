@@ -1,0 +1,638 @@
+{
+  "sha256": "10c7c715239ce10daca8679cd693af8e4f6867a40ab729269a05ff5cef50ab47",
+  "sites": 30,
+  "ordinals": 13,
+  "export_revision": "fafbe41b48fa00a31b79dd49ad1f86a30adcdd9e",
+  "unicorn_calls": 30,
+  "generated_calls": 30,
+  "fallbacks": 90,
+  "rejected_frames_or_services": 120,
+  "imports": {
+    "0x80bbe": {
+      "load": "0x80bb9",
+      "slot": "0x20f83c",
+      "target": "0x800000b5",
+      "service": "xboxkrnl!181:MmQueryStatistics:stdcall:4",
+      "kind": "call",
+      "reg": "eax",
+      "resume": "0x80bc0",
+      "stack_cleanup": 4,
+      "skipped_instructions": 0,
+      "skipped_calls": 0,
+      "padding_bytes": 0,
+      "route_instructions": 2,
+      "route_calls": 0,
+      "route_jumps": []
+    },
+    "0xbc35c": {
+      "load": "0xbc357",
+      "slot": "0x20f7bc",
+      "target": "0x80000008",
+      "service": "xboxkrnl!8:DbgPrint:cdecl:-",
+      "kind": "call",
+      "reg": "eax",
+      "resume": "0xbc35e",
+      "stack_cleanup": 0,
+      "skipped_instructions": 0,
+      "skipped_calls": 0,
+      "padding_bytes": 0,
+      "route_instructions": 2,
+      "route_calls": 0,
+      "route_jumps": []
+    },
+    "0xc2984": {
+      "load": "0xc297f",
+      "slot": "0x20f800",
+      "target": "0x8000007e",
+      "service": "xboxkrnl!126:KeQueryPerformanceCounter:stdcall:0",
+      "kind": "call",
+      "reg": "eax",
+      "resume": "0xc2986",
+      "stack_cleanup": 0,
+      "skipped_instructions": 0,
+      "skipped_calls": 0,
+      "padding_bytes": 0,
+      "route_instructions": 2,
+      "route_calls": 0,
+      "route_jumps": []
+    },
+    "0xc29c3": {
+      "load": "0xc29be",
+      "slot": "0x20f800",
+      "target": "0x8000007e",
+      "service": "xboxkrnl!126:KeQueryPerformanceCounter:stdcall:0",
+      "kind": "call",
+      "reg": "eax",
+      "resume": "0xc29c5",
+      "stack_cleanup": 0,
+      "skipped_instructions": 0,
+      "skipped_calls": 0,
+      "padding_bytes": 0,
+      "route_instructions": 2,
+      "route_calls": 0,
+      "route_jumps": []
+    },
+    "0xc29d8": {
+      "load": "0xc29d3",
+      "slot": "0x20f804",
+      "target": "0x8000007f",
+      "service": "xboxkrnl!127:KeQueryPerformanceFrequency:stdcall:0",
+      "kind": "call",
+      "reg": "eax",
+      "resume": "0xc29da",
+      "stack_cleanup": 0,
+      "skipped_instructions": 0,
+      "skipped_calls": 0,
+      "padding_bytes": 0,
+      "route_instructions": 2,
+      "route_calls": 0,
+      "route_jumps": []
+    },
+    "0xd5046": {
+      "load": "0xd5017",
+      "slot": "0x20f874",
+      "target": "0x800000d0",
+      "service": "xboxkrnl!208:NtQueryDirectoryObject:stdcall:24",
+      "kind": "call",
+      "reg": "ebp",
+      "resume": "0xd5048",
+      "stack_cleanup": 24,
+      "skipped_instructions": 14,
+      "skipped_calls": 0,
+      "padding_bytes": 15,
+      "route_instructions": 13,
+      "route_calls": 0,
+      "route_jumps": [
+        [
+          "0xd501f",
+          "0xd5034"
+        ]
+      ]
+    },
+    "0xd6785": {
+      "load": "0xd6772",
+      "slot": "0x20f7e4",
+      "target": "0x80000063",
+      "service": "xboxkrnl!99:KeDelayExecutionThread:stdcall:12",
+      "kind": "call",
+      "reg": "edi",
+      "resume": "0xd6787",
+      "stack_cleanup": 12,
+      "skipped_instructions": 4,
+      "skipped_calls": 0,
+      "padding_bytes": 0,
+      "route_instructions": 6,
+      "route_calls": 0,
+      "route_jumps": []
+    },
+    "0xd6837": {
+      "load": "0xd682a",
+      "slot": "0x20f8ac",
+      "target": "0x800000ea",
+      "service": "xboxkrnl!234:NtWaitForSingleObjectEx:stdcall:16",
+      "kind": "call",
+      "reg": "esi",
+      "resume": "0xd6839",
+      "stack_cleanup": 16,
+      "skipped_instructions": 4,
+      "skipped_calls": 0,
+      "padding_bytes": 0,
+      "route_instructions": 6,
+      "route_calls": 0,
+      "route_jumps": []
+    },
+    "0xd7848": {
+      "load": "0xd781f",
+      "slot": "0x20f7b4",
+      "target": "0x80000003",
+      "service": "xboxkrnl!3:AvSetDisplayMode:stdcall:24",
+      "kind": "call",
+      "reg": "edi",
+      "resume": "0xd784a",
+      "stack_cleanup": 24,
+      "skipped_instructions": 11,
+      "skipped_calls": 0,
+      "padding_bytes": 0,
+      "route_instructions": 13,
+      "route_calls": 0,
+      "route_jumps": []
+    },
+    "0xd7d6f": {
+      "load": "0xd7d67",
+      "slot": "0x20f8cc",
+      "target": "0x80000121",
+      "service": "xboxkrnl!289:RtlInitAnsiString:stdcall:8",
+      "kind": "call",
+      "reg": "ebp",
+      "resume": "0xd7d71",
+      "stack_cleanup": 8,
+      "skipped_instructions": 2,
+      "skipped_calls": 0,
+      "padding_bytes": 0,
+      "route_instructions": 4,
+      "route_calls": 0,
+      "route_jumps": []
+    },
+    "0xd7d77": {
+      "load": "0xd7d67",
+      "slot": "0x20f8cc",
+      "target": "0x80000121",
+      "service": "xboxkrnl!289:RtlInitAnsiString:stdcall:8",
+      "kind": "call",
+      "reg": "ebp",
+      "resume": "0xd7d79",
+      "stack_cleanup": 8,
+      "skipped_instructions": 6,
+      "skipped_calls": 1,
+      "padding_bytes": 0,
+      "route_instructions": 8,
+      "route_calls": 1,
+      "route_jumps": []
+    },
+    "0x10859e": {
+      "load": "0x108505",
+      "slot": "0x20f86c",
+      "target": "0x800000cd",
+      "service": "xboxkrnl!205:NtPulseEvent:stdcall:8",
+      "kind": "call",
+      "reg": "edi",
+      "resume": "0x1085a0",
+      "stack_cleanup": 8,
+      "skipped_instructions": 32,
+      "skipped_calls": 1,
+      "padding_bytes": 3,
+      "route_instructions": 19,
+      "route_calls": 0,
+      "route_jumps": [
+        [
+          "0x10850b",
+          "0x10851d"
+        ],
+        [
+          "0x108529",
+          "0x108530"
+        ],
+        [
+          "0x108553",
+          "0x108580"
+        ]
+      ]
+    },
+    "0x108b8e": {
+      "load": "0x108ad8",
+      "slot": "0x20f86c",
+      "target": "0x800000cd",
+      "service": "xboxkrnl!205:NtPulseEvent:stdcall:8",
+      "kind": "call",
+      "reg": "edi",
+      "resume": "0x108b90",
+      "stack_cleanup": 8,
+      "skipped_instructions": 39,
+      "skipped_calls": 2,
+      "padding_bytes": 0,
+      "route_instructions": 24,
+      "route_calls": 1,
+      "route_jumps": [
+        [
+          "0x108ae9",
+          "0x108b05"
+        ],
+        [
+          "0x108b11",
+          "0x108b18"
+        ],
+        [
+          "0x108b3f",
+          "0x108b70"
+        ]
+      ]
+    },
+    "0x108dfe": {
+      "load": "0x108d41",
+      "slot": "0x20f86c",
+      "target": "0x800000cd",
+      "service": "xboxkrnl!205:NtPulseEvent:stdcall:8",
+      "kind": "call",
+      "reg": "edi",
+      "resume": "0x108e00",
+      "stack_cleanup": 8,
+      "skipped_instructions": 40,
+      "skipped_calls": 1,
+      "padding_bytes": 7,
+      "route_instructions": 23,
+      "route_calls": 0,
+      "route_jumps": [
+        [
+          "0x108d47",
+          "0x108d6e"
+        ],
+        [
+          "0x108d7e",
+          "0x108d85"
+        ],
+        [
+          "0x108dac",
+          "0x108de0"
+        ]
+      ]
+    },
+    "0x10b19e": {
+      "load": "0x10b0fe",
+      "slot": "0x20f86c",
+      "target": "0x800000cd",
+      "service": "xboxkrnl!205:NtPulseEvent:stdcall:8",
+      "kind": "call",
+      "reg": "edi",
+      "resume": "0x10b1a0",
+      "stack_cleanup": 8,
+      "skipped_instructions": 32,
+      "skipped_calls": 1,
+      "padding_bytes": 10,
+      "route_instructions": 19,
+      "route_calls": 0,
+      "route_jumps": [
+        [
+          "0x10b104",
+          "0x10b11d"
+        ],
+        [
+          "0x10b129",
+          "0x10b130"
+        ],
+        [
+          "0x10b153",
+          "0x10b180"
+        ]
+      ]
+    },
+    "0x10b46e": {
+      "load": "0x10b316",
+      "slot": "0x20f86c",
+      "target": "0x800000cd",
+      "service": "xboxkrnl!205:NtPulseEvent:stdcall:8",
+      "kind": "call",
+      "reg": "edi",
+      "resume": "0x10b470",
+      "stack_cleanup": 8,
+      "skipped_instructions": 67,
+      "skipped_calls": 2,
+      "padding_bytes": 2,
+      "route_instructions": 32,
+      "route_calls": 1,
+      "route_jumps": [
+        [
+          "0x10b31c",
+          "0x10b377"
+        ],
+        [
+          "0x10b39e",
+          "0x10b3e0"
+        ],
+        [
+          "0x10b3f5",
+          "0x10b3fc"
+        ],
+        [
+          "0x10b41f",
+          "0x10b450"
+        ]
+      ]
+    },
+    "0x10b53e": {
+      "load": "0x10b316",
+      "slot": "0x20f86c",
+      "target": "0x800000cd",
+      "service": "xboxkrnl!205:NtPulseEvent:stdcall:8",
+      "kind": "call",
+      "reg": "edi",
+      "resume": "0x10b540",
+      "stack_cleanup": 8,
+      "skipped_instructions": 111,
+      "skipped_calls": 5,
+      "padding_bytes": 2,
+      "route_instructions": 64,
+      "route_calls": 2,
+      "route_jumps": [
+        [
+          "0x10b31c",
+          "0x10b377"
+        ],
+        [
+          "0x10b39e",
+          "0x10b3e0"
+        ],
+        [
+          "0x10b3e7",
+          "0x10b3a0"
+        ],
+        [
+          "0x10b3d3",
+          "0x10b320"
+        ],
+        [
+          "0x10b371",
+          "0x10b47b"
+        ],
+        [
+          "0x10b499",
+          "0x10b4b5"
+        ],
+        [
+          "0x10b4c1",
+          "0x10b4c8"
+        ],
+        [
+          "0x10b4ef",
+          "0x10b520"
+        ]
+      ]
+    },
+    "0x10b96e": {
+      "load": "0x10b8c9",
+      "slot": "0x20f86c",
+      "target": "0x800000cd",
+      "service": "xboxkrnl!205:NtPulseEvent:stdcall:8",
+      "kind": "call",
+      "reg": "ebp",
+      "resume": "0x10b970",
+      "stack_cleanup": 8,
+      "skipped_instructions": 33,
+      "skipped_calls": 1,
+      "padding_bytes": 15,
+      "route_instructions": 19,
+      "route_calls": 0,
+      "route_jumps": [
+        [
+          "0x10b8cf",
+          "0x10b8ed"
+        ],
+        [
+          "0x10b8f9",
+          "0x10b900"
+        ],
+        [
+          "0x10b923",
+          "0x10b950"
+        ]
+      ]
+    },
+    "0x10ba5e": {
+      "load": "0x10b9b9",
+      "slot": "0x20f86c",
+      "target": "0x800000cd",
+      "service": "xboxkrnl!205:NtPulseEvent:stdcall:8",
+      "kind": "call",
+      "reg": "ebp",
+      "resume": "0x10ba60",
+      "stack_cleanup": 8,
+      "skipped_instructions": 33,
+      "skipped_calls": 1,
+      "padding_bytes": 15,
+      "route_instructions": 19,
+      "route_calls": 0,
+      "route_jumps": [
+        [
+          "0x10b9bf",
+          "0x10b9dd"
+        ],
+        [
+          "0x10b9e9",
+          "0x10b9f0"
+        ],
+        [
+          "0x10ba13",
+          "0x10ba40"
+        ]
+      ]
+    },
+    "0x10bc2e": {
+      "load": "0x10bb91",
+      "slot": "0x20f86c",
+      "target": "0x800000cd",
+      "service": "xboxkrnl!205:NtPulseEvent:stdcall:8",
+      "kind": "call",
+      "reg": "ebp",
+      "resume": "0x10bc30",
+      "stack_cleanup": 8,
+      "skipped_instructions": 32,
+      "skipped_calls": 1,
+      "padding_bytes": 7,
+      "route_instructions": 19,
+      "route_calls": 0,
+      "route_jumps": [
+        [
+          "0x10bb97",
+          "0x10bbad"
+        ],
+        [
+          "0x10bbb9",
+          "0x10bbc0"
+        ],
+        [
+          "0x10bbe3",
+          "0x10bc10"
+        ]
+      ]
+    },
+    "0x10bd90": {
+      "load": "0x10bd7d",
+      "slot": "0x20f820",
+      "target": "0x800000a6",
+      "service": "xboxkrnl!166:MmAllocateContiguousMemoryEx:stdcall:20",
+      "kind": "call",
+      "reg": "esi",
+      "resume": "0x10bd92",
+      "stack_cleanup": 20,
+      "skipped_instructions": 5,
+      "skipped_calls": 0,
+      "padding_bytes": 0,
+      "route_instructions": 7,
+      "route_calls": 0,
+      "route_jumps": []
+    },
+    "0x10bda4": {
+      "load": "0x10bd7d",
+      "slot": "0x20f820",
+      "target": "0x800000a6",
+      "service": "xboxkrnl!166:MmAllocateContiguousMemoryEx:stdcall:20",
+      "kind": "call",
+      "reg": "esi",
+      "resume": "0x10bda6",
+      "stack_cleanup": 20,
+      "skipped_instructions": 12,
+      "skipped_calls": 1,
+      "padding_bytes": 0,
+      "route_instructions": 14,
+      "route_calls": 1,
+      "route_jumps": []
+    },
+    "0x10bdb8": {
+      "load": "0x10bd7d",
+      "slot": "0x20f820",
+      "target": "0x800000a6",
+      "service": "xboxkrnl!166:MmAllocateContiguousMemoryEx:stdcall:20",
+      "kind": "call",
+      "reg": "esi",
+      "resume": "0x10bdba",
+      "stack_cleanup": 20,
+      "skipped_instructions": 19,
+      "skipped_calls": 2,
+      "padding_bytes": 0,
+      "route_instructions": 21,
+      "route_calls": 2,
+      "route_jumps": []
+    },
+    "0x1746c3": {
+      "load": "0x1746b8",
+      "slot": "0x20f82c",
+      "target": "0x800000ad",
+      "service": "xboxkrnl!173:MmGetPhysicalAddress:stdcall:4",
+      "kind": "call",
+      "reg": "esi",
+      "resume": "0x1746c5",
+      "stack_cleanup": 4,
+      "skipped_instructions": 1,
+      "skipped_calls": 0,
+      "padding_bytes": 0,
+      "route_instructions": 3,
+      "route_calls": 0,
+      "route_jumps": []
+    },
+    "0x1746d6": {
+      "load": "0x1746b8",
+      "slot": "0x20f82c",
+      "target": "0x800000ad",
+      "service": "xboxkrnl!173:MmGetPhysicalAddress:stdcall:4",
+      "kind": "call",
+      "reg": "esi",
+      "resume": "0x1746d8",
+      "stack_cleanup": 4,
+      "skipped_instructions": 5,
+      "skipped_calls": 1,
+      "padding_bytes": 0,
+      "route_instructions": 7,
+      "route_calls": 1,
+      "route_jumps": []
+    },
+    "0x1db345": {
+      "load": "0x1db32c",
+      "slot": "0x20f7e4",
+      "target": "0x80000063",
+      "service": "xboxkrnl!99:KeDelayExecutionThread:stdcall:12",
+      "kind": "call",
+      "reg": "edi",
+      "resume": "0x1db347",
+      "stack_cleanup": 12,
+      "skipped_instructions": 5,
+      "skipped_calls": 0,
+      "padding_bytes": 0,
+      "route_instructions": 7,
+      "route_calls": 0,
+      "route_jumps": []
+    },
+    "0x1dd358": {
+      "load": "0x1dd347",
+      "slot": "0x20f8f8",
+      "target": "0x80000150",
+      "service": "xboxkrnl!336:XcSHAUpdate:stdcall:12",
+      "kind": "call",
+      "reg": "edi",
+      "resume": "0x1dd35a",
+      "stack_cleanup": 12,
+      "skipped_instructions": 3,
+      "skipped_calls": 0,
+      "padding_bytes": 0,
+      "route_instructions": 5,
+      "route_calls": 0,
+      "route_jumps": []
+    },
+    "0x1dd36f": {
+      "load": "0x1dd347",
+      "slot": "0x20f8f8",
+      "target": "0x80000150",
+      "service": "xboxkrnl!336:XcSHAUpdate:stdcall:12",
+      "kind": "call",
+      "reg": "edi",
+      "resume": "0x1dd371",
+      "stack_cleanup": 12,
+      "skipped_instructions": 11,
+      "skipped_calls": 2,
+      "padding_bytes": 0,
+      "route_instructions": 13,
+      "route_calls": 2,
+      "route_jumps": []
+    },
+    "0x1dd3cb": {
+      "load": "0x1dd3bd",
+      "slot": "0x20f8f8",
+      "target": "0x80000150",
+      "service": "xboxkrnl!336:XcSHAUpdate:stdcall:12",
+      "kind": "call",
+      "reg": "edi",
+      "resume": "0x1dd3cd",
+      "stack_cleanup": 12,
+      "skipped_instructions": 3,
+      "skipped_calls": 0,
+      "padding_bytes": 0,
+      "route_instructions": 5,
+      "route_calls": 0,
+      "route_jumps": []
+    },
+    "0x1dd3e6": {
+      "load": "0x1dd3bd",
+      "slot": "0x20f8f8",
+      "target": "0x80000150",
+      "service": "xboxkrnl!336:XcSHAUpdate:stdcall:12",
+      "kind": "call",
+      "reg": "edi",
+      "resume": "0x1dd3e8",
+      "stack_cleanup": 12,
+      "skipped_instructions": 12,
+      "skipped_calls": 2,
+      "padding_bytes": 0,
+      "route_instructions": 14,
+      "route_calls": 2,
+      "route_jumps": []
+    }
+  }
+}

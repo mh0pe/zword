@@ -41,6 +41,8 @@ The original 1,506-site list has 525 remaining. It overlaps this ledger. All fou
 
 ## Reproduction
 
+For the exact historical profiles below use revision `6235c4b0d2acd8bf835087cb56ea882d24daf929`. The [current callback tests](../bindings/README.md) verify the new register resolver and the single changed Xbox startup case.
+
 To check the committed evidence without the guest images, run `python3 benchmarks/console/next/verify_results.py` and `python3 benchmarks/console/next/render/test_render.py`. The latter also requires a C compiler and GNU patch.
 
 Use the [pinned releases](../README.md) on Linux and an empty scratch directory. Run from the repository root with absolute paths for `fixtures` and `scratch`. The tested incremental builds reused only byte-identical C sources and replay headers. These commands use a clean build. The [Xbox](xbox/README.md), [Nintendo](nintendo/README.md), [PS2](ps2/README.md) and [Cxbx](render/README.md) guides cover each separate gameplay experiment.

@@ -1,0 +1,29 @@
+[
+  {
+    "pc": "0x14e73e",
+    "operand": "eax",
+    "source": "format 14 cmap cleanup",
+    "slot": "0x1fc8c4",
+    "target": "0x1957a0",
+    "start": "0x14e728",
+    "kind": "call"
+  },
+  {
+    "pc": "0x15043e",
+    "operand": "eax",
+    "source": "format 14 cmap cleanup",
+    "slot": "0x1fc8c4",
+    "target": "0x1957a0",
+    "start": "0x15042e",
+    "kind": "call"
+  },
+  {
+    "pc": "0x14f182",
+    "operand": "eax",
+    "source": "TTF_CloseFont format 14",
+    "slot": "0x1fc8c4",
+    "target": "0x1957a0",
+    "hits": 1,
+    "kind": "call"
+  }
+]

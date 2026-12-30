@@ -1,0 +1,133 @@
+{
+  "xbe_sha256": "10c7c715239ce10daca8679cd693af8e4f6867a40ab729269a05ff5cef50ab47",
+  "frames": [
+    {
+      "label": "clear",
+      "colors": 1,
+      "sha256": "52416be1388812d9d5158f7d629c6836900fb56c79a3c4feffe8227193b353b9"
+    },
+    {
+      "label": "primitives",
+      "colors": 2,
+      "sha256": "a40dbafab688df38e387e22018cd786a14bc32129598c5b72a80b44a0f8d7910"
+    },
+    {
+      "label": "normal and flipped ramp",
+      "colors": 66,
+      "sha256": "35d5038a2c16df4bd78a435f8068ca50061f18ebc540bd45a4d7e7849c46fe40"
+    },
+    {
+      "label": "double scale, blend mode 1",
+      "colors": 74,
+      "sha256": "e7b6b64c01d87fc2d9b2258c478f3e6ce8a343b340320663fc63c20b01722235"
+    },
+    {
+      "label": "double scale, blend mode 2",
+      "colors": 73,
+      "sha256": "235d5ad748696746074d0042f8bc5b80f42aafc1c64573d18ae39075a4008d01"
+    },
+    {
+      "label": "double scale, blend mode 4",
+      "colors": 73,
+      "sha256": "c46cb708279a2ac5970612720495e7d890910d6c8a1b90577c2a5edccbfe9ba6"
+    },
+    {
+      "label": "RGB555",
+      "colors": 11,
+      "sha256": "238e6e21d07573ccea4440b2aab1dbe485f56964f17c28f9897228b0eab0d61e"
+    },
+    {
+      "label": "RGB565",
+      "colors": 11,
+      "sha256": "43a83b7224600b280685f4f46d5ab9a2e4f7f8f32f67a9aba8fde4899a6bee62"
+    },
+    {
+      "label": "BGR565",
+      "colors": 11,
+      "sha256": "637295b058167e34ef4dcbee8950757a3ff4562565a985e46b19287843d2dfde"
+    },
+    {
+      "label": "ARGB8888",
+      "colors": 11,
+      "sha256": "686e8710f187ef1d858e7045704aa2e8013fedb5cd2c25a2618981fd49f2fbbb"
+    },
+    {
+      "label": "RGB888",
+      "colors": 11,
+      "sha256": "686e8710f187ef1d858e7045704aa2e8013fedb5cd2c25a2618981fd49f2fbbb"
+    },
+    {
+      "label": "BGR888",
+      "colors": 11,
+      "sha256": "686e8710f187ef1d858e7045704aa2e8013fedb5cd2c25a2618981fd49f2fbbb"
+    },
+    {
+      "label": "ARGB1555",
+      "colors": 4,
+      "sha256": "6301b20f859caaaff8c51556111d0aa8525b954ac4abd742f7fae1a196ce5ce5"
+    },
+    {
+      "label": "ABGR8888",
+      "colors": 11,
+      "sha256": "686e8710f187ef1d858e7045704aa2e8013fedb5cd2c25a2618981fd49f2fbbb"
+    },
+    {
+      "label": "RGBA4444",
+      "colors": 4,
+      "sha256": "061daf7aacf4ffb923d0e10ec4f084aa0613dfdce6d2b34149244883b0a81748"
+    }
+  ],
+  "sites": 99,
+  "pairs": 225,
+  "transfers": 5311,
+  "services": {
+    "54": 962,
+    "128": 1,
+    "103": 1,
+    "184": 1,
+    "291": 10,
+    "277": 3,
+    "294": 3
+  },
+  "instructions": 1104517,
+  "extra_modules": 9,
+  "cpuid": [
+    {
+      "query": [
+        0,
+        0
+      ],
+      "eax_ecx_edx_ebx": [
+        3,
+        1818588270,
+        1231384169,
+        1970169159
+      ]
+    },
+    {
+      "query": [
+        1,
+        0
+      ],
+      "eax_ecx_edx_ebx": [
+        1651,
+        2147483648,
+        58981373,
+        2048
+      ]
+    },
+    {
+      "query": [
+        2147483648,
+        0
+      ],
+      "eax_ecx_edx_ebx": [
+        0,
+        0,
+        0,
+        0
+      ]
+    }
+  ],
+  "checked_stages": 246
+}

@@ -1,0 +1,194 @@
+{
+  "0xfd177": {
+    "source": "SDL video",
+    "slot": "0x800634",
+    "value": 0,
+    "start": "0xfd14d",
+    "next_pc": "0xfd17e",
+    "checks": 2
+  },
+  "0x100d0f": {
+    "source": "SDL mouse",
+    "slot": "0x274fdc",
+    "value": 0,
+    "start": "0x100ce7",
+    "next_pc": "0x100d14",
+    "checks": 2
+  },
+  "0x100e37": {
+    "source": "SDL mouse",
+    "slot": "0x274fdc",
+    "value": 0,
+    "start": "0x100df7",
+    "next_pc": "0x100e3c",
+    "checks": 2
+  },
+  "0x100ed7": {
+    "source": "SDL mouse",
+    "slot": "0x274fdc",
+    "value": 0,
+    "start": "0x100ea6",
+    "next_pc": "0x100e5c",
+    "checks": 2
+  },
+  "0x101037": {
+    "source": "SDL mouse",
+    "slot": "0x274fe8",
+    "value": 0,
+    "start": "0x101023",
+    "next_pc": "0x10103b",
+    "checks": 2
+  },
+  "0x1013f1": {
+    "source": "SDL mouse",
+    "slot": "0x274fe0",
+    "value": 0,
+    "start": "0x1013db",
+    "next_pc": "0x1013f3",
+    "checks": 2
+  },
+  "0x101b0f": {
+    "source": "SDL mouse",
+    "slot": "0x274ff4",
+    "value": 0,
+    "start": "0x101af3",
+    "next_pc": "0x101b21",
+    "checks": 2
+  },
+  "0x101b70": {
+    "source": "SDL mouse",
+    "slot": "0x274fdc",
+    "value": 0,
+    "start": "0x101b3f",
+    "next_pc": "0x101b75",
+    "checks": 2
+  },
+  "0x101be0": {
+    "source": "SDL mouse",
+    "slot": "0x274fdc",
+    "value": 0,
+    "start": "0x101bb6",
+    "next_pc": "0x101be5",
+    "checks": 2
+  },
+  "0x101c1d": {
+    "source": "SDL mouse",
+    "slot": "0x274fe4",
+    "value": 0,
+    "start": "0x101c0e",
+    "next_pc": "0x101b80",
+    "checks": 2
+  },
+  "0x101c4f": {
+    "source": "SDL mouse",
+    "slot": "0x274fe4",
+    "value": 0,
+    "start": "0x101c44",
+    "next_pc": "0x101c5e",
+    "checks": 2
+  },
+  "0x101ce8": {
+    "source": "SDL mouse",
+    "slot": "0x274ff4",
+    "value": 0,
+    "start": "0x101cb1",
+    "next_pc": "0x101cfc",
+    "checks": 2
+  },
+  "0x101d0c": {
+    "source": "SDL mouse",
+    "slot": "0x274ff4",
+    "value": 0,
+    "start": "0x101cb1",
+    "next_pc": "0x101cfc",
+    "checks": 2
+  },
+  "0x101de8": {
+    "source": "SDL mouse",
+    "slot": "0x274fdc",
+    "value": 0,
+    "start": "0x101dac",
+    "next_pc": "0x101ded",
+    "checks": 2
+  },
+  "0x101e11": {
+    "source": "SDL mouse",
+    "slot": "0x274fe8",
+    "value": 0,
+    "start": "0x101e05",
+    "next_pc": "0x101e2a",
+    "checks": 2
+  },
+  "0x101e76": {
+    "source": "SDL mouse",
+    "slot": "0x274ff0",
+    "value": 0,
+    "start": "0x101e59",
+    "next_pc": "0x101e99",
+    "checks": 2
+  },
+  "0x101ee7": {
+    "source": "SDL mouse",
+    "slot": "0x274fe8",
+    "value": 0,
+    "start": "0x101edb",
+    "next_pc": "0x101eeb",
+    "checks": 2
+  },
+  "0x101f5d": {
+    "source": "SDL mouse",
+    "slot": "0x274fdc",
+    "value": 0,
+    "start": "0x101f1f",
+    "next_pc": "0x101f62",
+    "checks": 2
+  },
+  "0x101fd8": {
+    "source": "SDL mouse",
+    "slot": "0x274fdc",
+    "value": 0,
+    "start": "0x101f9f",
+    "next_pc": "0x101fdf",
+    "checks": 2
+  },
+  "0x10218a": {
+    "source": "SDL mouse",
+    "slot": "0x274fe8",
+    "value": 0,
+    "start": "0x10217e",
+    "next_pc": "0x10218e",
+    "checks": 2
+  },
+  "0x102359": {
+    "source": "SDL mouse",
+    "slot": "0x274fd4",
+    "value": 0,
+    "start": "0x10230b",
+    "next_pc": "0x10238c",
+    "checks": 2
+  },
+  "0xec295": {
+    "source": "JPEG progress manager",
+    "slot": "0x1ffee28",
+    "value": 0,
+    "start": "0xec27e",
+    "next_pc": "0xec297",
+    "checks": 3
+  },
+  "0xec424": {
+    "source": "JPEG progress manager",
+    "slot": "0x1ffee28",
+    "value": 0,
+    "start": "0xec3ec",
+    "next_pc": "0xec426",
+    "checks": 3
+  },
+  "0xec86f": {
+    "source": "JPEG progress manager",
+    "slot": "0x1ffee28",
+    "value": 0,
+    "start": "0xec837",
+    "next_pc": "0xec871",
+    "checks": 3
+  }
+}

@@ -1,0 +1,62 @@
+{
+  "version": 1,
+  "platform": "gamecube",
+  "sha256": "ea9d0577523c1b476bcd3be98dcb4e1612c5d689e7617ecd27cd69cc042c2e30",
+  "edges": [
+    {
+      "site": 2147618428,
+      "kind": "call",
+      "target": 2147605896
+    },
+    {
+      "site": 2147618524,
+      "kind": "call",
+      "target": 2147605896
+    },
+    {
+      "site": 2147618636,
+      "kind": "call",
+      "target": 2147605896
+    },
+    {
+      "site": 2147618776,
+      "kind": "call",
+      "target": 2147605896
+    },
+    {
+      "site": 2147622832,
+      "kind": "call",
+      "target": 2147604072
+    },
+    {
+      "site": 2147622832,
+      "kind": "call",
+      "target": 2147623796
+    },
+    {
+      "site": 2147657080,
+      "kind": "call",
+      "target": 2147623268
+    },
+    {
+      "site": 2147679728,
+      "kind": "call",
+      "target": 2147499564
+    },
+    {
+      "site": 2147679728,
+      "kind": "call",
+      "target": 2147575740
+    },
+    {
+      "site": 2147681368,
+      "kind": "call",
+      "target": 2147499564
+    },
+    {
+      "site": 2147681368,
+      "kind": "call",
+      "target": 2147575740
+    }
+  ]
+}

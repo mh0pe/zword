@@ -1,0 +1,281 @@
+{
+  "checkpoint_sha256": "cbe6d083461e8dfcb896f101054cd9908a85fbeae25069514bbb016d0724d38b",
+  "observations": [
+    {
+      "site": 2147653328,
+      "kind": "jump",
+      "target": 2147601844,
+      "source": "event",
+      "steps": 19,
+      "producer": 2147606340,
+      "store": 2147653372,
+      "slot": 568,
+      "start": 2147653288,
+      "live": 2152062552
+    },
+    {
+      "site": 2147626780,
+      "kind": "call",
+      "target": 2147611396,
+      "source": "connect",
+      "steps": 25,
+      "producer": 2147612168,
+      "store": 2147633052,
+      "slot": 44,
+      "start": 2147626752
+    },
+    {
+      "site": 2147653272,
+      "kind": "call",
+      "target": 2147627560,
+      "source": "disconnect",
+      "steps": 44,
+      "producer": 2147626608,
+      "store": 2147653640,
+      "slot": 68,
+      "start": 2147653124
+    },
+    {
+      "site": 2147625900,
+      "kind": "call",
+      "target": 2147610384,
+      "source": "request",
+      "steps": 57,
+      "producer": 2147619064,
+      "store": 2147620856,
+      "slot": 64,
+      "start": 2147625848
+    },
+    {
+      "site": 2147727148,
+      "kind": "jump",
+      "target": 2147657184,
+      "source": "usb-close",
+      "steps": 30,
+      "producer": 2147658776,
+      "start": 2147727096
+    },
+    {
+      "site": 2147726792,
+      "kind": "call",
+      "target": 2147736448,
+      "source": "usb-removal",
+      "steps": 226,
+      "producer": 2147740280,
+      "store": 2147723320,
+      "slot": 384,
+      "start": 2147726608
+    },
+    {
+      "site": 2147718948,
+      "kind": "call",
+      "target": 2147736448,
+      "source": "usb-removal",
+      "steps": 250,
+      "producer": 2147740280,
+      "store": 2147723320,
+      "slot": 384,
+      "start": 2147718624
+    },
+    {
+      "site": 2147627936,
+      "kind": "call",
+      "target": 2147611552,
+      "source": "disconnect-notify",
+      "steps": 25,
+      "producer": 2147612152,
+      "store": 2147633880,
+      "slot": 48,
+      "start": 2147627776
+    },
+    {
+      "site": 2147602024,
+      "kind": "jump",
+      "target": 2147598596,
+      "source": "controller-event",
+      "steps": 43,
+      "start": 2147601844,
+      "live": 2152062000
+    },
+    {
+      "site": 2147560300,
+      "kind": "call",
+      "target": 2147572620,
+      "source": "getter",
+      "steps": 21,
+      "start": 2147560184,
+      "entry": 2151804128
+    },
+    {
+      "site": 2147560328,
+      "kind": "call",
+      "target": 2147730780,
+      "source": "shutdown",
+      "steps": 29,
+      "start": 2147572620,
+      "entry": 2151804128,
+      "descriptor": 2151806672,
+      "slot": 28
+    },
+    {
+      "site": 2147560300,
+      "kind": "call",
+      "target": 2147572632,
+      "source": "getter",
+      "steps": 21,
+      "start": 2147560184,
+      "entry": 2151804136
+    },
+    {
+      "site": 2147560328,
+      "kind": "call",
+      "target": 2147739192,
+      "source": "shutdown",
+      "steps": 29,
+      "start": 2147572632,
+      "entry": 2151804136,
+      "descriptor": 2151983280,
+      "slot": 28
+    },
+    {
+      "site": 2147560300,
+      "kind": "call",
+      "target": 2147572644,
+      "source": "getter",
+      "steps": 21,
+      "start": 2147560184,
+      "entry": 2151804144
+    },
+    {
+      "site": 2147560328,
+      "kind": "call",
+      "target": 2147729076,
+      "source": "shutdown",
+      "steps": 29,
+      "start": 2147572644,
+      "entry": 2151804144,
+      "descriptor": 2151806640,
+      "slot": 28
+    },
+    {
+      "site": 2147560300,
+      "kind": "call",
+      "target": 2147572656,
+      "source": "getter",
+      "steps": 21,
+      "start": 2147560184,
+      "entry": 2151804152
+    },
+    {
+      "site": 2147560328,
+      "kind": "call",
+      "target": 2147729116,
+      "source": "shutdown",
+      "steps": 29,
+      "start": 2147572656,
+      "entry": 2151804152,
+      "descriptor": 2151806608,
+      "slot": 28
+    },
+    {
+      "site": 2147917720,
+      "kind": "call",
+      "target": 2147585628,
+      "source": "live-voice",
+      "steps": 5,
+      "start": 2147917704,
+      "slot": 56,
+      "descriptor": 2152820064
+    },
+    {
+      "site": 2147919360,
+      "kind": "call",
+      "target": 2147585628,
+      "source": "live-voice",
+      "steps": 5,
+      "start": 2147919344,
+      "slot": 56,
+      "descriptor": 2152820064
+    },
+    {
+      "site": 2147917720,
+      "kind": "call",
+      "target": 2147503120,
+      "source": "voice",
+      "steps": 85,
+      "start": 2147917704,
+      "producer": 2147503876,
+      "slot": 56,
+      "store": 2147920132,
+      "descriptor": 2152820064
+    },
+    {
+      "site": 2147919360,
+      "kind": "call",
+      "target": 2147503120,
+      "source": "voice",
+      "steps": 90,
+      "start": 2147919344,
+      "producer": 2147503876,
+      "slot": 56,
+      "store": 2147920132,
+      "descriptor": 2152820064
+    },
+    {
+      "site": 2147752792,
+      "kind": "call",
+      "target": 2147688408,
+      "source": "EXI",
+      "steps": 92,
+      "producer": 2147688104,
+      "store": 2147752136,
+      "slot": 12,
+      "start": 2147752652,
+      "node": 2152791392
+    },
+    {
+      "site": 2147687432,
+      "kind": "call",
+      "target": 2147560184,
+      "source": "reset",
+      "steps": 21,
+      "start": 2147687352,
+      "head": 2152767496,
+      "node": 2151977280,
+      "slot": 8
+    },
+    {
+      "site": 2147687432,
+      "kind": "call",
+      "target": 2147688744,
+      "source": "reset",
+      "steps": 33,
+      "start": 2147687352,
+      "head": 2152767496,
+      "node": 2151978948,
+      "slot": 8
+    },
+    {
+      "site": 2147687432,
+      "kind": "call",
+      "target": 2147685184,
+      "source": "reset",
+      "steps": 45,
+      "start": 2147687352,
+      "head": 2152767496,
+      "node": 2151978932,
+      "slot": 8
+    },
+    {
+      "site": 2147687432,
+      "kind": "call",
+      "target": 2147606644,
+      "source": "reset",
+      "steps": 57,
+      "start": 2147687352,
+      "head": 2152767496,
+      "node": 2151978220,
+      "slot": 8
+    }
+  ]
+}

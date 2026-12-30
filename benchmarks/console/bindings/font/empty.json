@@ -1,0 +1,77 @@
+{
+  "0x14d7c9": {
+    "source": "driver.done_slot",
+    "slot": "0x1fc05c",
+    "value": 0
+  },
+  "0x14f09e": {
+    "source": "glyph.generic.finalizer",
+    "slot": "0x80a51c",
+    "value": 0
+  },
+  "0x14f0cf": {
+    "source": "face.generic.finalizer",
+    "slot": "0x809ee8",
+    "value": 0
+  },
+  "0x14f11b": {
+    "source": "size.generic.finalizer",
+    "slot": "0x80a650",
+    "value": 0
+  },
+  "0x1873fc": {
+    "source": "face.extra.finalizer",
+    "slot": "0x80a148",
+    "value": 0
+  },
+  "0x187fd7": {
+    "source": "incremental interface",
+    "slot": "0x80a200",
+    "value": 0
+  },
+  "0x18e123": {
+    "source": "incremental interface",
+    "slot": "0x80a200",
+    "value": 0
+  },
+  "0x18e29c": {
+    "source": "incremental interface",
+    "slot": "0x80a200",
+    "value": 0
+  },
+  "0x18e3ed": {
+    "source": "incremental interface",
+    "slot": "0x80a200",
+    "value": 0
+  },
+  "0x18e6b2": {
+    "source": "incremental interface",
+    "slot": "0x80a200",
+    "value": 0
+  },
+  "0x198b74": {
+    "source": "PSNames service",
+    "slot": "0x80a0cc",
+    "value": 0
+  },
+  "0x198bff": {
+    "source": "PSNames service",
+    "slot": "0x80a0cc",
+    "value": 0
+  },
+  "0x14e73e": {
+    "source": "cmap.done",
+    "slot": "0x1fc78c",
+    "value": 0
+  },
+  "0x14f182": {
+    "source": "cmap.done",
+    "slot": "0x1fc78c",
+    "value": 0
+  },
+  "0x15043e": {
+    "source": "cmap.done",
+    "slot": "0x1fc78c",
+    "value": 0
+  }
+}

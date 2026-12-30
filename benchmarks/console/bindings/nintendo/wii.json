@@ -1,0 +1,137 @@
+{
+  "version": 1,
+  "platform": "wii",
+  "sha256": "c1787aa5410f0a66d03bd2eee3e20375d4eb5d755267ec05ebc97d5a18d8c57b",
+  "edges": [
+    {
+      "site": 2147560300,
+      "kind": "call",
+      "target": 2147572620
+    },
+    {
+      "site": 2147560300,
+      "kind": "call",
+      "target": 2147572632
+    },
+    {
+      "site": 2147560300,
+      "kind": "call",
+      "target": 2147572644
+    },
+    {
+      "site": 2147560300,
+      "kind": "call",
+      "target": 2147572656
+    },
+    {
+      "site": 2147560328,
+      "kind": "call",
+      "target": 2147729076
+    },
+    {
+      "site": 2147560328,
+      "kind": "call",
+      "target": 2147729116
+    },
+    {
+      "site": 2147560328,
+      "kind": "call",
+      "target": 2147730780
+    },
+    {
+      "site": 2147560328,
+      "kind": "call",
+      "target": 2147739192
+    },
+    {
+      "site": 2147602024,
+      "kind": "jump",
+      "target": 2147598596
+    },
+    {
+      "site": 2147625900,
+      "kind": "call",
+      "target": 2147610384
+    },
+    {
+      "site": 2147626780,
+      "kind": "call",
+      "target": 2147611396
+    },
+    {
+      "site": 2147627936,
+      "kind": "call",
+      "target": 2147611552
+    },
+    {
+      "site": 2147653272,
+      "kind": "call",
+      "target": 2147627560
+    },
+    {
+      "site": 2147653328,
+      "kind": "jump",
+      "target": 2147601844
+    },
+    {
+      "site": 2147687432,
+      "kind": "call",
+      "target": 2147560184
+    },
+    {
+      "site": 2147687432,
+      "kind": "call",
+      "target": 2147606644
+    },
+    {
+      "site": 2147687432,
+      "kind": "call",
+      "target": 2147685184
+    },
+    {
+      "site": 2147687432,
+      "kind": "call",
+      "target": 2147688744
+    },
+    {
+      "site": 2147718948,
+      "kind": "call",
+      "target": 2147736448
+    },
+    {
+      "site": 2147726792,
+      "kind": "call",
+      "target": 2147736448
+    },
+    {
+      "site": 2147727148,
+      "kind": "jump",
+      "target": 2147657184
+    },
+    {
+      "site": 2147752792,
+      "kind": "call",
+      "target": 2147688408
+    },
+    {
+      "site": 2147917720,
+      "kind": "call",
+      "target": 2147503120
+    },
+    {
+      "site": 2147917720,
+      "kind": "call",
+      "target": 2147585628
+    },
+    {
+      "site": 2147919360,
+      "kind": "call",
+      "target": 2147503120
+    },
+    {
+      "site": 2147919360,
+      "kind": "call",
+      "target": 2147585628
+    }
+  ]
+}

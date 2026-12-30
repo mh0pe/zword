@@ -113,8 +113,12 @@ def main(xbe,build,output):
         m=U.Guest(image,U.kernel(Path(td),BENCH.parents[1]/"src/console"))
         try:
             m.init()
+            # The archived receipt covers the original short load sequences.
+            # Longer and reused loads have separate probes in bindings.
+            cohort = {int(k,0) for k in json.loads((Path(__file__).parent/"tables/imports.json").read_text())}
+            check(cohort <= sites, "import cohort")
             imports = {hex(int(k)):external(m,int(k),v,nodes)
-                       for k,v in graph["guarded_imports"].items() if int(k) in sites}
+                       for k,v in graph["guarded_imports"].items() if int(k) in cohort}
             m.last = None
             for pc in sorted(sites & set(map(int,graph["guarded_targets"]))):
                 result=trial(m,pc,prefix(pc,nodes,image),image.transfer(pc))

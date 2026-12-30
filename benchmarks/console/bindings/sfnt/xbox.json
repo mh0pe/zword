@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "platform": "xbox",
+  "sha256": "10c7c715239ce10daca8679cd693af8e4f6867a40ab729269a05ff5cef50ab47",
+  "edges": [
+    {
+      "site": 1605954,
+      "target": 1676384,
+      "kind": "call"
+    },
+    {
+      "site": 1606047,
+      "target": 1676384,
+      "kind": "call"
+    },
+    {
+      "site": 1606305,
+      "target": 1676256,
+      "kind": "call"
+    },
+    {
+      "site": 1673763,
+      "target": 1668272,
+      "kind": "call"
+    }
+  ]
+}

@@ -1,0 +1,137 @@
+[
+  {
+    "pc": "0x14b624",
+    "operand": "eax",
+    "kind": "call",
+    "slot": "0x1fc06c",
+    "source": "FT_Get_Advance",
+    "target": "0x188100",
+    "hits": 1
+  },
+  {
+    "pc": "0x14b83a",
+    "operand": "eax",
+    "kind": "call",
+    "slot": "0x1fc06c",
+    "source": "FT_Get_Advances",
+    "target": "0x188100",
+    "hits": 1
+  },
+  {
+    "pc": "0x1509e4",
+    "operand": "edx",
+    "kind": "call",
+    "slot": "0x1fc038",
+    "source": "FT_Get_Glyph_Name lookup",
+    "target": "0x1871f0",
+    "hits": 1
+  },
+  {
+    "pc": "0x150a0b",
+    "operand": "eax",
+    "kind": "jump",
+    "slot": "0x1fcd18",
+    "source": "FT_Get_Glyph_Name service",
+    "target": "0x19ae30",
+    "hits": 1
+  },
+  {
+    "pc": "0x15660f",
+    "operand": "eax",
+    "kind": "call",
+    "slot": "0x1f9d94",
+    "source": "FT_Glyph_To_Bitmap translate",
+    "target": "0x1561c0",
+    "hits": 1
+  },
+  {
+    "pc": "0x156680",
+    "operand": "edx",
+    "kind": "call",
+    "slot": "0x1f9d94",
+    "source": "FT_Glyph_To_Bitmap restore",
+    "target": "0x1561c0",
+    "hits": 1
+  },
+  {
+    "pc": "0x1562f5",
+    "operand": "ecx",
+    "source": "copy cleanup outline",
+    "slot": "0x1f9d8c",
+    "target": "0x156160",
+    "kind": "call",
+    "start": "0x1562e6"
+  },
+  {
+    "pc": "0x15640b",
+    "operand": "ecx",
+    "source": "init cleanup outline",
+    "slot": "0x1f9d8c",
+    "target": "0x156160",
+    "kind": "call",
+    "start": "0x1563fa"
+  },
+  {
+    "pc": "0x1562f5",
+    "operand": "ecx",
+    "source": "copy cleanup bitmap",
+    "slot": "0x1f9d6c",
+    "target": "0x156080",
+    "kind": "call",
+    "start": "0x1562e6"
+  },
+  {
+    "pc": "0x15640b",
+    "operand": "ecx",
+    "source": "init cleanup bitmap",
+    "slot": "0x1f9d6c",
+    "target": "0x156080",
+    "kind": "call",
+    "start": "0x1563fa"
+  },
+  {
+    "pc": "0x1566bd",
+    "operand": "eax",
+    "source": "bitmap cleanup",
+    "slot": "0x1f9d6c",
+    "target": "0x156080",
+    "kind": "call",
+    "start": "0x1566ae"
+  },
+  {
+    "pc": "0x14fc16",
+    "operand": "eax",
+    "source": "driver.select_size",
+    "slot": "0x1fc074",
+    "target": "0x188280",
+    "kind": "call",
+    "start": "0x14fc05"
+  },
+  {
+    "pc": "0x1978e5",
+    "operand": "eax",
+    "source": "SFNT table method",
+    "slot": "0x1fc934",
+    "target": "0x198a10",
+    "kind": "call",
+    "start": "0x1978dc"
+  },
+  {
+    "pc": "0x19058e",
+    "operand": "ecx",
+    "source": "SFNT goto_table",
+    "slot": "0x80a0b0",
+    "target": "0x1974b0",
+    "kind": "call",
+    "start": "0x19056f"
+  },
+  {
+    "pc": "0x14f030",
+    "target": "0x183440",
+    "kind": "call",
+    "slot": "0x809f30",
+    "source": "TTF_CloseFont autohinter",
+    "hits": 1,
+    "operand": "eax"
+  }
+]

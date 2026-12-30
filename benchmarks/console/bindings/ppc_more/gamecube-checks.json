@@ -1,0 +1,27 @@
+{
+  "sha256": "ea9d0577523c1b476bcd3be98dcb4e1612c5d689e7617ecd27cd69cc042c2e30",
+  "observations": [
+    {
+      "site": 2147633280,
+      "target": 2147600792,
+      "kind": "call",
+      "source": "serial-interface",
+      "steps": 49,
+      "producer": 2147600192,
+      "store": 2147634836,
+      "start": 2147633224,
+      "slot": 2152198928
+    },
+    {
+      "site": 2147633280,
+      "target": 2147600660,
+      "kind": "call",
+      "source": "serial-interface",
+      "steps": 49,
+      "producer": 2147603484,
+      "store": 2147634836,
+      "start": 2147633224,
+      "slot": 2152198928
+    }
+  ]
+}
