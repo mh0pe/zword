@@ -23,6 +23,9 @@ static void irq_start(unsigned *depth,u32 pc,u32 n,u32 *args){
     *depth=0;
     fprintf(stderr,"irq %u %x %x %x\n",irq_phase,pc,args[0],args[1]);
 }
+#ifdef ZX_PLAY
+#include "play/input.h"
+#endif
 static int interrupt(unsigned *depth,int ret){
     if(!irq_phase){
         ZXInterrupt b;
@@ -35,6 +38,14 @@ static int interrupt(unsigned *depth,int ret){
         irq_phase=1;
         irq_start(depth,b.routine,2,(u32[]){b.object,b.context});
     }else if(ret==0){
+#ifdef ZX_PLAY
+        if(irq_phase==3){
+            fprintf(stderr,"queued %u %x\n",frames,(u32)cpu.r[0]);
+            if(cpu.r[0]!=1)return -1;
+            cpu=suspended;active=prior_thread;*depth=prior_depth;irq_phase=0;
+            return 1;
+        }
+#endif
         if(irq_phase==1){
             if(!queued || !(cpu.r[0]&255) || !rd8(&cpu,queued+2))return -1;
             u32 p=queued;
@@ -48,6 +59,9 @@ static int interrupt(unsigned *depth,int ret){
             cpu=suspended;active=prior_thread;*depth=prior_depth;state.irql=prior_irql;
 #ifdef ZX_VULKAN
             if(wait_vblank)return -1;
+#ifdef ZX_PLAY
+            int captured=pulsed;
+#endif
             if(pulsed){
                 cpu.r[0]=0;
                 pulsed=false;
@@ -56,6 +70,9 @@ static int interrupt(unsigned *depth,int ret){
 #endif
             irq_phase=0;handled++;trap=0;
             if(!consume(nv[0x800044/4],nv[0x800040/4]))return -1;
+#ifdef ZX_PLAY
+            if(captured && !trap)return keyboard(depth);
+#endif
         }
     }
     return 1;

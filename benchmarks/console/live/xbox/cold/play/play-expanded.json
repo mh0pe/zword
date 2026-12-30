@@ -1,0 +1,159 @@
+{
+  "sha256": "10c7c715239ce10daca8679cd693af8e4f6867a40ab729269a05ff5cef50ab47",
+  "entry": "0x1dd010",
+  "payload_sha256": "96ca63cc3945beebb8ffc37f24a738a38e1c745bd73eba25b19bd166afff9874",
+  "map_sha256": "2a86816b3cc691fcc4e59c749aaee2578ad4bad0e3f38cab58b77559939a8b0c",
+  "generated_steps": 1066007552,
+  "reference_steps": 1066076742,
+  "services": 1641272,
+  "reference_services": 1641273,
+  "exact_channels": false,
+  "differences": {
+    "sample": {
+      "reference_count": 30,
+      "generated_count": 30,
+      "reference_sha256": "21c652c9642db9205e0607753879a67bc74fdbaf6e4184db646a9be749319f9e",
+      "frames": [
+        25,
+        26,
+        27,
+        28,
+        29,
+        30
+      ],
+      "max_abs_xyz_velocity": [
+        0.0,
+        0.0,
+        0.0,
+        8.940000000012827e-08,
+        0.0,
+        1.349999999983309e-07
+      ]
+    },
+    "scanout": {
+      "reference_count": 30,
+      "generated_count": 30,
+      "reference_sha256": "71275f6b995badca8c03fa8c3e42fe6ae4d7f34633819b4e9748e23255228920",
+      "frames": [
+        24,
+        25,
+        26,
+        27,
+        28,
+        29,
+        30
+      ]
+    },
+    "call": {
+      "reference_count": 1641273,
+      "generated_count": 1641272,
+      "reference_sha256": "598eeb4e538a5b2aaecae83c5f2d806b5b6d6cbd01d4e501117175dd0de8d5aa",
+      "first_difference": 1636423,
+      "reference_call": [
+        "1175d9",
+        "xboxkrnl!236:NtWriteFile:stdcall:32",
+        "40febcc"
+      ],
+      "generated_call": [
+        "115d78",
+        "xboxkrnl!221:NtReleaseMutant:stdcall:8",
+        "40fec28"
+      ],
+      "single_reference_insertion": true
+    }
+  },
+  "indirect_transfers": 253915,
+  "pairs": 598,
+  "sites": 343,
+  "ordered_edges_sha256": "5d4eb9302d1897788c0feef81177d1ea9528f1b7091881264f059e94d14bd38f",
+  "frames": 30,
+  "states": [
+    {
+      "state": "0x211474",
+      "first_frame": 1
+    },
+    {
+      "state": "0x211408",
+      "first_frame": 4
+    },
+    {
+      "state": "0x211440",
+      "first_frame": 7
+    },
+    {
+      "state": "0x211250",
+      "first_frame": 10
+    },
+    {
+      "state": "0x211328",
+      "first_frame": 13
+    },
+    {
+      "state": "0x211390",
+      "first_frame": 16
+    }
+  ],
+  "accepted_events": 14,
+  "file_requests": 212,
+  "channels": {
+    "frame": "8af6d9af873fba3a4a1b2bdb783d2937ccb63a640347fd0dde8c3e3ecf5c0de4",
+    "sample": "d016aff9539db54c466e0c334b3fbb84235c7eff5696d79c62b4dd89629385b9",
+    "scanout": "a4c5b19791b65527f6a4ced68c192ba4977e308d08a5ecc56812904b7e178b20",
+    "key": "0d4916580e0b6e5c42ecf2757e6f5e0bff62012129041673bc9ec106103aeb8e",
+    "queued": "200f185b48bb04e0b5796094d0d09c1c61c480773207b12347a4f8ccb3dd231d",
+    "path": "9c2db9fb3dde0fd3ec35524fd79287920d0c92bfa75f3c6f80fe3341f8171e74",
+    "call": "0f8137424d8d8fca2563d7ac6aabd76ec85e3eabfd2ddd31c2f5447c51590337"
+  },
+  "play_frames": 15,
+  "distinct_images": 15,
+  "distinct_xz": 14,
+  "start_seconds": 0.0,
+  "end_seconds": 0.233,
+  "start_xyz": [
+    1.0,
+    0.250499994,
+    -1.0
+  ],
+  "end_xyz": [
+    0.995557189,
+    0.25058195,
+    -1.0131278
+  ],
+  "unbound_sites_checked": 129,
+  "unbound_sites_hit": 0,
+  "additional_pairs": [
+    {
+      "pc": "0x32196",
+      "destination": "0x607f0",
+      "visits": 1
+    },
+    {
+      "pc": "0x32321",
+      "destination": "0x60850",
+      "visits": 3
+    },
+    {
+      "pc": "0x323a0",
+      "destination": "0x60890",
+      "visits": 2
+    },
+    {
+      "pc": "0x32a25",
+      "destination": "0x609c0",
+      "visits": 2
+    },
+    {
+      "pc": "0x6385a",
+      "destination": "0x63921",
+      "visits": 1
+    },
+    {
+      "pc": "0xc2dde",
+      "destination": "0xc2e04",
+      "visits": 1302
+    }
+  ],
+  "physics_calls": 20,
+  "expanded": true,
+  "batch": true
+}

@@ -28,9 +28,24 @@ static int consume(u32 from,u32 to){
     }
     return 1;
 }
+static u32 frames;
+#ifdef ZX_BATCH_PUT
+#include "play/put.h"
+#endif
 static int nv_access(u32 a,u32 n,u64 *v,bool write){
     if(a<NV_BASE || a>=NV_END)return 0;
     u32 off=a-NV_BASE, value;
+#ifdef ZX_BATCH_PUT
+    if(frames && write && off==0x800040 && n==4){
+        nvwrites++;
+        submits++;
+        u32 start=count_put?pending_put:nv[0x800040/4];
+        pending_put=(u32)*v;
+        ++count_put;
+        return (count_put<128 && regular(start,pending_put)) || submit_put();
+    }
+    if(off!=0x100410 && !submit_put())return 0;
+#endif
     if(!write){
         nvreads++;
         if(!zxvk_read(gpu,a,n,&value))return 0;
@@ -48,7 +63,7 @@ static int nv_access(u32 a,u32 n,u64 *v,bool write){
     if(off==0x140||off==0x400100)sample(off);
     return 1;
 }
-static u32 wait_vblank,frames;
+static u32 wait_vblank;
 static bool pulsed;
 static int capture(void){
     static u8 rgba[640*480*4];
@@ -63,7 +78,14 @@ static int capture(void){
     fprintf(stderr,"scanout %u %x %u %u ",++frames,base,lit,colors);
     for(unsigned j=0;j<32;j++)fprintf(stderr,"%02x",hash[j]);
     fprintf(stderr,"\n");
-#ifdef ZX_ASSETS
+#ifdef ZX_PLAY
+    u32 ball=0, mode=0, game=0;
+    memcpy(&ball,ram+0x24c8ec,4);
+    memcpy(&mode,ram+0x23b614,4);
+    memcpy(&game,ram+0x26889c,4);
+    fprintf(stderr,"frame %u state %x guest %u ball %x\n",frames,mode,game,ball);
+    if(frames>=65)halted=0x600800;
+#elif defined(ZX_ASSETS)
     if((lit && colors) || frames==4)halted=0x600800;
 #else
     halted=0x600800;

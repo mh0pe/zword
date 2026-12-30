@@ -93,7 +93,11 @@ static int child(CPU *s, u32 sp) {
 }
 #include "irq.h"
 #ifdef ZX_ASSETS
+#ifdef ZX_PLAY
+#include "play/volume.h"
+#else
 #include "assets.h"
+#endif
 #endif
 static int service(CPU *s,const char *name,u32 arg) {
     u32 sp=s->r[4];
@@ -229,6 +233,12 @@ static int service(CPU *s,const char *name,u32 arg) {
             obj=tmp;a[sig->code==210?0:2]=tmp;
         }
         ZXFile *file=zx_path(s,&state,obj);
+#ifdef ZX_PLAY
+        if(!file) {
+            mount_file(s,addr,len);
+            file=zx_path(s,&state,obj);
+        }
+#endif
         if(sig->code==190 && a[7]==5 && file && file->writable && !a[4]) {
             a[7]=1;
             if(zx_open(s,&state,190,a))return 1;
@@ -411,7 +421,9 @@ int main(int argc,char **argv){
     zx_bind(&cpu,&state);
     cpu.mapped=mapped;cpu.size=MAP_END;cpu.service=service;cpu.io_read=read_device;cpu.io_write=write_device;
     unsigned depth=0,budget=30000000;
-#ifdef ZX_ASSETS
+#ifdef ZX_PLAY
+    budget=4100000000u;
+#elif defined(ZX_ASSETS)
     budget=450000000;
 #endif
     int rc=1;
@@ -485,4 +497,3 @@ int main(int argc,char **argv){
 #endif
     return 0;
 }
-
