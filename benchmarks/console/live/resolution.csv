@@ -1,0 +1,279 @@
+platform,site,outcome,evidence type,destinations,receipt
+gamecube,0x80007d44,loader,external,0x80001800,gamecube/registrations.json
+gamecube,0x800098a0,loader,external,0x80001800,gamecube/registrations.json
+gamecube,0x8000a42c,physical,physical,0xa430,gamecube/registrations.json
+gamecube,0x8000b6f0,empty linker list,empty-destructor-list,,gamecube/registrations.json
+gamecube,0x800185f4,conditional,audio,,gamecube/providers.json
+gamecube,0x8001b228,conditional,direct-r13,,gamecube/registrations.json
+gamecube,0x8001b24c,conditional,direct-r13,,gamecube/registrations.json
+gamecube,0x8001fcf4,conditional,direct-r13,,gamecube/registrations.json
+gamecube,0x8001fee8,conditional,direct-r13,,gamecube/registrations.json
+gamecube,0x80020ba0,conditional,direct-r13,,gamecube/registrations.json
+gamecube,0x800225b4,loader,external,0x80001800,gamecube/registrations.json
+gamecube,0x80024b90,conditional,tables,,gamecube/providers.json
+gamecube,0x8002848c,loader,external,0x80001800,gamecube/registrations.json
+gamecube,0x8002c858,conditional,tables,,gamecube/providers.json
+gamecube,0x8002dea8,conditional,tables,,gamecube/providers.json
+gamecube,0x8002f958,conditional,direct-r13,,gamecube/registrations.json
+gamecube,0x80040dd8,conditional,png,,gamecube/providers.json
+gamecube,0x80040f58,conditional,png,,gamecube/providers.json
+gamecube,0x8004151c,conditional,png,,gamecube/providers.json
+gamecube,0x80041570,conditional,png,,gamecube/providers.json
+gamecube,0x80041640,conditional,png,,gamecube/providers.json
+gamecube,0x8004170c,conditional,png,,gamecube/providers.json
+gamecube,0x80041e80,conditional,png,,gamecube/providers.json
+gamecube,0x80047a1c,conditional,png,,gamecube/providers.json
+gamecube,0x80049984,conditional,png,,gamecube/providers.json
+gamecube,0x8004f460,conditional,png,,gamecube/providers.json
+gamecube,0x80050bc8,conditional,png,,gamecube/providers.json
+gamecube,0x80073a1c,conditional,exit-list,,gamecube/registrations.json
+gamecube,0x80073a60,conditional,exit-list,,gamecube/registrations.json
+gamecube,0x80073a78,conditional,exit-list,,gamecube/registrations.json
+gamecube,0x8007d190,empty linker list,constructor-end,,gamecube/registrations.json
+wii,0x8000c92c,physical,physical,0xc930,wii/registrations.json
+wii,0x8000d810,empty linker list,empty-destructor-list,,wii/registrations.json
+wii,0x8001ac94,conditional,audio,,wii/providers.json
+wii,0x8001ce84,conditional,direct-r13,,wii/registrations.json
+wii,0x8001d80c,conditional,poll,,wii/providers.json
+wii,0x80022d98,conditional,object,,wii/registrations.json
+wii,0x80023004,conditional,object,,wii/registrations.json
+wii,0x80023330,conditional,object,,wii/registrations.json
+wii,0x800263d4,conditional,object,,wii/registrations.json
+wii,0x80026410,conditional,object,,wii/registrations.json
+wii,0x800264ac,conditional,object,,wii/registrations.json
+wii,0x80026874,conditional,object,,wii/registrations.json
+wii,0x80027cf8,conditional,object,,wii/registrations.json
+wii,0x80028388,conditional,object,,wii/registrations.json
+wii,0x80028b20,conditional,object,,wii/registrations.json
+wii,0x80029538,conditional,object,,wii/registrations.json
+wii,0x8002c8cc,loader,external,0x80001800,wii/registrations.json
+wii,0x80032334,loader,external,0x80001800,wii/registrations.json
+wii,0x80034a08,conditional,tables,,wii/providers.json
+wii,0x80035234,conditional,ipc,,wii/registrations.json
+wii,0x80039790,conditional,usb-list-head,,wii/registrations.json
+wii,0x80044018,conditional,tables,,wii/providers.json
+wii,0x80045668,conditional,tables,,wii/providers.json
+wii,0x80047b18,conditional,png,,wii/providers.json
+wii,0x80047c98,conditional,png,,wii/providers.json
+wii,0x8004825c,conditional,png,,wii/providers.json
+wii,0x800482b0,conditional,png,,wii/providers.json
+wii,0x80048380,conditional,png,,wii/providers.json
+wii,0x8004844c,conditional,png,,wii/providers.json
+wii,0x80048bc0,conditional,png,,wii/providers.json
+wii,0x8004e75c,conditional,png,,wii/providers.json
+wii,0x800506c4,conditional,png,,wii/providers.json
+wii,0x800561a0,conditional,png,,wii/providers.json
+wii,0x80057908,conditional,png,,wii/providers.json
+wii,0x80069b00,conditional,direct-r13,,wii/registrations.json
+wii,0x8008fab4,conditional,exit-list,,wii/registrations.json
+wii,0x8008faf8,conditional,exit-list,,wii/registrations.json
+wii,0x8008fb10,conditional,exit-list,,wii/registrations.json
+wii,0x80098af4,empty linker list,constructor-end,,wii/registrations.json
+ps2,0x1027f8,excluded in release model,no_api_entry,,ps2/certify.json
+ps2,0x102e24,excluded in release model,no_api_entry,,ps2/certify.json
+ps2,0x1036f8,excluded in release model,memory_context,,ps2/certify.json
+ps2,0x104654,excluded in release model,memory_context,,ps2/certify.json
+ps2,0x1046b0,excluded in release model,memory_context,,ps2/certify.json
+ps2,0x104b00,excluded in release model,memory_context,,ps2/certify.json
+ps2,0x104b60,excluded in release model,memory_context,,ps2/certify.json
+ps2,0x104bc0,excluded in release model,memory_context,,ps2/certify.json
+ps2,0x104c10,excluded in release model,memory_context,,ps2/certify.json
+ps2,0x104c40,excluded in release model,memory_context,,ps2/certify.json
+ps2,0x104ca0,excluded in release model,memory_context,,ps2/certify.json
+ps2,0x104d04,excluded in release model,memory_context,,ps2/certify.json
+ps2,0x104fb0,excluded in release model,memory_context,,ps2/certify.json
+ps2,0x105010,excluded in release model,memory_context,,ps2/certify.json
+ps2,0x105064,excluded in release model,memory_context,,ps2/certify.json
+ps2,0x1050b8,excluded in release model,memory_context,,ps2/certify.json
+ps2,0x105108,excluded in release model,memory_context,,ps2/certify.json
+ps2,0x105168,excluded in release model,memory_context,,ps2/certify.json
+ps2,0x1051c0,excluded in release model,memory_context,,ps2/certify.json
+ps2,0x105210,excluded in release model,memory_context,,ps2/certify.json
+ps2,0x105270,excluded in release model,memory_context,,ps2/certify.json
+ps2,0x1052d0,excluded in release model,memory_context,,ps2/certify.json
+ps2,0x105330,excluded in release model,memory_context,,ps2/certify.json
+ps2,0x105c90,excluded in release model,memory_context,,ps2/certify.json
+ps2,0x105d44,excluded in release model,memory_context,,ps2/certify.json
+ps2,0x105da4,excluded in release model,memory_context,,ps2/certify.json
+ps2,0x105e5c,excluded in release model,memory_context,,ps2/certify.json
+ps2,0x105e74,excluded in release model,memory_context,,ps2/certify.json
+ps2,0x105ea4,excluded in release model,memory_context,,ps2/certify.json
+ps2,0x105f04,excluded in release model,memory_context,,ps2/certify.json
+ps2,0x105f6c,excluded in release model,memory_context,,ps2/certify.json
+ps2,0x105fc0,excluded in release model,memory_context,,ps2/certify.json
+ps2,0x106014,excluded in release model,memory_context,,ps2/certify.json
+ps2,0x106064,excluded in release model,memory_context,,ps2/certify.json
+ps2,0x1060c4,excluded in release model,memory_context,,ps2/certify.json
+ps2,0x10612c,excluded in release model,memory_context,,ps2/certify.json
+ps2,0x10618c,excluded in release model,memory_context,,ps2/certify.json
+ps2,0x1061ec,excluded in release model,memory_context,,ps2/certify.json
+ps2,0x106254,excluded in release model,memory_context,,ps2/certify.json
+ps2,0x1062bc,excluded in release model,memory_context,,ps2/certify.json
+ps2,0x106374,excluded in release model,memory_context,,ps2/certify.json
+ps2,0x10648c,excluded in release model,memory_context,,ps2/certify.json
+ps2,0x106b60,excluded in release model,memory_context,,ps2/certify.json
+ps2,0x1077e0,excluded in release model,memory_context,,ps2/certify.json
+ps2,0x1095a0,excluded in release model,memory_context,,ps2/certify.json
+ps2,0x1287b8,excluded in release model,empty_sdk_slot,,ps2/certify.json
+ps2,0x12ead8,excluded in release model,empty_sdk_slot,,ps2/certify.json
+ps2,0x12eb10,excluded in release model,empty_sdk_slot,,ps2/certify.json
+xbox,0x80bbe,kernel,xboxkrnl!181:MmQueryStatistics:stdcall:4,0x800000b5,xbox/imports.json
+xbox,0xaa66d,conditional,Vorbis filter,,xbox/lifetime.json
+xbox,0xbc35c,kernel,xboxkrnl!8:DbgPrint:cdecl:-,0x80000008,xbox/imports.json
+xbox,0xc2984,kernel,xboxkrnl!126:KeQueryPerformanceCounter:stdcall:0,0x8000007e,xbox/imports.json
+xbox,0xc29c3,kernel,xboxkrnl!126:KeQueryPerformanceCounter:stdcall:0,0x8000007e,xbox/imports.json
+xbox,0xc29d8,kernel,xboxkrnl!127:KeQueryPerformanceFrequency:stdcall:0,0x8000007f,xbox/imports.json
+xbox,0xd2012,conditional,exit array,,xbox/vacant.json
+xbox,0xd5046,kernel,xboxkrnl!208:NtQueryDirectoryObject:stdcall:24,0x800000d0,xbox/imports.json
+xbox,0xd6785,kernel,xboxkrnl!99:KeDelayExecutionThread:stdcall:12,0x80000063,xbox/imports.json
+xbox,0xd6837,kernel,xboxkrnl!234:NtWaitForSingleObjectEx:stdcall:16,0x800000ea,xbox/imports.json
+xbox,0xd7848,kernel,xboxkrnl!3:AvSetDisplayMode:stdcall:24,0x80000003,xbox/imports.json
+xbox,0xd7d6f,kernel,xboxkrnl!289:RtlInitAnsiString:stdcall:8,0x80000121,xbox/imports.json
+xbox,0xd7d77,kernel,xboxkrnl!289:RtlInitAnsiString:stdcall:8,0x80000121,xbox/imports.json
+xbox,0xdc414,conditional,PNG,,xbox/lifetime.json
+xbox,0xe0e29,conditional,PNG,,xbox/lifetime.json
+xbox,0xe2841,conditional,PNG copy,,xbox/lifetime.json
+xbox,0xe288a,conditional,PNG,,xbox/lifetime.json
+xbox,0xe28bf,conditional,PNG,,xbox/lifetime.json
+xbox,0xe291d,conditional,PNG,,xbox/lifetime.json
+xbox,0xe296a,conditional,PNG,,xbox/lifetime.json
+xbox,0xe29b3,conditional,PNG,,xbox/lifetime.json
+xbox,0xe2a4a,conditional,PNG,,xbox/lifetime.json
+xbox,0xe2aff,conditional,PNG,,xbox/lifetime.json
+xbox,0xe9648,conditional,PNG,,xbox/lifetime.json
+xbox,0xeb88e,in_image,PNG writer,0xeb8a0 0x399d0 0xe23e0,xbox/flush.json
+xbox,0xec295,conditional,JPEG progress,,xbox/lifetime.json
+xbox,0xec424,conditional,JPEG progress,,xbox/lifetime.json
+xbox,0xec86f,conditional,JPEG progress,,xbox/lifetime.json
+xbox,0xf5403,conditional,SDL video,,xbox/vacant.json
+xbox,0xf5564,conditional,SDL video,,xbox/vacant.json
+xbox,0xf5591,conditional,SDL video,,xbox/vacant.json
+xbox,0xf5600,conditional,SDL video,,xbox/vacant.json
+xbox,0xf5d91,conditional,SDL video,,xbox/vacant.json
+xbox,0xf5daa,conditional,SDL video,,xbox/vacant.json
+xbox,0xf6065,conditional,SDL video,,xbox/vacant.json
+xbox,0xf6743,conditional,SDL video,,xbox/vacant.json
+xbox,0xf6f87,conditional,SDL video,,xbox/vacant.json
+xbox,0xf706e,conditional,SDL video,,xbox/vacant.json
+xbox,0xf708e,conditional,SDL video,,xbox/vacant.json
+xbox,0xf7476,conditional,SDL video,,xbox/vacant.json
+xbox,0xf74c3,conditional,SDL video,,xbox/vacant.json
+xbox,0xf768f,conditional,SDL video,,xbox/vacant.json
+xbox,0xf772a,conditional,SDL video,,xbox/vacant.json
+xbox,0xf775c,conditional,SDL video,,xbox/vacant.json
+xbox,0xf779a,conditional,SDL video,,xbox/vacant.json
+xbox,0xf78dc,conditional,SDL video,,xbox/vacant.json
+xbox,0xf7936,conditional,SDL video,,xbox/vacant.json
+xbox,0xf7a1e,conditional,SDL video,,xbox/vacant.json
+xbox,0xf7a58,conditional,SDL video,,xbox/vacant.json
+xbox,0xf7a71,conditional,SDL video,,xbox/vacant.json
+xbox,0xf7cab,conditional,SDL video,,xbox/vacant.json
+xbox,0xf7d45,conditional,SDL video,,xbox/vacant.json
+xbox,0xf7e36,conditional,SDL video,,xbox/vacant.json
+xbox,0xf82d6,excluded in release model,SDL video,,xbox/roots.json
+xbox,0xf8327,excluded in release model,SDL video,,xbox/roots.json
+xbox,0xf84dd,conditional,SDL video,,xbox/vacant.json
+xbox,0xf8a43,conditional,SDL video,,xbox/vacant.json
+xbox,0xf8f56,excluded in release model,SDL video,,xbox/roots.json
+xbox,0xf8f9f,excluded in release model,SDL video,,xbox/roots.json
+xbox,0xf939b,excluded in release model,SDL video,,xbox/roots.json
+xbox,0xf9631,excluded in release model,SDL video,,xbox/roots.json
+xbox,0xf975f,conditional,SDL video,,xbox/vacant.json
+xbox,0xf9781,conditional,SDL video,,xbox/vacant.json
+xbox,0xf984b,conditional,SDL video,,xbox/vacant.json
+xbox,0xf986d,conditional,SDL video,,xbox/vacant.json
+xbox,0xf9945,conditional,SDL video,,xbox/vacant.json
+xbox,0xf9984,conditional,SDL video,,xbox/vacant.json
+xbox,0xf9a19,conditional,SDL video,,xbox/vacant.json
+xbox,0xf9a3b,conditional,SDL video,,xbox/vacant.json
+xbox,0xf9a6d,conditional,SDL video,,xbox/vacant.json
+xbox,0xf9acc,conditional,SDL video,,xbox/vacant.json
+xbox,0xf9aee,conditional,SDL video,,xbox/vacant.json
+xbox,0xf9b61,conditional,SDL video,,xbox/vacant.json
+xbox,0xf9c3d,conditional,SDL video,,xbox/vacant.json
+xbox,0xfa144,conditional,SDL video,,xbox/vacant.json
+xbox,0xfa17e,conditional,SDL video,,xbox/vacant.json
+xbox,0xfa2de,excluded in release model,SDL video,,xbox/roots.json
+xbox,0xfa365,excluded in release model,SDL video,,xbox/roots.json
+xbox,0xfbb31,conditional,SDL_SetEventFilter,,xbox/vacant.json
+xbox,0xfc947,conditional,SDL video,,xbox/vacant.json
+xbox,0xfc98c,conditional,SDL video,,xbox/vacant.json
+xbox,0xfd177,conditional,SDL video,,xbox/vacant.json
+xbox,0x100d0f,conditional,SDL mouse,,xbox/vacant.json
+xbox,0x100e37,conditional,SDL mouse,,xbox/vacant.json
+xbox,0x100ed7,conditional,SDL mouse,,xbox/vacant.json
+xbox,0x101037,conditional,SDL mouse,,xbox/vacant.json
+xbox,0x1013f1,conditional,SDL mouse,,xbox/vacant.json
+xbox,0x101b0f,conditional,SDL mouse,,xbox/vacant.json
+xbox,0x101b70,conditional,SDL mouse,,xbox/vacant.json
+xbox,0x101be0,conditional,SDL mouse,,xbox/vacant.json
+xbox,0x101c1d,conditional,SDL mouse,,xbox/vacant.json
+xbox,0x101c4f,conditional,SDL mouse,,xbox/vacant.json
+xbox,0x101ce8,conditional,SDL mouse,,xbox/vacant.json
+xbox,0x101d0c,conditional,SDL mouse,,xbox/vacant.json
+xbox,0x101de8,conditional,SDL mouse,,xbox/vacant.json
+xbox,0x101e11,conditional,SDL mouse,,xbox/vacant.json
+xbox,0x101e76,conditional,SDL mouse,,xbox/vacant.json
+xbox,0x101ee7,conditional,SDL mouse,,xbox/vacant.json
+xbox,0x101f5d,conditional,SDL mouse,,xbox/vacant.json
+xbox,0x101fd8,conditional,SDL mouse,,xbox/vacant.json
+xbox,0x10218a,conditional,SDL mouse,,xbox/vacant.json
+xbox,0x102359,excluded in release model,SDL mouse,,xbox/roots.json
+xbox,0x10859e,kernel,xboxkrnl!205:NtPulseEvent:stdcall:8,0x800000cd,xbox/imports.json
+xbox,0x108b8e,kernel,xboxkrnl!205:NtPulseEvent:stdcall:8,0x800000cd,xbox/imports.json
+xbox,0x108dfe,kernel,xboxkrnl!205:NtPulseEvent:stdcall:8,0x800000cd,xbox/imports.json
+xbox,0x10b19e,kernel,xboxkrnl!205:NtPulseEvent:stdcall:8,0x800000cd,xbox/imports.json
+xbox,0x10b46e,kernel,xboxkrnl!205:NtPulseEvent:stdcall:8,0x800000cd,xbox/imports.json
+xbox,0x10b53e,kernel,xboxkrnl!205:NtPulseEvent:stdcall:8,0x800000cd,xbox/imports.json
+xbox,0x10b96e,kernel,xboxkrnl!205:NtPulseEvent:stdcall:8,0x800000cd,xbox/imports.json
+xbox,0x10ba5e,kernel,xboxkrnl!205:NtPulseEvent:stdcall:8,0x800000cd,xbox/imports.json
+xbox,0x10bc2e,kernel,xboxkrnl!205:NtPulseEvent:stdcall:8,0x800000cd,xbox/imports.json
+xbox,0x10bd90,kernel,xboxkrnl!166:MmAllocateContiguousMemoryEx:stdcall:20,0x800000a6,xbox/imports.json
+xbox,0x10bda4,kernel,xboxkrnl!166:MmAllocateContiguousMemoryEx:stdcall:20,0x800000a6,xbox/imports.json
+xbox,0x10bdb8,kernel,xboxkrnl!166:MmAllocateContiguousMemoryEx:stdcall:20,0x800000a6,xbox/imports.json
+xbox,0x117ab4,conditional,TLS allocator,,xbox/vacant.json
+xbox,0x11bc12,conditional,inflate constructor,,xbox/lifetime.json
+xbox,0x1216cf,conditional,PNG,,xbox/lifetime.json
+xbox,0x122dc2,conditional,PNG,,xbox/lifetime.json
+xbox,0x127af9,conditional,JPEG backing store,,xbox/lifetime.json
+xbox,0x127b4a,conditional,JPEG backing store,,xbox/lifetime.json
+xbox,0x127e2f,conditional,JPEG backing store,,xbox/lifetime.json
+xbox,0x127e66,conditional,JPEG backing store,,xbox/lifetime.json
+xbox,0x127faf,conditional,JPEG backing store,,xbox/lifetime.json
+xbox,0x127fe6,conditional,JPEG backing store,,xbox/lifetime.json
+xbox,0x140a2c,excluded in release model,renderer,,xbox/roots.json
+xbox,0x147b76,conditional,timer registration store,,xbox/vacant.json
+xbox,0x14d7c9,conditional,FT driver,,xbox/lifetime.json
+xbox,0x14f09e,conditional,FT glyph,,xbox/lifetime.json
+xbox,0x14f0cf,conditional,FT face,,xbox/lifetime.json
+xbox,0x14f11b,conditional,FT size,,xbox/lifetime.json
+xbox,0x159676,conditional,signal setter,,xbox/vacant.json
+xbox,0x1746c3,kernel,xboxkrnl!173:MmGetPhysicalAddress:stdcall:4,0x800000ad,xbox/imports.json
+xbox,0x1746d6,kernel,xboxkrnl!173:MmGetPhysicalAddress:stdcall:4,0x800000ad,xbox/imports.json
+xbox,0x17e382,conditional,USB callback registrar,,xbox/vacant.json
+xbox,0x17ece4,conditional,USB callback registrar,,xbox/vacant.json
+xbox,0x17f0aa,conditional,USB class registrar,,xbox/vacant.json
+xbox,0x17f0c1,conditional,USB class registrar,,xbox/vacant.json
+xbox,0x17f0d4,conditional,USB class registrar,,xbox/vacant.json
+xbox,0x17f0e7,conditional,USB class registrar,,xbox/vacant.json
+xbox,0x17f0fa,conditional,USB class registrar,,xbox/vacant.json
+xbox,0x17f10d,conditional,USB class registrar,,xbox/vacant.json
+xbox,0x1837c7,conditional,FT metrics,,xbox/lifetime.json
+xbox,0x1873fc,conditional,FT extra,,xbox/lifetime.json
+xbox,0x187fd7,conditional,FT incremental,,xbox/lifetime.json
+xbox,0x18e123,conditional,FT incremental,,xbox/lifetime.json
+xbox,0x18e29c,conditional,FT incremental,,xbox/lifetime.json
+xbox,0x18e3ed,conditional,FT incremental,,xbox/lifetime.json
+xbox,0x18e6b2,conditional,FT incremental,,xbox/lifetime.json
+xbox,0x198b74,conditional,PS names,,xbox/lifetime.json
+xbox,0x198bff,conditional,PS names,,xbox/lifetime.json
+xbox,0x1db345,kernel,xboxkrnl!99:KeDelayExecutionThread:stdcall:12,0x80000063,xbox/imports.json
+xbox,0x1dd211,conditional,exit guard,,xbox/vacant.json
+xbox,0x1dd358,kernel,xboxkrnl!336:XcSHAUpdate:stdcall:12,0x80000150,xbox/imports.json
+xbox,0x1dd36f,kernel,xboxkrnl!336:XcSHAUpdate:stdcall:12,0x80000150,xbox/imports.json
+xbox,0x1dd3cb,kernel,xboxkrnl!336:XcSHAUpdate:stdcall:12,0x80000150,xbox/imports.json
+xbox,0x1dd3e6,kernel,xboxkrnl!336:XcSHAUpdate:stdcall:12,0x80000150,xbox/imports.json
+xbox,0x1dd524,conditional,cleanup array,,xbox/vacant.json
+xbox,0x1dd5a4,conditional,cleanup array,,xbox/vacant.json
+xbox,0x1dd624,conditional,cleanup array,,xbox/vacant.json
+xbox,0x1dd6a4,conditional,cleanup array,,xbox/vacant.json

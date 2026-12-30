@@ -47,6 +47,27 @@ class ReviewTest(unittest.TestCase):
         totals = join.verify("xbox",self.root)["totals"]
         self.assertEqual((totals["sites"],totals["additional_sites"]),(1,1))
 
+    def test_alternate_target(self):
+        second = dict(self.site, target="0x30")
+        page = {"platform":"xbox", "sha256":self.pins["xbox"]["image"],
+                "sites":[self.site], "additional":[second]}
+        self.write("xbox/review.json", page)
+        with self.assertRaises(ValueError):
+            join.verify("xbox", self.root)
+        self.manifest["edges"].append({"site":16,"target":48,"kind":"call"})
+        self.write("xbox/xbox.json", self.manifest)
+        totals = join.verify("xbox", self.root)["totals"]
+        self.assertEqual((totals["sites"], totals["in_image"], totals["additional_sites"]), (1, 1, 0))
+        page["additional"].append(second)
+        self.write("xbox/review.json", page)
+        with self.assertRaises(ValueError):
+            join.verify("xbox", self.root)
+        page["additional"].pop()
+        page["sites"] = [dict(site="0x10", result="conditional", evidence="xbox/check.json")]
+        self.write("xbox/review.json", page)
+        with self.assertRaises(ValueError):
+            join.verify("xbox", self.root)
+
     def test_independent_and_combined(self):
         self.assertEqual(join.verify("xbox", self.root)["totals"]["in_image"], 1)
         with self.assertRaises(FileNotFoundError):

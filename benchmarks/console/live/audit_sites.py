@@ -119,14 +119,26 @@ def recount(platform, root=join.LIVE, *, supplemental=None):
         require(not providers.keys() & guards.keys(), 'duplicate conditional proof')
         require(set(imports) == {r['site'] for r in before.values() if r['guarded_service']},
                 'kernel import mismatch')
-        require(providers.keys() | guards.keys() ==
-                {r['site'] for r in rows.values() if r['result'] == 'conditional'},
-                'missing or extra provider/guard trial')
+        optional = providers.keys() | guards.keys()
+        conditional = {r['site'] for r in rows.values() if r['result'] == 'conditional'}
+        # A disabled reader method and a working writer method share this PC.
+        promoted = optional - conditional
+        require(conditional <= optional and promoted <= {'0xeb88e'}, 'missing or extra provider trial')
+        if promoted:
+            flush = read(folder / 'flush.json')
+            require(len(flush) == 3 and
+                    {(r['pc'], r['target'], r['kind']) for r in flush} ==
+                    {('0xeb88e', dest, 'jump') for dest in ('0x399d0', '0xeb8a0', '0xe23e0')},
+                    'missing PNG writer method')
+            require({(a,b) for a,b in added if a == 0xeb88e} ==
+                    {(0xeb88e, address(r['target'])) for r in flush}, 'PNG writer edge mismatch')
+            require(rows[0xeb88e]['result'] == 'in_image' and
+                    rows[0xeb88e]['evidence'] == 'xbox/observations.json', 'PNG review')
         for pc, trial in imports.items():
             row = rows[address(pc)]
             require(row['result'] == 'kernel' and row['target'] == trial['target'] and
                     before[address(pc)]['guarded_service'] == trial['service'], pc)
-        for pc in providers.keys() | guards.keys():
+        for pc in conditional:
             expected_file = 'xbox/providers.json' if pc in providers else 'xbox/guards.json'
             require(rows[address(pc)]['evidence'] == expected_file, pc)
         # Sampling the runtime registrars establishes slot values, never an edge.
