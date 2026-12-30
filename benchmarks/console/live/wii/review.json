@@ -1,0 +1,204 @@
+{
+  "platform": "wii",
+  "sha256": "c1787aa5410f0a66d03bd2eee3e20375d4eb5d755267ec05ebc97d5a18d8c57b",
+  "sites": [
+    {
+      "site": "0x8000c92c",
+      "result": "physical",
+      "evidence": "wii/checks.json",
+      "target": "0xc930"
+    },
+    {
+      "site": "0x8000d810",
+      "result": "conditional",
+      "evidence": "wii/checks.json"
+    },
+    {
+      "site": "0x8001ac94",
+      "result": "conditional",
+      "evidence": "wii/checks.json"
+    },
+    {
+      "site": "0x8001ce84",
+      "result": "conditional",
+      "evidence": "wii/checks.json"
+    },
+    {
+      "site": "0x8001d80c",
+      "result": "conditional",
+      "evidence": "wii/checks.json"
+    },
+    {
+      "site": "0x80022d98",
+      "result": "conditional",
+      "evidence": "wii/checks.json"
+    },
+    {
+      "site": "0x80023004",
+      "result": "conditional",
+      "evidence": "wii/checks.json"
+    },
+    {
+      "site": "0x80023330",
+      "result": "conditional",
+      "evidence": "wii/checks.json"
+    },
+    {
+      "site": "0x800263d4",
+      "result": "conditional",
+      "evidence": "wii/checks.json"
+    },
+    {
+      "site": "0x80026410",
+      "result": "conditional",
+      "evidence": "wii/checks.json"
+    },
+    {
+      "site": "0x800264ac",
+      "result": "conditional",
+      "evidence": "wii/checks.json"
+    },
+    {
+      "site": "0x80026874",
+      "result": "conditional",
+      "evidence": "wii/checks.json"
+    },
+    {
+      "site": "0x80027cf8",
+      "result": "conditional",
+      "evidence": "wii/checks.json"
+    },
+    {
+      "site": "0x80028388",
+      "result": "conditional",
+      "evidence": "wii/checks.json"
+    },
+    {
+      "site": "0x80028b20",
+      "result": "conditional",
+      "evidence": "wii/checks.json"
+    },
+    {
+      "site": "0x80029538",
+      "result": "conditional",
+      "evidence": "wii/checks.json"
+    },
+    {
+      "site": "0x8002c8cc",
+      "result": "loader",
+      "evidence": "wii/checks.json",
+      "target": "0x80001800"
+    },
+    {
+      "site": "0x80032334",
+      "result": "loader",
+      "evidence": "wii/checks.json",
+      "target": "0x80001800"
+    },
+    {
+      "site": "0x80034a08",
+      "result": "conditional",
+      "evidence": "wii/checks.json"
+    },
+    {
+      "site": "0x80035234",
+      "result": "conditional",
+      "evidence": "wii/checks.json"
+    },
+    {
+      "site": "0x80039790",
+      "result": "conditional",
+      "evidence": "wii/checks.json"
+    },
+    {
+      "site": "0x80044018",
+      "result": "conditional",
+      "evidence": "wii/checks.json"
+    },
+    {
+      "site": "0x80045668",
+      "result": "conditional",
+      "evidence": "wii/checks.json"
+    },
+    {
+      "site": "0x80047b18",
+      "result": "conditional",
+      "evidence": "wii/checks.json"
+    },
+    {
+      "site": "0x80047c98",
+      "result": "conditional",
+      "evidence": "wii/checks.json"
+    },
+    {
+      "site": "0x8004825c",
+      "result": "conditional",
+      "evidence": "wii/checks.json"
+    },
+    {
+      "site": "0x800482b0",
+      "result": "conditional",
+      "evidence": "wii/checks.json"
+    },
+    {
+      "site": "0x80048380",
+      "result": "conditional",
+      "evidence": "wii/checks.json"
+    },
+    {
+      "site": "0x8004844c",
+      "result": "conditional",
+      "evidence": "wii/checks.json"
+    },
+    {
+      "site": "0x80048bc0",
+      "result": "conditional",
+      "evidence": "wii/checks.json"
+    },
+    {
+      "site": "0x8004e75c",
+      "result": "conditional",
+      "evidence": "wii/checks.json"
+    },
+    {
+      "site": "0x800506c4",
+      "result": "conditional",
+      "evidence": "wii/checks.json"
+    },
+    {
+      "site": "0x800561a0",
+      "result": "conditional",
+      "evidence": "wii/checks.json"
+    },
+    {
+      "site": "0x80057908",
+      "result": "conditional",
+      "evidence": "wii/checks.json"
+    },
+    {
+      "site": "0x80069b00",
+      "result": "conditional",
+      "evidence": "wii/checks.json"
+    },
+    {
+      "site": "0x8008fab4",
+      "result": "conditional",
+      "evidence": "wii/checks.json"
+    },
+    {
+      "site": "0x8008faf8",
+      "result": "conditional",
+      "evidence": "wii/checks.json"
+    },
+    {
+      "site": "0x8008fb10",
+      "result": "conditional",
+      "evidence": "wii/checks.json"
+    },
+    {
+      "site": "0x80098af4",
+      "result": "conditional",
+      "evidence": "wii/checks.json"
+    }
+  ]
+}
