@@ -1,0 +1,101 @@
+{
+  "ordered_transfers": {
+    "reference": 153080,
+    "generated": 152909,
+    "common_prefix": 152408,
+    "reference_sha256": "603dee8cc820774610944192718ae361af792e4dc3653f10390be9c3aa3131ad",
+    "generated_sha256": "037e92b622f3a2313de5d057530f9ef26440fc14fcdc3fb95b8e26722757b072",
+    "first_difference_one_based": 152409,
+    "edits": [
+      {
+        "action": "delete",
+        "reference_index": 152409,
+        "generated_index": 152409,
+        "count": 174,
+        "period": 3,
+        "full_match": true,
+        "group": [
+          "fb9db 17bf40",
+          "ff078 14b190",
+          "180520 1dc930"
+        ]
+      },
+      {
+        "action": "insert",
+        "reference_index": 153041,
+        "generated_index": 152867,
+        "count": 3,
+        "period": 3,
+        "full_match": true,
+        "group": [
+          "fb9db 17bf40",
+          "ff078 14b190",
+          "180520 1dc930"
+        ]
+      }
+    ]
+  },
+  "ordered_services": {
+    "reference": 33144,
+    "generated": 32745,
+    "common_prefix": 31900,
+    "reference_sha256": "3b159a7f287204b05d567677191d1cc1adf79fd49930b865c25431183c38e190",
+    "generated_sha256": "5098141fdd9cdac4eb349cca98502b391db331599de985f6a7282a74b01617ed",
+    "first_difference_one_based": 31901,
+    "edits": [
+      {
+        "action": "delete",
+        "reference_index": 31901,
+        "generated_index": 31901,
+        "count": 406,
+        "period": 7,
+        "full_match": true,
+        "group": [
+          "call d5c74 xboxkrnl!277:RtlEnterCriticalSection:stdcall:4 40febe8",
+          "call d5c94 xboxkrnl!294:RtlLeaveCriticalSection:stdcall:4 40febe8",
+          "call d5c74 xboxkrnl!277:RtlEnterCriticalSection:stdcall:4 40febe8",
+          "call d5c94 xboxkrnl!294:RtlLeaveCriticalSection:stdcall:4 40febe8",
+          "call d5c74 xboxkrnl!277:RtlEnterCriticalSection:stdcall:4 40feb28",
+          "call d5c94 xboxkrnl!294:RtlLeaveCriticalSection:stdcall:4 40feb28",
+          "call 1477b2 xbox.rdtsc 40fed4c"
+        ]
+      },
+      {
+        "action": "insert",
+        "reference_index": 33134,
+        "generated_index": 32728,
+        "count": 7,
+        "period": 7,
+        "full_match": true,
+        "group": [
+          "call d5c74 xboxkrnl!277:RtlEnterCriticalSection:stdcall:4 40febe8",
+          "call d5c94 xboxkrnl!294:RtlLeaveCriticalSection:stdcall:4 40febe8",
+          "call d5c74 xboxkrnl!277:RtlEnterCriticalSection:stdcall:4 40febe8",
+          "call d5c94 xboxkrnl!294:RtlLeaveCriticalSection:stdcall:4 40febe8",
+          "call d5c74 xboxkrnl!277:RtlEnterCriticalSection:stdcall:4 40feb28",
+          "call d5c94 xboxkrnl!294:RtlLeaveCriticalSection:stdcall:4 40feb28",
+          "call 1477b2 xbox.rdtsc 40fed4c"
+        ]
+      }
+    ]
+  },
+  "device_and_irq": {
+    "reference": 367,
+    "generated": 367,
+    "common_prefix": 367,
+    "reference_sha256": "b40beaa67d8ee2c76914e41449900d319108b517d588f596c31457ad99e96a82",
+    "generated_sha256": "b40beaa67d8ee2c76914e41449900d319108b517d588f596c31457ad99e96a82"
+  },
+  "paths": {
+    "reference": 63,
+    "generated": 63,
+    "common_prefix": 63,
+    "reference_sha256": "7ef08264626182670ebdf6012b8bb6921220e0b1dbb83e25802994d53825e7de",
+    "generated_sha256": "7ef08264626182670ebdf6012b8bb6921220e0b1dbb83e25802994d53825e7de"
+  },
+  "identical_distinct_edge_sets": true,
+  "unique_pairs": 422,
+  "accepted": false,
+  "clock": "8 cycles per counted instruction",
+  "explanation": "The runs differ in their timer polling. The unmodified trace comparison failed."
+}

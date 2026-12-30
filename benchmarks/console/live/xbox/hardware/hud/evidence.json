@@ -1,0 +1,90 @@
+{
+  "game": "Neverball NXDK v0.2.0-alpha.2",
+  "host": "NVIDIA L4",
+  "clock_archive_sha256": "2ef2853f69c0eb8addbc8acf5df873d9c59bfa708288bed6226620eaa93e0b58",
+  "xbe_sha256_before_after": [
+    "10c7c715239ce10daca8679cd693af8e4f6867a40ab729269a05ff5cef50ab47",
+    "10c7c715239ce10daca8679cd693af8e4f6867a40ab729269a05ff5cef50ab47"
+  ],
+  "font": {
+    "member": "ttf/DejaVuSans-Bold.ttf",
+    "bytes": 705684,
+    "sha256": "e6476c1b80502924294eed40894c5b18e06c181444ca953e5334262df9c27724",
+    "container": "Neverball/fonts.zip",
+    "compression": "stored",
+    "staged_archive_sha256": "a0e5cc956227c710013f9fe9a939d59127bc663eb7ef0d187883546d67c3c2c0"
+  },
+  "ocr": "tesseract private.png stdout --psm 11",
+  "pixel_counts": {
+    "roi": "last 70 rows of RGB capture",
+    "white": "min(R,G,B) > 200",
+    "yellow": "R > 160 and G > 160 and B < 120"
+  },
+  "observations": [
+    {
+      "fixture": "loose",
+      "private_png_sha256": "9cd483a573155a44c217a41b431f87309b9c75bfc9001a02bd8dba564f7728fe",
+      "detected_labels": [],
+      "white": 0,
+      "yellow": 0
+    },
+    {
+      "fixture": "archive",
+      "private_png_sha256": "b6827877970f1b8cfed65492a357423a4ca0ad7eb42a46caa53058bf2e73efae",
+      "detected_labels": [
+        "Coins",
+        "Goal"
+      ],
+      "white": 142,
+      "yellow": 163,
+      "render_verification": "failed: title never drawn"
+    },
+    {
+      "fixture": "archive repeat",
+      "private_png_sha256": "5360ad2588dfb6eaef4cc7bad03334a4c46be677094782f715030e25eab29a71",
+      "detected_labels": [
+        "Coins",
+        "Goal"
+      ],
+      "render_verification": "passed",
+      "white": 138,
+      "yellow": 174,
+      "hardware_verification": "passed",
+      "observer_seconds": 68,
+      "samples_sha256": "58ea3a2ce7a6133685d0d6dec7c12724988b646e5defe27358349d4166943224",
+      "log_sha256": "2d423761e39e9ade43bb0fc5e7509eab4df0c64c0baf5291cd7a1ae8e9b0f793",
+      "renderer": "NVIDIA L4/PCIe/SSE2",
+      "gl_version": "3.3.0 NVIDIA 580.82.07",
+      "xid_samples": 427,
+      "title_frames": 2,
+      "scanout_interval": {
+        "count": 130,
+        "first": 25,
+        "last": 154,
+        "min_nonblack": 300658,
+        "max_nonblack": 307200
+      },
+      "active": {
+        "host_seconds": 30.188,
+        "guest_seconds": 30.121,
+        "frames_per_host_second": 4.30635,
+        "game_to_host": 0.997781
+      },
+      "coin_counter": {
+        "first": 0,
+        "last": 7,
+        "peak": 7
+      },
+      "uploads": {
+        "invalid_ring": 0,
+        "ring_read_error": 0,
+        "unsupported_format": 0,
+        "size_mismatch": 0,
+        "unit0": 0,
+        "unit1": 0,
+        "unit2": 0,
+        "unit3": 10437
+      }
+    }
+  ]
+}
