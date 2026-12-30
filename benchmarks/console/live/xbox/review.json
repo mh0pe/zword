@@ -1,0 +1,898 @@
+{
+  "platform": "xbox",
+  "sha256": "10c7c715239ce10daca8679cd693af8e4f6867a40ab729269a05ff5cef50ab47",
+  "sites": [
+    {
+      "site": "0x80bbe",
+      "result": "kernel",
+      "target": "0x800000b5",
+      "evidence": "xbox/imports.json"
+    },
+    {
+      "site": "0xaa66d",
+      "result": "conditional",
+      "evidence": "xbox/providers.json"
+    },
+    {
+      "site": "0xbc35c",
+      "result": "kernel",
+      "target": "0x80000008",
+      "evidence": "xbox/imports.json"
+    },
+    {
+      "site": "0xc2984",
+      "result": "kernel",
+      "target": "0x8000007e",
+      "evidence": "xbox/imports.json"
+    },
+    {
+      "site": "0xc29c3",
+      "result": "kernel",
+      "target": "0x8000007e",
+      "evidence": "xbox/imports.json"
+    },
+    {
+      "site": "0xc29d8",
+      "result": "kernel",
+      "target": "0x8000007f",
+      "evidence": "xbox/imports.json"
+    },
+    {
+      "site": "0xd2012",
+      "result": "conditional",
+      "evidence": "xbox/providers.json"
+    },
+    {
+      "site": "0xd5046",
+      "result": "kernel",
+      "target": "0x800000d0",
+      "evidence": "xbox/imports.json"
+    },
+    {
+      "site": "0xd6785",
+      "result": "kernel",
+      "target": "0x80000063",
+      "evidence": "xbox/imports.json"
+    },
+    {
+      "site": "0xd6837",
+      "result": "kernel",
+      "target": "0x800000ea",
+      "evidence": "xbox/imports.json"
+    },
+    {
+      "site": "0xd7848",
+      "result": "kernel",
+      "target": "0x80000003",
+      "evidence": "xbox/imports.json"
+    },
+    {
+      "site": "0xd7d6f",
+      "result": "kernel",
+      "target": "0x80000121",
+      "evidence": "xbox/imports.json"
+    },
+    {
+      "site": "0xd7d77",
+      "result": "kernel",
+      "target": "0x80000121",
+      "evidence": "xbox/imports.json"
+    },
+    {
+      "site": "0xdc414",
+      "result": "conditional",
+      "evidence": "xbox/providers.json"
+    },
+    {
+      "site": "0xe0e29",
+      "result": "conditional",
+      "evidence": "xbox/providers.json"
+    },
+    {
+      "site": "0xe2841",
+      "result": "conditional",
+      "evidence": "xbox/providers.json"
+    },
+    {
+      "site": "0xe288a",
+      "result": "conditional",
+      "evidence": "xbox/providers.json"
+    },
+    {
+      "site": "0xe28bf",
+      "result": "conditional",
+      "evidence": "xbox/providers.json"
+    },
+    {
+      "site": "0xe291d",
+      "result": "conditional",
+      "evidence": "xbox/providers.json"
+    },
+    {
+      "site": "0xe296a",
+      "result": "conditional",
+      "evidence": "xbox/providers.json"
+    },
+    {
+      "site": "0xe29b3",
+      "result": "conditional",
+      "evidence": "xbox/providers.json"
+    },
+    {
+      "site": "0xe2a4a",
+      "result": "conditional",
+      "evidence": "xbox/providers.json"
+    },
+    {
+      "site": "0xe2aff",
+      "result": "conditional",
+      "evidence": "xbox/providers.json"
+    },
+    {
+      "site": "0xe9648",
+      "result": "conditional",
+      "evidence": "xbox/providers.json"
+    },
+    {
+      "site": "0xeb88e",
+      "result": "conditional",
+      "evidence": "xbox/providers.json"
+    },
+    {
+      "site": "0xec295",
+      "result": "conditional",
+      "evidence": "xbox/providers.json"
+    },
+    {
+      "site": "0xec424",
+      "result": "conditional",
+      "evidence": "xbox/providers.json"
+    },
+    {
+      "site": "0xec86f",
+      "result": "conditional",
+      "evidence": "xbox/providers.json"
+    },
+    {
+      "site": "0xf5403",
+      "result": "conditional",
+      "evidence": "xbox/providers.json"
+    },
+    {
+      "site": "0xf5564",
+      "result": "conditional",
+      "evidence": "xbox/providers.json"
+    },
+    {
+      "site": "0xf5591",
+      "result": "conditional",
+      "evidence": "xbox/providers.json"
+    },
+    {
+      "site": "0xf5600",
+      "result": "conditional",
+      "evidence": "xbox/providers.json"
+    },
+    {
+      "site": "0xf5d91",
+      "result": "conditional",
+      "evidence": "xbox/providers.json"
+    },
+    {
+      "site": "0xf5daa",
+      "result": "conditional",
+      "evidence": "xbox/providers.json"
+    },
+    {
+      "site": "0xf6065",
+      "result": "conditional",
+      "evidence": "xbox/providers.json"
+    },
+    {
+      "site": "0xf6743",
+      "result": "conditional",
+      "evidence": "xbox/providers.json"
+    },
+    {
+      "site": "0xf6f87",
+      "result": "conditional",
+      "evidence": "xbox/providers.json"
+    },
+    {
+      "site": "0xf706e",
+      "result": "conditional",
+      "evidence": "xbox/providers.json"
+    },
+    {
+      "site": "0xf708e",
+      "result": "conditional",
+      "evidence": "xbox/providers.json"
+    },
+    {
+      "site": "0xf7476",
+      "result": "conditional",
+      "evidence": "xbox/providers.json"
+    },
+    {
+      "site": "0xf74c3",
+      "result": "conditional",
+      "evidence": "xbox/providers.json"
+    },
+    {
+      "site": "0xf768f",
+      "result": "conditional",
+      "evidence": "xbox/providers.json"
+    },
+    {
+      "site": "0xf772a",
+      "result": "conditional",
+      "evidence": "xbox/providers.json"
+    },
+    {
+      "site": "0xf775c",
+      "result": "conditional",
+      "evidence": "xbox/providers.json"
+    },
+    {
+      "site": "0xf779a",
+      "result": "conditional",
+      "evidence": "xbox/providers.json"
+    },
+    {
+      "site": "0xf78dc",
+      "result": "conditional",
+      "evidence": "xbox/providers.json"
+    },
+    {
+      "site": "0xf7936",
+      "result": "conditional",
+      "evidence": "xbox/providers.json"
+    },
+    {
+      "site": "0xf7a1e",
+      "result": "conditional",
+      "evidence": "xbox/providers.json"
+    },
+    {
+      "site": "0xf7a58",
+      "result": "conditional",
+      "evidence": "xbox/providers.json"
+    },
+    {
+      "site": "0xf7a71",
+      "result": "conditional",
+      "evidence": "xbox/providers.json"
+    },
+    {
+      "site": "0xf7cab",
+      "result": "conditional",
+      "evidence": "xbox/providers.json"
+    },
+    {
+      "site": "0xf7d45",
+      "result": "conditional",
+      "evidence": "xbox/providers.json"
+    },
+    {
+      "site": "0xf7e36",
+      "result": "conditional",
+      "evidence": "xbox/providers.json"
+    },
+    {
+      "site": "0xf82d6",
+      "result": "conditional",
+      "evidence": "xbox/providers.json"
+    },
+    {
+      "site": "0xf8327",
+      "result": "conditional",
+      "evidence": "xbox/providers.json"
+    },
+    {
+      "site": "0xf84dd",
+      "result": "conditional",
+      "evidence": "xbox/providers.json"
+    },
+    {
+      "site": "0xf8a43",
+      "result": "conditional",
+      "evidence": "xbox/providers.json"
+    },
+    {
+      "site": "0xf8f56",
+      "result": "conditional",
+      "evidence": "xbox/providers.json"
+    },
+    {
+      "site": "0xf8f9f",
+      "result": "conditional",
+      "evidence": "xbox/providers.json"
+    },
+    {
+      "site": "0xf939b",
+      "result": "conditional",
+      "evidence": "xbox/providers.json"
+    },
+    {
+      "site": "0xf9631",
+      "result": "conditional",
+      "evidence": "xbox/providers.json"
+    },
+    {
+      "site": "0xf975f",
+      "result": "conditional",
+      "evidence": "xbox/providers.json"
+    },
+    {
+      "site": "0xf9781",
+      "result": "conditional",
+      "evidence": "xbox/providers.json"
+    },
+    {
+      "site": "0xf984b",
+      "result": "conditional",
+      "evidence": "xbox/providers.json"
+    },
+    {
+      "site": "0xf986d",
+      "result": "conditional",
+      "evidence": "xbox/providers.json"
+    },
+    {
+      "site": "0xf9945",
+      "result": "conditional",
+      "evidence": "xbox/providers.json"
+    },
+    {
+      "site": "0xf9984",
+      "result": "conditional",
+      "evidence": "xbox/providers.json"
+    },
+    {
+      "site": "0xf9a19",
+      "result": "conditional",
+      "evidence": "xbox/providers.json"
+    },
+    {
+      "site": "0xf9a3b",
+      "result": "conditional",
+      "evidence": "xbox/providers.json"
+    },
+    {
+      "site": "0xf9a6d",
+      "result": "conditional",
+      "evidence": "xbox/providers.json"
+    },
+    {
+      "site": "0xf9acc",
+      "result": "conditional",
+      "evidence": "xbox/providers.json"
+    },
+    {
+      "site": "0xf9aee",
+      "result": "conditional",
+      "evidence": "xbox/providers.json"
+    },
+    {
+      "site": "0xf9b61",
+      "result": "conditional",
+      "evidence": "xbox/providers.json"
+    },
+    {
+      "site": "0xf9c3d",
+      "result": "conditional",
+      "evidence": "xbox/providers.json"
+    },
+    {
+      "site": "0xfa144",
+      "result": "conditional",
+      "evidence": "xbox/providers.json"
+    },
+    {
+      "site": "0xfa17e",
+      "result": "conditional",
+      "evidence": "xbox/providers.json"
+    },
+    {
+      "site": "0xfa2de",
+      "result": "conditional",
+      "evidence": "xbox/providers.json"
+    },
+    {
+      "site": "0xfa365",
+      "result": "conditional",
+      "evidence": "xbox/providers.json"
+    },
+    {
+      "site": "0xfbb31",
+      "result": "conditional",
+      "evidence": "xbox/providers.json"
+    },
+    {
+      "site": "0xfc947",
+      "result": "conditional",
+      "evidence": "xbox/providers.json"
+    },
+    {
+      "site": "0xfc98c",
+      "result": "conditional",
+      "evidence": "xbox/providers.json"
+    },
+    {
+      "site": "0xfd177",
+      "result": "conditional",
+      "evidence": "xbox/providers.json"
+    },
+    {
+      "site": "0x100d0f",
+      "result": "conditional",
+      "evidence": "xbox/providers.json"
+    },
+    {
+      "site": "0x100e37",
+      "result": "conditional",
+      "evidence": "xbox/providers.json"
+    },
+    {
+      "site": "0x100ed7",
+      "result": "conditional",
+      "evidence": "xbox/providers.json"
+    },
+    {
+      "site": "0x101037",
+      "result": "conditional",
+      "evidence": "xbox/providers.json"
+    },
+    {
+      "site": "0x1013f1",
+      "result": "conditional",
+      "evidence": "xbox/providers.json"
+    },
+    {
+      "site": "0x101b0f",
+      "result": "conditional",
+      "evidence": "xbox/providers.json"
+    },
+    {
+      "site": "0x101b70",
+      "result": "conditional",
+      "evidence": "xbox/providers.json"
+    },
+    {
+      "site": "0x101be0",
+      "result": "conditional",
+      "evidence": "xbox/providers.json"
+    },
+    {
+      "site": "0x101c1d",
+      "result": "conditional",
+      "evidence": "xbox/providers.json"
+    },
+    {
+      "site": "0x101c4f",
+      "result": "conditional",
+      "evidence": "xbox/providers.json"
+    },
+    {
+      "site": "0x101ce8",
+      "result": "conditional",
+      "evidence": "xbox/providers.json"
+    },
+    {
+      "site": "0x101d0c",
+      "result": "conditional",
+      "evidence": "xbox/providers.json"
+    },
+    {
+      "site": "0x101de8",
+      "result": "conditional",
+      "evidence": "xbox/providers.json"
+    },
+    {
+      "site": "0x101e11",
+      "result": "conditional",
+      "evidence": "xbox/providers.json"
+    },
+    {
+      "site": "0x101e76",
+      "result": "conditional",
+      "evidence": "xbox/providers.json"
+    },
+    {
+      "site": "0x101ee7",
+      "result": "conditional",
+      "evidence": "xbox/providers.json"
+    },
+    {
+      "site": "0x101f5d",
+      "result": "conditional",
+      "evidence": "xbox/providers.json"
+    },
+    {
+      "site": "0x101fd8",
+      "result": "conditional",
+      "evidence": "xbox/providers.json"
+    },
+    {
+      "site": "0x10218a",
+      "result": "conditional",
+      "evidence": "xbox/providers.json"
+    },
+    {
+      "site": "0x102359",
+      "result": "conditional",
+      "evidence": "xbox/providers.json"
+    },
+    {
+      "site": "0x10859e",
+      "result": "kernel",
+      "target": "0x800000cd",
+      "evidence": "xbox/imports.json"
+    },
+    {
+      "site": "0x108b8e",
+      "result": "kernel",
+      "target": "0x800000cd",
+      "evidence": "xbox/imports.json"
+    },
+    {
+      "site": "0x108dfe",
+      "result": "kernel",
+      "target": "0x800000cd",
+      "evidence": "xbox/imports.json"
+    },
+    {
+      "site": "0x10b19e",
+      "result": "kernel",
+      "target": "0x800000cd",
+      "evidence": "xbox/imports.json"
+    },
+    {
+      "site": "0x10b46e",
+      "result": "kernel",
+      "target": "0x800000cd",
+      "evidence": "xbox/imports.json"
+    },
+    {
+      "site": "0x10b53e",
+      "result": "kernel",
+      "target": "0x800000cd",
+      "evidence": "xbox/imports.json"
+    },
+    {
+      "site": "0x10b96e",
+      "result": "kernel",
+      "target": "0x800000cd",
+      "evidence": "xbox/imports.json"
+    },
+    {
+      "site": "0x10ba5e",
+      "result": "kernel",
+      "target": "0x800000cd",
+      "evidence": "xbox/imports.json"
+    },
+    {
+      "site": "0x10bc2e",
+      "result": "kernel",
+      "target": "0x800000cd",
+      "evidence": "xbox/imports.json"
+    },
+    {
+      "site": "0x10bd90",
+      "result": "kernel",
+      "target": "0x800000a6",
+      "evidence": "xbox/imports.json"
+    },
+    {
+      "site": "0x10bda4",
+      "result": "kernel",
+      "target": "0x800000a6",
+      "evidence": "xbox/imports.json"
+    },
+    {
+      "site": "0x10bdb8",
+      "result": "kernel",
+      "target": "0x800000a6",
+      "evidence": "xbox/imports.json"
+    },
+    {
+      "site": "0x117ab4",
+      "result": "conditional",
+      "evidence": "xbox/providers.json"
+    },
+    {
+      "site": "0x11baf2",
+      "result": "in_image",
+      "target": "0xd80b0",
+      "evidence": "xbox/observations.json"
+    },
+    {
+      "site": "0x11bc12",
+      "result": "conditional",
+      "evidence": "xbox/guards.json"
+    },
+    {
+      "site": "0x1216cf",
+      "result": "conditional",
+      "evidence": "xbox/providers.json"
+    },
+    {
+      "site": "0x122dc2",
+      "result": "conditional",
+      "evidence": "xbox/providers.json"
+    },
+    {
+      "site": "0x127af9",
+      "result": "conditional",
+      "evidence": "xbox/providers.json"
+    },
+    {
+      "site": "0x127b4a",
+      "result": "conditional",
+      "evidence": "xbox/providers.json"
+    },
+    {
+      "site": "0x127e2f",
+      "result": "conditional",
+      "evidence": "xbox/providers.json"
+    },
+    {
+      "site": "0x127e66",
+      "result": "conditional",
+      "evidence": "xbox/providers.json"
+    },
+    {
+      "site": "0x127faf",
+      "result": "conditional",
+      "evidence": "xbox/providers.json"
+    },
+    {
+      "site": "0x127fe6",
+      "result": "conditional",
+      "evidence": "xbox/providers.json"
+    },
+    {
+      "site": "0x140a2c",
+      "result": "conditional",
+      "evidence": "xbox/providers.json"
+    },
+    {
+      "site": "0x147b76",
+      "result": "conditional",
+      "evidence": "xbox/providers.json"
+    },
+    {
+      "site": "0x14d7c9",
+      "result": "conditional",
+      "evidence": "xbox/providers.json"
+    },
+    {
+      "site": "0x14f09e",
+      "result": "conditional",
+      "evidence": "xbox/providers.json"
+    },
+    {
+      "site": "0x14f0cf",
+      "result": "conditional",
+      "evidence": "xbox/providers.json"
+    },
+    {
+      "site": "0x14f11b",
+      "result": "conditional",
+      "evidence": "xbox/providers.json"
+    },
+    {
+      "site": "0x159676",
+      "result": "conditional",
+      "evidence": "xbox/providers.json"
+    },
+    {
+      "site": "0x1746c3",
+      "result": "kernel",
+      "target": "0x800000ad",
+      "evidence": "xbox/imports.json"
+    },
+    {
+      "site": "0x1746d6",
+      "result": "kernel",
+      "target": "0x800000ad",
+      "evidence": "xbox/imports.json"
+    },
+    {
+      "site": "0x1751d0",
+      "result": "in_image",
+      "target": "0x12c7a0",
+      "evidence": "xbox/observations.json"
+    },
+    {
+      "site": "0x17e382",
+      "result": "conditional",
+      "evidence": "xbox/providers.json"
+    },
+    {
+      "site": "0x17ece4",
+      "result": "conditional",
+      "evidence": "xbox/providers.json"
+    },
+    {
+      "site": "0x17f0aa",
+      "result": "conditional",
+      "evidence": "xbox/providers.json"
+    },
+    {
+      "site": "0x17f0c1",
+      "result": "conditional",
+      "evidence": "xbox/providers.json"
+    },
+    {
+      "site": "0x17f0d4",
+      "result": "conditional",
+      "evidence": "xbox/providers.json"
+    },
+    {
+      "site": "0x17f0e7",
+      "result": "conditional",
+      "evidence": "xbox/providers.json"
+    },
+    {
+      "site": "0x17f0fa",
+      "result": "conditional",
+      "evidence": "xbox/providers.json"
+    },
+    {
+      "site": "0x17f10d",
+      "result": "conditional",
+      "evidence": "xbox/providers.json"
+    },
+    {
+      "site": "0x1837c7",
+      "result": "conditional",
+      "evidence": "xbox/providers.json"
+    },
+    {
+      "site": "0x1873fc",
+      "result": "conditional",
+      "evidence": "xbox/providers.json"
+    },
+    {
+      "site": "0x187fd7",
+      "result": "conditional",
+      "evidence": "xbox/providers.json"
+    },
+    {
+      "site": "0x18e123",
+      "result": "conditional",
+      "evidence": "xbox/providers.json"
+    },
+    {
+      "site": "0x18e29c",
+      "result": "conditional",
+      "evidence": "xbox/providers.json"
+    },
+    {
+      "site": "0x18e3ed",
+      "result": "conditional",
+      "evidence": "xbox/providers.json"
+    },
+    {
+      "site": "0x18e6b2",
+      "result": "conditional",
+      "evidence": "xbox/providers.json"
+    },
+    {
+      "site": "0x198b74",
+      "result": "conditional",
+      "evidence": "xbox/providers.json"
+    },
+    {
+      "site": "0x198bff",
+      "result": "conditional",
+      "evidence": "xbox/providers.json"
+    },
+    {
+      "site": "0x1db345",
+      "result": "kernel",
+      "target": "0x80000063",
+      "evidence": "xbox/imports.json"
+    },
+    {
+      "site": "0x1db7e0",
+      "result": "in_image",
+      "target": "0x14b1a0",
+      "evidence": "xbox/observations.json"
+    },
+    {
+      "site": "0x1dd211",
+      "result": "conditional",
+      "evidence": "xbox/guards.json"
+    },
+    {
+      "site": "0x1dd358",
+      "result": "kernel",
+      "target": "0x80000150",
+      "evidence": "xbox/imports.json"
+    },
+    {
+      "site": "0x1dd36f",
+      "result": "kernel",
+      "target": "0x80000150",
+      "evidence": "xbox/imports.json"
+    },
+    {
+      "site": "0x1dd3cb",
+      "result": "kernel",
+      "target": "0x80000150",
+      "evidence": "xbox/imports.json"
+    },
+    {
+      "site": "0x1dd3e6",
+      "result": "kernel",
+      "target": "0x80000150",
+      "evidence": "xbox/imports.json"
+    },
+    {
+      "site": "0x1dd524",
+      "result": "conditional",
+      "evidence": "xbox/providers.json"
+    },
+    {
+      "site": "0x1dd5a4",
+      "result": "conditional",
+      "evidence": "xbox/providers.json"
+    },
+    {
+      "site": "0x1dd624",
+      "result": "conditional",
+      "evidence": "xbox/providers.json"
+    },
+    {
+      "site": "0x1dd6a4",
+      "result": "conditional",
+      "evidence": "xbox/providers.json"
+    }
+  ],
+  "additional": [
+    {
+      "site": "0x12c842",
+      "result": "in_image",
+      "target": "0x12c850",
+      "evidence": "xbox/observations.json"
+    },
+    {
+      "site": "0x12c842",
+      "result": "in_image",
+      "target": "0x174c50",
+      "evidence": "xbox/observations.json"
+    },
+    {
+      "site": "0x12c842",
+      "result": "in_image",
+      "target": "0x174db0",
+      "evidence": "xbox/observations.json"
+    },
+    {
+      "site": "0x12c842",
+      "result": "in_image",
+      "target": "0x174f30",
+      "evidence": "xbox/observations.json"
+    },
+    {
+      "site": "0x174d9a",
+      "result": "in_image",
+      "target": "0x12c850",
+      "evidence": "xbox/observations.json"
+    },
+    {
+      "site": "0x174f1e",
+      "result": "in_image",
+      "target": "0x12c850",
+      "evidence": "xbox/observations.json"
+    },
+    {
+      "site": "0x175021",
+      "result": "in_image",
+      "target": "0x12c850",
+      "evidence": "xbox/observations.json"
+    }
+  ]
+}

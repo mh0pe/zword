@@ -27,6 +27,20 @@ typedef struct {
 } ZXFile;
 typedef struct { u32 length; u8 bytes[256]; } ZXDrive;
 typedef struct { ZXDrive slot[26]; } ZXDrives;
+/* Optional per-guest adapters. Never store host addresses in guest RAM. */
+typedef struct {
+    u32 total_pages, available_pages, vm_committed, vm_reserved;
+    u32 cache_pages, pool_pages, stack_pages, image_pages;
+} ZXStatistics;
+typedef struct { u32 mode, format, pitch, framebuffer; u64 changes; } ZXDisplay;
+typedef struct { u32 length; char text[512]; } ZXDebug;
+typedef struct {
+    void *state;
+    int (*init)(void *);
+    int (*update)(void *, const u8 *, u32);
+    int (*finish)(void *, u8 digest[20]);
+    u32 active;
+} ZXSha;
 enum { ZX_FIRMWARE_TRANSFER=17 };
 typedef struct {
     u32 object, routine, context, bus, vector, irql, mode, share;
@@ -71,6 +85,11 @@ typedef struct {
     u32 push_base, push_size, dma_put;
     u64 flush_count, put_count;
     ZXDrives *drives; /* Optional zero-initialized, per guest. */
+    const ZXStatistics *statistics; /* MM_STATISTICS snapshot without Length */
+    ZXDisplay *display; /* synchronous display mode latch */
+    ZXDebug *debug;
+    ZXSha *sha; /* one opaque guest context per adapter */
+    u32 link_type; /* object manager type value for symbolic links */
 } ZXbox;
 
 typedef struct { const char *name; u32 code, cleanup; } ZXSignature;
@@ -79,7 +98,9 @@ typedef struct { const char *name; u32 code, cleanup; } ZXSignature;
 static inline const ZXSignature *zx_lookup(const char *name) {
     static const ZXSignature services[] = {
         {"xboxkrnl!1:AvGetSavedDataAddress:stdcall:0",1,0},
+        {"xboxkrnl!3:AvSetDisplayMode:stdcall:24",3,24},
         {"xboxkrnl!4:AvSetSavedDataAddress:stdcall:4",4,4},
+        {"xboxkrnl!8:DbgPrint:cdecl:-",8,0},
         {"xboxkrnl!24:ExQueryNonVolatileSetting:stdcall:20",24,20},
         {"xboxkrnl!44:HalGetInterruptVector:stdcall:8",44,8},
         {"xboxkrnl!49:HalReturnToFirmware:stdcall:4",49,4},
@@ -106,6 +127,7 @@ static inline const ZXSignature *zx_lookup(const char *name) {
         {"xboxkrnl!175:MmLockUnlockBufferPages:stdcall:12",175,12},
         {"xboxkrnl!178:MmPersistContiguousMemory:stdcall:12",178,12},
         {"xboxkrnl!180:MmQueryAllocationSize:stdcall:4",180,4},
+        {"xboxkrnl!181:MmQueryStatistics:stdcall:4",181,4},
         {"xboxkrnl!184:NtAllocateVirtualMemory:stdcall:20",184,20},
         {"xboxkrnl!187:NtClose:stdcall:4",187,4},
         {"xboxkrnl!189:NtCreateEvent:stdcall:16",189,16},
@@ -113,8 +135,10 @@ static inline const ZXSignature *zx_lookup(const char *name) {
         {"xboxkrnl!192:NtCreateMutant:stdcall:12",192,12},
         {"xboxkrnl!193:NtCreateSemaphore:stdcall:16",193,16},
         {"xboxkrnl!199:NtFreeVirtualMemory:stdcall:12",199,12},
+        {"xboxkrnl!201:NtOpenDirectoryObject:stdcall:8",201,8},
         {"xboxkrnl!202:NtOpenFile:stdcall:24",202,24},
         {"xboxkrnl!205:NtPulseEvent:stdcall:8",205,8},
+        {"xboxkrnl!208:NtQueryDirectoryObject:stdcall:24",208,24},
         {"xboxkrnl!210:NtQueryFullAttributesFile:stdcall:8",210,8},
         {"xboxkrnl!211:NtQueryInformationFile:stdcall:20",211,20},
         {"xboxkrnl!219:NtReadFile:stdcall:32",219,32},
@@ -133,6 +157,9 @@ static inline const ZXSignature *zx_lookup(const char *name) {
         {"xboxkrnl!304:RtlTimeFieldsToTime:stdcall:8",304,8},
         {"xboxkrnl!305:RtlTimeToTimeFields:stdcall:8",305,8},
         {"xboxkrnl!306:RtlTryEnterCriticalSection:stdcall:4",306,4},
+        {"xboxkrnl!335:XcSHAInit:stdcall:4",335,4},
+        {"xboxkrnl!336:XcSHAUpdate:stdcall:12",336,12},
+        {"xboxkrnl!337:XcSHAFinal:stdcall:8",337,8},
         {"xbox.cpuid", 1001, 0}, {"xbox.rdtsc", 1002, 0}, {"xbox.wbinvd", 1003, 0},
         {"xbox.rdmsr", 1004, 0}, {"xbox.wrmsr", 1005, 0}
     };
@@ -425,7 +452,7 @@ static inline int zx_critical(CPU *s,ZXbox *x,u32 id,u32 p) {
     return 0;
 }
 
-enum { ZX_MANUAL=1, ZX_AUTO, ZX_MUTANT, ZX_SEMAPHORE, ZX_FILE };
+enum { ZX_MANUAL=1, ZX_AUTO, ZX_MUTANT, ZX_SEMAPHORE, ZX_FILE, ZX_DIRECTORY };
 static inline ZXHandle *zx_handle(ZXbox *x,u32 handle) {
     if (handle<4 || (handle&3) || handle/4>64) return NULL;
     ZXHandle *h=&x->handles[handle/4-1];
@@ -489,7 +516,7 @@ static inline int zx_sync(CPU *s,ZXbox *x,u32 id,const u32 *a) {
                 h->owner=x->thread; ++h->count;
                 return zx_status(s,0);
             }
-        } else if (h->kind==ZX_FILE) return 1;
+        } else if (h->kind==ZX_FILE || h->kind==ZX_DIRECTORY) return 1;
         else if (h->count) {
             if (h->kind!=ZX_MANUAL) --h->count;
             return zx_status(s,0);
@@ -737,10 +764,88 @@ static inline int zx_interrupt(CPU *s,ZXbox *x,u32 id,const u32 *a) {
     return zx_status(s,1);
 }
 
+/* Object manager pseudo-handle -3 opens the DOS devices directory.
+ * The release requests one drive at a time with a 16-byte buffer. */
+static inline int zx_directory(CPU *s,ZXbox *x,u32 id,const u32 *a) {
+    if (!x->drives || !x->link_type) return 1;
+    u32 p=a[1];
+    if (id==201) {
+        if (!zx_ptr(s,p,12) || !zx_out(s,a[0],4) || rd32(s,p)!=0xfffffffdu ||
+            rd32(s,p+4) || (rd32(s,p+8)&~0x40u)) return 1;
+        u32 handle=zx_new_handle(x,(ZXHandle){.kind=ZX_DIRECTORY});
+        if (!handle) return 1;
+        wr32(s,a[0],handle);
+        return zx_status(s,0);
+    }
+    ZXHandle *h=zx_handle(x,a[0]);
+    if (!h || h->kind!=ZX_DIRECTORY || !zx_out(s,a[4],4) ||
+        (a[5] && !zx_out(s,a[5],4))) return 1;
+    u32 i=(u8)a[3]?0:rd32(s,a[4]);
+    while (i<26 && !x->drives->slot[i].length) ++i;
+    if (i>=26) return zx_status(s,0x8000001a);
+    if (a[2]<16) {
+        if (a[5]) wr32(s,a[5],16);
+        return zx_status(s,0xc0000023);
+    }
+    if (!zx_out(s,p,16)) return 1;
+    wr16(s,p,2); wr16(s,p+2,4); wr32(s,p+4,p+12); wr32(s,p+8,x->link_type);
+    wr8(s,p+12,'A'+i); wr8(s,p+13,':'); wr16(s,p+14,0);
+    wr32(s,a[4],i+1);
+    if (a[5]) wr32(s,a[5],16);
+    return zx_status(s,0);
+}
+
+/* Neverball passes "%s" and a preformatted string. Never use host printf.
+ * The caller retains its cdecl arguments. */
+static inline int zx_print(CPU *s,ZXbox *x) {
+    u32 sp=(u32)s->r[4];
+    if (!x->debug || !z_in(s,sp,12)) return 1;
+    u32 fmt=rd32(s,sp+4), p=rd32(s,sp+8);
+    if (!zx_ptr(s,fmt,3) || memcmp(s->mem+(fmt-s->base),"%s",3) || !p) return 1;
+    for (u32 n=0;n<sizeof(x->debug->text);++n) {
+        if (p>UINT32_MAX-n || !zx_ptr(s,p+n,1)) return 1;
+        if (!rd8(s,p+n)) {
+            memcpy(x->debug->text,s->mem+(p-s->base),n+1);
+            x->debug->length=n;
+            return zx_status(s,0);
+        }
+    }
+    return 1;
+}
+
+/* The release treats the SHA context as opaque. Keep state in a caller
+ * supplied provider. Reject copied, inactive or aliased contexts. */
+static inline int zx_sha(CPU *s,ZXbox *x,u32 id,const u32 *a) {
+    ZXSha *h=x->sha;
+    u32 ctx=a[0], p=a[1], n=id==336?a[2]:20;
+    if (!h || !h->init || !h->update || !h->finish || !zx_ptr(s,ctx,116)) return 1;
+    if (id==335) {
+        if ((h->active && h->active!=ctx) || h->init(h->state)) return 1;
+        h->active=ctx;
+        return 0;
+    }
+    if (h->active!=ctx || (n && (u64)p+n>ctx && (u64)ctx+116>p)) return 1;
+    if (id==336) {
+        if (!n) return 0;
+        if (!zx_ptr(s,p,n)) return 1;
+        return h->update(h->state,s->mem+(p-s->base),n);
+    }
+    u8 out[20];
+    if (!zx_out(s,p,20) || h->finish(h->state,out)) return 1;
+    memcpy(s->mem+(p-s->base),out,20);
+    h->active=0;
+    return 0;
+}
+
 static inline int zx_kernel(CPU *s,ZXbox *x,u32 id,const u32 *a) {
     u32 p=a[0];
     switch (id) {
     case 1: s->r[0]=x->av_saved; return 0;
+    case 3:
+        if (!x->display || p!=0xfd000000 || a[1]!=0 || !a[4]) return 1;
+        *x->display=(ZXDisplay){a[2],a[3],a[4],a[5],x->display->changes+1};
+        return zx_status(s,0);
+    case 8: return zx_print(s,x);
     case 4: x->av_saved=p; return 0;
     case 24:
         for (size_t i=0;i<32;i++) {
@@ -807,6 +912,19 @@ static inline int zx_kernel(CPU *s,ZXbox *x,u32 id,const u32 *a) {
     }
     case 165: case 166: case 171: case 173: case 175: case 178: case 180:
         return zx_memory(s,x,id,a);
+    case 181: {
+        const ZXStatistics *v=x->statistics;
+        if (!v || v->available_pages>v->total_pages || !zx_ptr(s,p,4)) return 1;
+        if (rd32(s,p)!=36) return zx_status(s,0xc0000004);
+        if (!zx_out(s,p,36)) return 1;
+        wr32(s,p+4,v->total_pages); wr32(s,p+8,v->available_pages);
+        wr32(s,p+12,v->vm_committed); wr32(s,p+16,v->vm_reserved);
+        wr32(s,p+20,v->cache_pages); wr32(s,p+24,v->pool_pages);
+        wr32(s,p+28,v->stack_pages); wr32(s,p+32,v->image_pages);
+        return zx_status(s,0);
+    }
+    case 201: case 208: return zx_directory(s,x,id,a);
+    case 335: case 336: case 337: return zx_sha(s,x,id,a);
     case 184: case 199:
         return zx_vm(s,x,id,a);
     case 187: case 189: case 192: case 193: case 205: case 221: case 222: case 233: case 234:

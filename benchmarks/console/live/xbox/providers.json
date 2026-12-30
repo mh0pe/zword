@@ -1,0 +1,770 @@
+{
+  "0xf5403": {
+    "via": "SDL video",
+    "from_pc": "0xf53e3",
+    "field": "0x8006f8",
+    "kind": "call"
+  },
+  "0xf5564": {
+    "via": "SDL video",
+    "from_pc": "0xf5559",
+    "field": "0x800724",
+    "kind": "call"
+  },
+  "0xf5591": {
+    "via": "SDL video",
+    "from_pc": "0xf5586",
+    "field": "0x800714",
+    "kind": "call"
+  },
+  "0xf5600": {
+    "via": "SDL video",
+    "from_pc": "0xf55f5",
+    "field": "0x800714",
+    "kind": "call"
+  },
+  "0xf5d91": {
+    "via": "SDL video",
+    "from_pc": "0xf5d85",
+    "field": "0x800728",
+    "kind": "call"
+  },
+  "0xf5daa": {
+    "via": "SDL video",
+    "from_pc": "0xf5d9f",
+    "field": "0x800718",
+    "kind": "call"
+  },
+  "0xf6065": {
+    "via": "SDL video",
+    "from_pc": "0xf605b",
+    "field": "0x800638",
+    "kind": "call"
+  },
+  "0xf6743": {
+    "via": "SDL video",
+    "from_pc": "0xf673a",
+    "field": "0x800644",
+    "kind": "call"
+  },
+  "0xf6f87": {
+    "via": "SDL video",
+    "from_pc": "0xf6f87",
+    "field": "0x800748",
+    "kind": "call"
+  },
+  "0xf706e": {
+    "via": "SDL video",
+    "from_pc": "0xf7061",
+    "field": "0x8006d0",
+    "kind": "call"
+  },
+  "0xf708e": {
+    "via": "SDL video",
+    "from_pc": "0xf7081",
+    "field": "0x8006d8",
+    "kind": "call"
+  },
+  "0xf7476": {
+    "via": "SDL video",
+    "from_pc": "0xf7469",
+    "field": "0x8006fc",
+    "kind": "call"
+  },
+  "0xf74c3": {
+    "via": "SDL video",
+    "from_pc": "0xf74b6",
+    "field": "0x800654",
+    "kind": "call"
+  },
+  "0xf768f": {
+    "via": "SDL video",
+    "from_pc": "0xf7686",
+    "field": "0x800680",
+    "kind": "call"
+  },
+  "0xf772a": {
+    "via": "SDL video",
+    "from_pc": "0xf771e",
+    "field": "0x8006ac",
+    "kind": "call"
+  },
+  "0xf775c": {
+    "via": "SDL video",
+    "from_pc": "0xf7751",
+    "field": "0x8006d8",
+    "kind": "call"
+  },
+  "0xf779a": {
+    "via": "SDL video",
+    "from_pc": "0xf778f",
+    "field": "0x800700",
+    "kind": "call"
+  },
+  "0xf78dc": {
+    "via": "SDL video",
+    "from_pc": "0xf78d3",
+    "field": "0x800654",
+    "kind": "call"
+  },
+  "0xf7936": {
+    "via": "SDL video",
+    "from_pc": "0xf78fc",
+    "field": "0x800748",
+    "kind": "call"
+  },
+  "0xf7a1e": {
+    "via": "SDL video",
+    "from_pc": "0xf7a11",
+    "field": "0x800688",
+    "kind": "call"
+  },
+  "0xf7a58": {
+    "via": "SDL video",
+    "from_pc": "0xf7a4b",
+    "field": "0x80068c",
+    "kind": "call"
+  },
+  "0xf7a71": {
+    "via": "SDL video",
+    "from_pc": "0xf7a68",
+    "field": "0x80067c",
+    "kind": "call"
+  },
+  "0xf7cab": {
+    "via": "SDL video",
+    "from_pc": "0xf7c9f",
+    "field": "0x80069c",
+    "kind": "call"
+  },
+  "0xf7d45": {
+    "via": "SDL video",
+    "from_pc": "0xf7d38",
+    "field": "0x80068c",
+    "kind": "call"
+  },
+  "0xf7e36": {
+    "via": "SDL video",
+    "from_pc": "0xf7e2a",
+    "field": "0x80069c",
+    "kind": "call"
+  },
+  "0xf82d6": {
+    "via": "SDL video",
+    "from_pc": "0xf82cd",
+    "field": "0x800680",
+    "kind": "call"
+  },
+  "0xf8327": {
+    "via": "SDL video",
+    "from_pc": "0xf831c",
+    "field": "0x8006d8",
+    "kind": "call"
+  },
+  "0xf84dd": {
+    "via": "SDL video",
+    "from_pc": "0xf84d3",
+    "field": "0x800658",
+    "kind": "call"
+  },
+  "0xf8a43": {
+    "via": "SDL video",
+    "from_pc": "0xf8a3a",
+    "field": "0x800660",
+    "kind": "call"
+  },
+  "0xf8f56": {
+    "via": "SDL video",
+    "from_pc": "0xf8f4d",
+    "field": "0x80068c",
+    "kind": "call"
+  },
+  "0xf8f9f": {
+    "via": "SDL video",
+    "from_pc": "0xf8f96",
+    "field": "0x800690",
+    "kind": "call"
+  },
+  "0xf939b": {
+    "via": "SDL video",
+    "from_pc": "0xf939b",
+    "field": "0x8006a0",
+    "kind": "call"
+  },
+  "0xf9631": {
+    "via": "SDL video",
+    "from_pc": "0xf9627",
+    "field": "0x8006a4",
+    "kind": "call"
+  },
+  "0xf975f": {
+    "via": "SDL video",
+    "from_pc": "0xf9751",
+    "field": "0x8006a8",
+    "kind": "call"
+  },
+  "0xf9781": {
+    "via": "SDL video",
+    "from_pc": "0xf9774",
+    "field": "0x8006a8",
+    "kind": "call"
+  },
+  "0xf984b": {
+    "via": "SDL video",
+    "from_pc": "0xf983d",
+    "field": "0x8006a8",
+    "kind": "call"
+  },
+  "0xf986d": {
+    "via": "SDL video",
+    "from_pc": "0xf9860",
+    "field": "0x8006a8",
+    "kind": "call"
+  },
+  "0xf9945": {
+    "via": "SDL video",
+    "from_pc": "0xf9936",
+    "field": "0x8006bc",
+    "kind": "call"
+  },
+  "0xf9984": {
+    "via": "SDL video",
+    "from_pc": "0xf997a",
+    "field": "0x8006a0",
+    "kind": "call"
+  },
+  "0xf9a19": {
+    "via": "SDL video",
+    "from_pc": "0xf9a0b",
+    "field": "0x8006a8",
+    "kind": "call"
+  },
+  "0xf9a3b": {
+    "via": "SDL video",
+    "from_pc": "0xf9a2e",
+    "field": "0x8006a8",
+    "kind": "call"
+  },
+  "0xf9a6d": {
+    "via": "SDL video",
+    "from_pc": "0xf9a61",
+    "field": "0x8006a0",
+    "kind": "call"
+  },
+  "0xf9acc": {
+    "via": "SDL video",
+    "from_pc": "0xf9abe",
+    "field": "0x8006a8",
+    "kind": "call"
+  },
+  "0xf9aee": {
+    "via": "SDL video",
+    "from_pc": "0xf9ae1",
+    "field": "0x8006a8",
+    "kind": "call"
+  },
+  "0xf9b61": {
+    "via": "SDL video",
+    "from_pc": "0xf9b58",
+    "field": "0x80068c",
+    "kind": "call"
+  },
+  "0xf9c3d": {
+    "via": "SDL video",
+    "from_pc": "0xf9c3d",
+    "field": "0x8006e0",
+    "kind": "call"
+  },
+  "0xfa144": {
+    "via": "SDL video",
+    "from_pc": "0xfa139",
+    "field": "0x80071c",
+    "kind": "call"
+  },
+  "0xfa17e": {
+    "via": "SDL video",
+    "from_pc": "0xfa172",
+    "field": "0x80072c",
+    "kind": "call"
+  },
+  "0xfa2de": {
+    "via": "SDL video",
+    "from_pc": "0xfa2d1",
+    "field": "0x800740",
+    "kind": "call"
+  },
+  "0xfa365": {
+    "via": "SDL video",
+    "from_pc": "0xfa35c",
+    "field": "0x800684",
+    "kind": "call"
+  },
+  "0xfbb31": {
+    "via": "SDL_SetEventFilter",
+    "from_pc": "0xfbb21",
+    "field": "0x27412c",
+    "kind": "call"
+  },
+  "0xfc947": {
+    "via": "SDL video",
+    "from_pc": "0xfc93c",
+    "field": "0x80071c",
+    "kind": "call"
+  },
+  "0xfc98c": {
+    "via": "SDL video",
+    "from_pc": "0xfc981",
+    "field": "0x800718",
+    "kind": "call"
+  },
+  "0x100d0f": {
+    "via": "SDL mouse",
+    "from_pc": "0x100ce7",
+    "field": "0x274fdc",
+    "kind": "call"
+  },
+  "0x100e37": {
+    "via": "SDL mouse",
+    "from_pc": "0x100df7",
+    "field": "0x274fdc",
+    "kind": "call"
+  },
+  "0x100ed7": {
+    "via": "SDL mouse",
+    "from_pc": "0x100ea6",
+    "field": "0x274fdc",
+    "kind": "call"
+  },
+  "0x101037": {
+    "via": "SDL mouse",
+    "from_pc": "0x101023",
+    "field": "0x274fe8",
+    "kind": "call"
+  },
+  "0x1013f1": {
+    "via": "SDL mouse",
+    "from_pc": "0x1013db",
+    "field": "0x274fe0",
+    "kind": "call"
+  },
+  "0x101b0f": {
+    "via": "SDL mouse",
+    "from_pc": "0x101b0f",
+    "field": "0x274ff4",
+    "kind": "call"
+  },
+  "0x101b70": {
+    "via": "SDL mouse",
+    "from_pc": "0x101b3f",
+    "field": "0x274fdc",
+    "kind": "call"
+  },
+  "0x101be0": {
+    "via": "SDL mouse",
+    "from_pc": "0x101bb6",
+    "field": "0x274fdc",
+    "kind": "call"
+  },
+  "0x101c1d": {
+    "via": "SDL mouse",
+    "from_pc": "0x101c0e",
+    "field": "0x274fe4",
+    "kind": "call"
+  },
+  "0x101c4f": {
+    "via": "SDL mouse",
+    "from_pc": "0x101c44",
+    "field": "0x274fe4",
+    "kind": "call"
+  },
+  "0x101ce8": {
+    "via": "SDL mouse",
+    "from_pc": "0x101ce8",
+    "field": "0x274ff4",
+    "kind": "call"
+  },
+  "0x101d0c": {
+    "via": "SDL mouse",
+    "from_pc": "0x101d0c",
+    "field": "0x274ff4",
+    "kind": "call"
+  },
+  "0x101de8": {
+    "via": "SDL mouse",
+    "from_pc": "0x101dac",
+    "field": "0x274fdc",
+    "kind": "call"
+  },
+  "0x101e11": {
+    "via": "SDL mouse",
+    "from_pc": "0x101e05",
+    "field": "0x274fe8",
+    "kind": "call"
+  },
+  "0x101e76": {
+    "via": "SDL mouse",
+    "from_pc": "0x101e76",
+    "field": "0x274ff0",
+    "kind": "call"
+  },
+  "0x101ee7": {
+    "via": "SDL mouse",
+    "from_pc": "0x101edb",
+    "field": "0x274fe8",
+    "kind": "call"
+  },
+  "0x101f5d": {
+    "via": "SDL mouse",
+    "from_pc": "0x101f1f",
+    "field": "0x274fdc",
+    "kind": "call"
+  },
+  "0x101fd8": {
+    "via": "SDL mouse",
+    "from_pc": "0x101f9f",
+    "field": "0x274fdc",
+    "kind": "call"
+  },
+  "0x10218a": {
+    "via": "SDL mouse",
+    "from_pc": "0x10217e",
+    "field": "0x274fe8",
+    "kind": "call"
+  },
+  "0x102359": {
+    "via": "SDL mouse",
+    "from_pc": "0x10234e",
+    "field": "0x274fd4",
+    "kind": "call"
+  },
+  "0xfd177": {
+    "via": "SDL video",
+    "from_pc": "0xfd16e",
+    "field": "0x800634",
+    "kind": "call"
+  },
+  "0x140a2c": {
+    "via": "renderer",
+    "from_pc": "0x140a23",
+    "field": "0x803dec",
+    "kind": "call"
+  },
+  "0xdc414": {
+    "via": "PNG",
+    "from_pc": "0xdc3fb",
+    "field": "0x8001a0",
+    "kind": "call"
+  },
+  "0xe0e29": {
+    "via": "PNG",
+    "from_pc": "0xe0e10",
+    "field": "0x8001a4",
+    "kind": "call"
+  },
+  "0xe9648": {
+    "via": "PNG",
+    "from_pc": "0xe9637",
+    "field": "0x800044",
+    "kind": "call"
+  },
+  "0xe288a": {
+    "via": "PNG",
+    "from_pc": "0xe2880",
+    "field": "0x800240",
+    "kind": "jump"
+  },
+  "0xe28bf": {
+    "via": "PNG",
+    "from_pc": "0xe28b3",
+    "field": "0x80023c",
+    "kind": "call"
+  },
+  "0xe291d": {
+    "via": "PNG",
+    "from_pc": "0xe2911",
+    "field": "0x80023c",
+    "kind": "call"
+  },
+  "0xe296a": {
+    "via": "PNG",
+    "from_pc": "0xe2960",
+    "field": "0x80023c",
+    "kind": "jump"
+  },
+  "0xe29b3": {
+    "via": "PNG",
+    "from_pc": "0xe29a7",
+    "field": "0x80023c",
+    "kind": "call"
+  },
+  "0xe2a4a": {
+    "via": "PNG",
+    "from_pc": "0xe2a3e",
+    "field": "0x80023c",
+    "kind": "call"
+  },
+  "0xe2aff": {
+    "via": "PNG",
+    "from_pc": "0xe2af3",
+    "field": "0x80023c",
+    "kind": "call"
+  },
+  "0x1216cf": {
+    "via": "PNG",
+    "from_pc": "0x1216c7",
+    "field": "0x800218",
+    "kind": "call"
+  },
+  "0x122dc2": {
+    "via": "PNG",
+    "from_pc": "0x122db1",
+    "field": "0x800048",
+    "kind": "call"
+  },
+  "0xeb88e": {
+    "via": "PNG",
+    "from_pc": "0xeb880",
+    "field": "0x800158",
+    "kind": "jump"
+  },
+  "0xe2841": {
+    "via": "PNG copy",
+    "from_pc": "0xe2834",
+    "field": "0x1c00148",
+    "kind": "call"
+  },
+  "0xaa66d": {
+    "via": "Vorbis filter",
+    "from_pc": "0xaa649",
+    "field": "0x1c00324",
+    "kind": "call"
+  },
+  "0xd2012": {
+    "via": "exit array",
+    "from_pc": "0xd2000",
+    "field": "0x272bc0",
+    "kind": "call"
+  },
+  "0x1dd524": {
+    "via": "cleanup array",
+    "from_pc": "0x1dd524",
+    "field": "0x276660",
+    "kind": "call"
+  },
+  "0x1dd5a4": {
+    "via": "cleanup array",
+    "from_pc": "0x1dd5a4",
+    "field": "0x276664",
+    "kind": "call"
+  },
+  "0x1dd624": {
+    "via": "cleanup array",
+    "from_pc": "0x1dd624",
+    "field": "0x276668",
+    "kind": "call"
+  },
+  "0x1dd6a4": {
+    "via": "cleanup array",
+    "from_pc": "0x1dd6a4",
+    "field": "0x27666c",
+    "kind": "call"
+  },
+  "0x117ab4": {
+    "via": "TLS allocator",
+    "from_pc": "0x117aa0",
+    "field": "0x27565c",
+    "kind": "call"
+  },
+  "0x159676": {
+    "via": "signal setter",
+    "from_pc": "0x159676",
+    "field": "0x27626c",
+    "kind": "call"
+  },
+  "0x17e382": {
+    "via": "USB callback registrar",
+    "from_pc": "0x17e376",
+    "field": "0x276074",
+    "kind": "call"
+  },
+  "0x17ece4": {
+    "via": "USB callback registrar",
+    "from_pc": "0x17ecd5",
+    "field": "0x276070",
+    "kind": "call"
+  },
+  "0x17f0aa": {
+    "via": "USB class registrar",
+    "from_pc": "0x17f0a0",
+    "field": "0x510000",
+    "kind": "call"
+  },
+  "0x17f0c1": {
+    "via": "USB class registrar",
+    "from_pc": "0x17f0b7",
+    "field": "0x510010",
+    "kind": "call"
+  },
+  "0x17f0d4": {
+    "via": "USB class registrar",
+    "from_pc": "0x17f0ca",
+    "field": "0x510020",
+    "kind": "call"
+  },
+  "0x17f0e7": {
+    "via": "USB class registrar",
+    "from_pc": "0x17f0dd",
+    "field": "0x510030",
+    "kind": "call"
+  },
+  "0x17f0fa": {
+    "via": "USB class registrar",
+    "from_pc": "0x17f0f0",
+    "field": "0x510040",
+    "kind": "call"
+  },
+  "0x17f10d": {
+    "via": "USB class registrar",
+    "from_pc": "0x17f103",
+    "field": "0x510050",
+    "kind": "call"
+  },
+  "0x147b76": {
+    "via": "timer registration store",
+    "from_pc": "0x147b70",
+    "field": "0x520004",
+    "kind": "call"
+  },
+  "0x14d7c9": {
+    "via": "FT driver",
+    "from_pc": "0x14d7b0",
+    "field": "0x510044",
+    "kind": "call"
+  },
+  "0x14f09e": {
+    "via": "FT glyph",
+    "from_pc": "0x14f096",
+    "field": "0x80a51c",
+    "kind": "call"
+  },
+  "0x14f0cf": {
+    "via": "FT face",
+    "from_pc": "0x14f0c7",
+    "field": "0x809ee8",
+    "kind": "call"
+  },
+  "0x14f11b": {
+    "via": "FT size",
+    "from_pc": "0x14f113",
+    "field": "0x80a650",
+    "kind": "call"
+  },
+  "0x1873fc": {
+    "via": "FT extra",
+    "from_pc": "0x1873ec",
+    "field": "0x80a148",
+    "kind": "call"
+  },
+  "0x187fd7": {
+    "via": "FT incremental",
+    "from_pc": "0x187fad",
+    "field": "0x521008",
+    "kind": "call"
+  },
+  "0x18e123": {
+    "via": "FT incremental",
+    "from_pc": "0x18e109",
+    "field": "0x521000",
+    "kind": "call"
+  },
+  "0x18e29c": {
+    "via": "FT incremental",
+    "from_pc": "0x18e262",
+    "field": "0x521008",
+    "kind": "call"
+  },
+  "0x18e3ed": {
+    "via": "FT incremental",
+    "from_pc": "0x18e3a7",
+    "field": "0x521008",
+    "kind": "call"
+  },
+  "0x18e6b2": {
+    "via": "FT incremental",
+    "from_pc": "0x18e6a1",
+    "field": "0x521004",
+    "kind": "call"
+  },
+  "0x198b74": {
+    "via": "PS names",
+    "from_pc": "0x198b64",
+    "field": "0x530010",
+    "kind": "call"
+  },
+  "0x198bff": {
+    "via": "PS names",
+    "from_pc": "0x198bdb",
+    "field": "0x530010",
+    "kind": "call"
+  },
+  "0x1837c7": {
+    "via": "FT metrics",
+    "from_pc": "0x1837bf",
+    "field": "0x510018",
+    "kind": "call"
+  },
+  "0xec295": {
+    "via": "JPEG progress",
+    "from_pc": "0xec27e",
+    "field": "0x530000",
+    "kind": "call"
+  },
+  "0xec424": {
+    "via": "JPEG progress",
+    "from_pc": "0xec3ec",
+    "field": "0x530000",
+    "kind": "call"
+  },
+  "0xec86f": {
+    "via": "JPEG progress",
+    "from_pc": "0xec837",
+    "field": "0x530000",
+    "kind": "call"
+  },
+  "0x127e2f": {
+    "via": "JPEG backing store",
+    "from_pc": "0x127d10",
+    "field": "0x804794",
+    "kind": "call"
+  },
+  "0x127e66": {
+    "via": "JPEG backing store",
+    "from_pc": "0x127d10",
+    "field": "0x804790",
+    "kind": "call"
+  },
+  "0x127af9": {
+    "via": "JPEG backing store",
+    "from_pc": "0x127ad0",
+    "field": "0x804798",
+    "kind": "call"
+  },
+  "0x127faf": {
+    "via": "JPEG backing store",
+    "from_pc": "0x127e90",
+    "field": "0x804814",
+    "kind": "call"
+  },
+  "0x127fe6": {
+    "via": "JPEG backing store",
+    "from_pc": "0x127e90",
+    "field": "0x804810",
+    "kind": "call"
+  },
+  "0x127b4a": {
+    "via": "JPEG backing store",
+    "from_pc": "0x127b21",
+    "field": "0x804818",
+    "kind": "call"
+  }
+}

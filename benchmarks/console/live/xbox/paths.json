@@ -1,0 +1,72 @@
+{
+  "drives": {
+    "0x0": {
+      "queries": 1,
+      "steps": 38
+    },
+    "0x10": {
+      "queries": 2,
+      "steps": 83
+    },
+    "0x2000019": {
+      "queries": 5,
+      "steps": 218
+    }
+  },
+  "audio": [
+    {
+      "input": "0x8",
+      "output": "0x9010",
+      "methods": [
+        "0x174b00",
+        "0x12c850",
+        "0x175150",
+        "0x12c7a0"
+      ],
+      "output_bytes": 32
+    },
+    {
+      "input": "0x9010",
+      "output": "0x8010",
+      "methods": [
+        "0x12c7a0",
+        "0x174c50",
+        "0x12c850",
+        "0x175150"
+      ],
+      "output_bytes": 16
+    },
+    {
+      "input": "0x9020",
+      "output": "0x8010",
+      "methods": [
+        "0x12c7a0",
+        "0x174f30",
+        "0x12c850",
+        "0x175150"
+      ],
+      "output_bytes": 8
+    },
+    {
+      "input": "0x1010",
+      "output": "0x8010",
+      "methods": [
+        "0x12c7a0",
+        "0x174db0",
+        "0x12c850",
+        "0x175150"
+      ],
+      "output_bytes": 16
+    },
+    {
+      "input": "0x9120",
+      "output": "0x8010",
+      "methods": [
+        "0x12c7a0",
+        "0x12c850",
+        "0x175150"
+      ],
+      "output_bytes": 8
+    }
+  ]
+}

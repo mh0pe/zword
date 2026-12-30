@@ -115,6 +115,185 @@ static void test_drives(void) {
     assert(!zx_path(s,&x,PTR+32)); /* new mount uses Partition2 */
 }
 
+static void test_directory(void) {
+    reset();
+    ZXDrives table={0};
+    enum { OBJ=DATA, CURSOR=DATA+16, LENGTH=DATA+20 };
+    wr32(s,OBJ,0xfffffffdu);
+    wr32(s,OBJ+8,0x40);
+    MISS(201,NtOpenDirectoryObject,8,PTR,OBJ);
+    x.drives=&table;
+    MISS(201,NtOpenDirectoryObject,8,PTR,OBJ);
+    x.link_type=7;
+    wr32(s,OBJ+4,DATA+32);
+    MISS(201,NtOpenDirectoryObject,8,PTR,OBJ);
+    wr32(s,OBJ+4,0);
+    wr32(s,OBJ+8,0x80);
+    MISS(201,NtOpenDirectoryObject,8,PTR,OBJ);
+    wr32(s,OBJ+8,0x40);
+    MISS(201,NtOpenDirectoryObject,8,SP,OBJ);
+    assert(!x.handles[0].kind && !rd32(s,PTR));
+    assert(!CALL(201,NtOpenDirectoryObject,8,PTR,OBJ));
+    u32 h=rd32(s,PTR);
+    assert(h && zx_handle(&x,h)->kind==ZX_DIRECTORY);
+    MISS(233,NtWaitForSingleObject,12,h,0,0);
+    assert(CALL(208,NtQueryDirectoryObject,24,h,OUT,16,1,CURSOR,0)==0x8000001a);
+    table.slot[4].length=table.slot[25].length=1;
+    wr32(s,OUT,0x1234);
+    assert(CALL(208,NtQueryDirectoryObject,24,h,OUT,15,0,CURSOR,LENGTH)==0xc0000023);
+    assert(rd32(s,OUT)==0x1234 && !rd32(s,CURSOR) && rd32(s,LENGTH)==16);
+    MISS(208,NtQueryDirectoryObject,24,h,OUT,16,0,0,0);
+    MISS(208,NtQueryDirectoryObject,24,h,OUT,16,0,CURSOR,SP);
+    MISS(208,NtQueryDirectoryObject,24,h,SP,16,0,CURSOR,LENGTH);
+    assert(rd32(s,OUT)==0x1234 && !rd32(s,CURSOR));
+    wr32(s,LENGTH,0);
+    assert(!CALL(208,NtQueryDirectoryObject,24,h,OUT,16,0,CURSOR,LENGTH));
+    assert(rd16(s,OUT)==2 && rd16(s,OUT+2)==4 && rd32(s,OUT+4)==OUT+12);
+    assert(rd32(s,OUT+8)==7 && rd32(s,OUT+12)==0x3a45); /* E: */
+    assert(rd32(s,CURSOR)==5 && rd32(s,LENGTH)==16);
+    assert(!CALL(208,NtQueryDirectoryObject,24,h,OUT,16,0,CURSOR,0));
+    assert(rd32(s,OUT+12)==0x3a5a && rd32(s,CURSOR)==26); /* Z: */
+    assert(CALL(208,NtQueryDirectoryObject,24,h,OUT,16,0,CURSOR,0)==0x8000001a);
+    assert(!CALL(208,NtQueryDirectoryObject,24,h,OUT,16,1,CURSOR,0));
+    assert(rd32(s,CURSOR)==5 && rd32(s,OUT+12)==0x3a45);
+    assert(!CALL(187,NtClose,4,h));
+    MISS(208,NtQueryDirectoryObject,24,h,OUT,16,1,CURSOR,0);
+}
+
+static void test_statistics(void) {
+    reset();
+    ZXStatistics stats={16384,4096,0x10000,0x30000,11,12,13,14};
+    const u32 fields[]={36,16384,4096,0x10000,0x30000,11,12,13,14};
+    wr32(s,OUT,36);
+    wr32(s,OUT+4,0x1234);
+    wr32(s,OUT+36,0x5678);
+    MISS(181,MmQueryStatistics,4,OUT);
+    x.statistics=&stats;
+    stats.available_pages=16385;
+    MISS(181,MmQueryStatistics,4,OUT);
+    stats.available_pages=4096;
+    wr32(s,OUT,32);
+    assert(CALL(181,MmQueryStatistics,4,OUT)==0xc0000004);
+    assert(rd32(s,OUT+4)==0x1234);
+    wr32(s,OUT,36);
+    assert(!CALL(181,MmQueryStatistics,4,OUT));
+    for (u32 i=0;i<9;++i) assert(rd32(s,OUT+4*i)==fields[i]);
+    assert(rd32(s,OUT+36)==0x5678);
+    /* A partially mapped structure must fail before writing any fields. */
+    u32 tail=s->base+s->size-8;
+    wr32(s,tail,36);
+    wr32(s,tail+4,0xdead);
+    s->r[4]=SP;
+    wr32(s,SP+4,tail);
+    assert(s->service(s,K(181,MmQueryStatistics,4),0));
+    assert(s->fault==1 && s->r[4]==SP);
+    s->fault=0;
+    assert(rd32(s,tail+4)==0xdead);
+}
+
+static void test_video_debug(void) {
+    reset();
+    ZXDisplay mode={0};
+    MISS(3,AvSetDisplayMode,24,0xfd000000,0,1,2,2560,HEAP);
+    x.display=&mode;
+    MISS(3,AvSetDisplayMode,24,0,0,1,2,2560,HEAP);
+    MISS(3,AvSetDisplayMode,24,0xfd000000,1,1,2,2560,HEAP);
+    MISS(3,AvSetDisplayMode,24,0xfd000000,0,1,2,0,HEAP);
+    assert(!mode.changes);
+    assert(!CALL(3,AvSetDisplayMode,24,0xfd000000,0,1,2,2560,HEAP));
+    assert(mode.changes==1 && mode.mode==1 && mode.format==2);
+    assert(mode.pitch==2560 && mode.framebuffer==HEAP);
+    MISS(3,AvSetDisplayMode,24,0xfd000000,1,7,8,640,0);
+    assert(mode.changes==1 && mode.framebuffer==HEAP);
+
+    const char *dbg="xboxkrnl!8:DbgPrint:cdecl:-";
+    ZXDebug log={0};
+    wr32(s,SP+4,PTR); wr32(s,SP+8,DATA);
+    memcpy(ram+PTR-s->base,"%s",3);
+    memcpy(ram+DATA-s->base,"100% ready",11);
+    call(dbg,0,0,NULL);
+    x.debug=&log;
+    assert(!call(dbg,1,0,NULL));
+    assert(log.length==10 && !strcmp(log.text,"100% ready"));
+    assert(rd32(s,SP+4)==PTR && rd32(s,SP+8)==DATA);
+    wr8(s,PTR+1,'d');
+    call(dbg,0,0,NULL);
+    wr8(s,PTR+1,'s');
+    memset(ram+DATA-s->base,'X',sizeof log.text);
+    call(dbg,0,0,NULL);
+    assert(log.length==10 && !strcmp(log.text,"100% ready"));
+    wr8(s,DATA+sizeof log.text-1,0);
+    assert(!call(dbg,1,0,NULL));
+    assert(log.length==511 && log.text[510]=='X' && !log.text[511]);
+}
+
+/* Exercise the ABI separately from any digest implementation. Record the
+ * provider's input and return fixed bytes to verify the guest copy. */
+typedef struct { unsigned calls, fail; u32 length; u8 data[8]; } Provider;
+
+static int provider_init(void *state) {
+    Provider *v=state;
+    ++v->calls;
+    if (v->fail) return 1;
+    v->length=0;
+    return 0;
+}
+static int provider_update(void *state,const u8 *bytes,u32 n) {
+    Provider *v=state;
+    ++v->calls;
+    if (v->fail || n>sizeof(v->data)-v->length) return 1;
+    memcpy(v->data+v->length,bytes,n);
+    v->length+=n;
+    return 0;
+}
+static int provider_finish(void *state,u8 out[20]) {
+    Provider *v=state;
+    ++v->calls;
+    memset(out,0xa5,20);
+    return v->fail!=0;
+}
+
+static void test_digest_provider(void) {
+    reset();
+    Provider v={0};
+    ZXSha sha={.state=&v,.init=provider_init,.update=provider_update};
+    MISS(335,XcSHAInit,4,PTR);
+    x.sha=&sha;
+    MISS(335,XcSHAInit,4,PTR);
+    sha.finish=provider_finish;
+    MISS(336,XcSHAUpdate,12,PTR,DATA,3);
+    MISS(337,XcSHAFinal,8,PTR,OUT);
+    assert(!v.calls);
+    v.fail=1;
+    MISS(335,XcSHAInit,4,PTR);
+    assert(!sha.active);
+    v.fail=0;
+    CALL(335,XcSHAInit,4,PTR);
+    assert(sha.active==PTR && v.calls==2);
+    MISS(335,XcSHAInit,4,OUT);
+    MISS(336,XcSHAUpdate,12,OUT,DATA,1);
+    MISS(336,XcSHAUpdate,12,PTR,PTR+4,1);
+    MISS(337,XcSHAFinal,8,PTR,SP);
+    MISS(337,XcSHAFinal,8,PTR,PTR);
+    CALL(336,XcSHAUpdate,12,PTR,0,0);
+    assert(v.calls==2 && sha.active==PTR);
+    memcpy(ram+DATA-s->base,"hello",5);
+    CALL(336,XcSHAUpdate,12,PTR,DATA,2);
+    CALL(336,XcSHAUpdate,12,PTR,DATA+2,3);
+    assert(v.length==5 && !memcmp(v.data,"hello",5));
+    v.fail=1;
+    MISS(336,XcSHAUpdate,12,PTR,DATA,1);
+    assert(v.length==5);
+    MISS(337,XcSHAFinal,8,PTR,OUT);
+    assert(!rd32(s,OUT) && !rd32(s,OUT+16));
+    v.fail=0;
+    CALL(335,XcSHAInit,4,PTR);
+    CALL(336,XcSHAUpdate,12,PTR,DATA,5);
+    CALL(337,XcSHAFinal,8,PTR,OUT);
+    for (u32 i=0;i<20;++i) assert(rd8(s,OUT+i)==0xa5);
+    assert(!rd8(s,OUT-1) && !rd8(s,OUT+20));
+}
+
 static void test_msr(void) {
     reset();
     const u64 snapshot=UINT64_C(0x89abcdef01234567);
@@ -408,6 +587,7 @@ int main(void) {
     test_push();
     test_abi(); test_msr(); test_clocks(); test_memory(); test_vm(); test_state(); test_interrupts();
     test_handles(); test_files(); test_drives();
+    test_directory(); test_statistics(); test_video_debug(); test_digest_provider();
     puts("Xbox services OK");
     return 0;
 }

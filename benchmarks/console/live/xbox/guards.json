@@ -1,0 +1,27 @@
+{
+  "0x1dd211": {
+    "path": [
+      "0x1dd1ef",
+      "0x1dd1f4",
+      "0x1dd203",
+      "0x1dd209",
+      "0x1dd20b",
+      "0x1dd20d",
+      "0x1dd20f",
+      "0x1dd200",
+      "0x1dd203",
+      "0x1dd209"
+    ],
+    "stop": "0x1dd215",
+    "empty_field": "0x20f5e8"
+  },
+  "0x11bc12": {
+    "path": [
+      "0x11bc02",
+      "0x11bc05",
+      "0x11bc07"
+    ],
+    "stop": "0x11bc1e",
+    "empty_field": "0x800330"
+  }
+}

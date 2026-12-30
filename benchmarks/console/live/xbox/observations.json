@@ -1,0 +1,82 @@
+[
+  {
+    "pc": "0x1751d0",
+    "target": "0x12c7a0",
+    "source": "SDL mono U8 to stereo S16BE",
+    "slot": "0x4a0034",
+    "operand": "ecx",
+    "kind": "call"
+  },
+  {
+    "pc": "0x12c842",
+    "target": "0x174c50",
+    "source": "SDL BE input 0x9010",
+    "slot": "0x4a002c",
+    "operand": "edx",
+    "kind": "call"
+  },
+  {
+    "pc": "0x174d9a",
+    "target": "0x12c850",
+    "source": "SDL stereo 0x9010",
+    "slot": "0x4a0030",
+    "operand": "eax",
+    "kind": "call"
+  },
+  {
+    "pc": "0x12c842",
+    "target": "0x174f30",
+    "source": "SDL BE input 0x9020",
+    "slot": "0x4a002c",
+    "operand": "edx",
+    "kind": "call"
+  },
+  {
+    "pc": "0x175021",
+    "target": "0x12c850",
+    "source": "SDL stereo 0x9020",
+    "slot": "0x4a0030",
+    "operand": "eax",
+    "kind": "call"
+  },
+  {
+    "pc": "0x12c842",
+    "target": "0x174db0",
+    "source": "SDL BE input 0x1010",
+    "slot": "0x4a002c",
+    "operand": "edx",
+    "kind": "call"
+  },
+  {
+    "pc": "0x174f1e",
+    "target": "0x12c850",
+    "source": "SDL stereo 0x1010",
+    "slot": "0x4a0030",
+    "operand": "eax",
+    "kind": "call"
+  },
+  {
+    "pc": "0x12c842",
+    "target": "0x12c850",
+    "source": "SDL BE input 0x9120",
+    "slot": "0x4a002c",
+    "operand": "edx",
+    "kind": "call"
+  },
+  {
+    "pc": "0x11baf2",
+    "target": "0xd80b0",
+    "source": "PNG inflateReset2, 15 to 14 bits",
+    "slot": "0x800088",
+    "operand": "ecx",
+    "kind": "call"
+  },
+  {
+    "pc": "0x1db7e0",
+    "target": "0x14b1a0",
+    "source": "XID interrupt-IN cancellation",
+    "slot": "0x1006084",
+    "operand": "ecx",
+    "kind": "call"
+  }
+]

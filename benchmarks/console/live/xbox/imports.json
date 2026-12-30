@@ -1,0 +1,159 @@
+{
+  "sha256": "10c7c715239ce10daca8679cd693af8e4f6867a40ab729269a05ff5cef50ab47",
+  "profile_calls": 30,
+  "exports": 13,
+  "rejected": 120,
+  "fallbacks": 90,
+  "sites": {
+    "0x80bbe": {
+      "target": "0x800000b5",
+      "resume": "0x80bc0",
+      "service": "xboxkrnl!181:MmQueryStatistics:stdcall:4"
+    },
+    "0xbc35c": {
+      "target": "0x80000008",
+      "resume": "0xbc35e",
+      "service": "xboxkrnl!8:DbgPrint:cdecl:-"
+    },
+    "0xc2984": {
+      "target": "0x8000007e",
+      "resume": "0xc2986",
+      "service": "xboxkrnl!126:KeQueryPerformanceCounter:stdcall:0"
+    },
+    "0xc29c3": {
+      "target": "0x8000007e",
+      "resume": "0xc29c5",
+      "service": "xboxkrnl!126:KeQueryPerformanceCounter:stdcall:0"
+    },
+    "0xc29d8": {
+      "target": "0x8000007f",
+      "resume": "0xc29da",
+      "service": "xboxkrnl!127:KeQueryPerformanceFrequency:stdcall:0"
+    },
+    "0xd5046": {
+      "target": "0x800000d0",
+      "resume": "0xd5048",
+      "service": "xboxkrnl!208:NtQueryDirectoryObject:stdcall:24"
+    },
+    "0xd6785": {
+      "target": "0x80000063",
+      "resume": "0xd6787",
+      "service": "xboxkrnl!99:KeDelayExecutionThread:stdcall:12"
+    },
+    "0xd6837": {
+      "target": "0x800000ea",
+      "resume": "0xd6839",
+      "service": "xboxkrnl!234:NtWaitForSingleObjectEx:stdcall:16"
+    },
+    "0xd7848": {
+      "target": "0x80000003",
+      "resume": "0xd784a",
+      "service": "xboxkrnl!3:AvSetDisplayMode:stdcall:24"
+    },
+    "0xd7d6f": {
+      "target": "0x80000121",
+      "resume": "0xd7d71",
+      "service": "xboxkrnl!289:RtlInitAnsiString:stdcall:8"
+    },
+    "0xd7d77": {
+      "target": "0x80000121",
+      "resume": "0xd7d79",
+      "service": "xboxkrnl!289:RtlInitAnsiString:stdcall:8"
+    },
+    "0x10859e": {
+      "target": "0x800000cd",
+      "resume": "0x1085a0",
+      "service": "xboxkrnl!205:NtPulseEvent:stdcall:8"
+    },
+    "0x108b8e": {
+      "target": "0x800000cd",
+      "resume": "0x108b90",
+      "service": "xboxkrnl!205:NtPulseEvent:stdcall:8"
+    },
+    "0x108dfe": {
+      "target": "0x800000cd",
+      "resume": "0x108e00",
+      "service": "xboxkrnl!205:NtPulseEvent:stdcall:8"
+    },
+    "0x10b19e": {
+      "target": "0x800000cd",
+      "resume": "0x10b1a0",
+      "service": "xboxkrnl!205:NtPulseEvent:stdcall:8"
+    },
+    "0x10b46e": {
+      "target": "0x800000cd",
+      "resume": "0x10b470",
+      "service": "xboxkrnl!205:NtPulseEvent:stdcall:8"
+    },
+    "0x10b53e": {
+      "target": "0x800000cd",
+      "resume": "0x10b540",
+      "service": "xboxkrnl!205:NtPulseEvent:stdcall:8"
+    },
+    "0x10b96e": {
+      "target": "0x800000cd",
+      "resume": "0x10b970",
+      "service": "xboxkrnl!205:NtPulseEvent:stdcall:8"
+    },
+    "0x10ba5e": {
+      "target": "0x800000cd",
+      "resume": "0x10ba60",
+      "service": "xboxkrnl!205:NtPulseEvent:stdcall:8"
+    },
+    "0x10bc2e": {
+      "target": "0x800000cd",
+      "resume": "0x10bc30",
+      "service": "xboxkrnl!205:NtPulseEvent:stdcall:8"
+    },
+    "0x10bd90": {
+      "target": "0x800000a6",
+      "resume": "0x10bd92",
+      "service": "xboxkrnl!166:MmAllocateContiguousMemoryEx:stdcall:20"
+    },
+    "0x10bda4": {
+      "target": "0x800000a6",
+      "resume": "0x10bda6",
+      "service": "xboxkrnl!166:MmAllocateContiguousMemoryEx:stdcall:20"
+    },
+    "0x10bdb8": {
+      "target": "0x800000a6",
+      "resume": "0x10bdba",
+      "service": "xboxkrnl!166:MmAllocateContiguousMemoryEx:stdcall:20"
+    },
+    "0x1746c3": {
+      "target": "0x800000ad",
+      "resume": "0x1746c5",
+      "service": "xboxkrnl!173:MmGetPhysicalAddress:stdcall:4"
+    },
+    "0x1746d6": {
+      "target": "0x800000ad",
+      "resume": "0x1746d8",
+      "service": "xboxkrnl!173:MmGetPhysicalAddress:stdcall:4"
+    },
+    "0x1db345": {
+      "target": "0x80000063",
+      "resume": "0x1db347",
+      "service": "xboxkrnl!99:KeDelayExecutionThread:stdcall:12"
+    },
+    "0x1dd358": {
+      "target": "0x80000150",
+      "resume": "0x1dd35a",
+      "service": "xboxkrnl!336:XcSHAUpdate:stdcall:12"
+    },
+    "0x1dd36f": {
+      "target": "0x80000150",
+      "resume": "0x1dd371",
+      "service": "xboxkrnl!336:XcSHAUpdate:stdcall:12"
+    },
+    "0x1dd3cb": {
+      "target": "0x80000150",
+      "resume": "0x1dd3cd",
+      "service": "xboxkrnl!336:XcSHAUpdate:stdcall:12"
+    },
+    "0x1dd3e6": {
+      "target": "0x80000150",
+      "resume": "0x1dd3e8",
+      "service": "xboxkrnl!336:XcSHAUpdate:stdcall:12"
+    }
+  }
+}

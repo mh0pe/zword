@@ -1,0 +1,158 @@
+{
+  "pcm": {
+    "0x8010": {
+      "filters": [
+        "0x174b00",
+        "0x12c850",
+        "0x175150"
+      ],
+      "converted": [
+        32511,
+        32511,
+        16383,
+        16383,
+        -16383,
+        -16383,
+        0,
+        0
+      ]
+    },
+    "0x9010": {
+      "filters": [
+        "0x174b00",
+        "0x12c850",
+        "0x175150",
+        "0x12c7a0"
+      ],
+      "converted": [
+        32511,
+        32511,
+        16383,
+        16383,
+        -16383,
+        -16383,
+        0,
+        0
+      ]
+    },
+    "0x9010-input": {
+      "filters": [
+        "0x12c7a0",
+        "0x174c50",
+        "0x12c850",
+        "0x175150"
+      ],
+      "stereo_bytes": 16
+    },
+    "0x9020-input": {
+      "filters": [
+        "0x12c7a0",
+        "0x174f30",
+        "0x12c850",
+        "0x175150"
+      ],
+      "stereo_bytes": 8
+    },
+    "0x1010-input": {
+      "filters": [
+        "0x12c7a0",
+        "0x174db0",
+        "0x12c850",
+        "0x175150"
+      ],
+      "stereo_bytes": 16
+    },
+    "0x9120-input": {
+      "filters": [
+        "0x12c7a0",
+        "0x12c850",
+        "0x175150"
+      ],
+      "stereo_bytes": 8
+    }
+  },
+  "window": {
+    "output": 128,
+    "retained_bits": 15,
+    "released_bits": 14,
+    "window_slot": "0x800330",
+    "released": "0x801ed0"
+  },
+  "usb": [
+    {
+      "wrappers": [
+        "0x1804e0",
+        "0x17f9d0"
+      ],
+      "calls": 6,
+      "values": [
+        "0x213398",
+        "0x213388",
+        "0x0",
+        "0x0",
+        "0x0",
+        "0x0",
+        "0x0",
+        "0x0"
+      ]
+    },
+    {
+      "wrappers": [
+        "0x17f9d0",
+        "0x1804e0"
+      ],
+      "calls": 6,
+      "values": [
+        "0x213388",
+        "0x213398",
+        "0x0",
+        "0x0",
+        "0x0",
+        "0x0",
+        "0x0",
+        "0x0"
+      ]
+    }
+  ],
+  "xid": {
+    "request": "0x81006000",
+    "descriptor": "0x1000400",
+    "endpoint": "0x1000380",
+    "pending_after": "0xffffffff",
+    "hcca": "0x1004000",
+    "status": "0xffffff33",
+    "queue_after": 0,
+    "setup": "0x39ed0",
+    "cancel": "0x1dc700"
+  },
+  "jpeg": [
+    {
+      "allocator": "0x127130",
+      "cap_bytes": 0,
+      "rows_verified": 16,
+      "outcome": "resident",
+      "backing": false
+    },
+    {
+      "allocator": "0x127130",
+      "cap_bytes": 1,
+      "rows_verified": 0,
+      "outcome": "error unwind",
+      "backing": false
+    },
+    {
+      "allocator": "0x1271f0",
+      "cap_bytes": 0,
+      "rows_verified": 2,
+      "outcome": "resident",
+      "backing": false
+    },
+    {
+      "allocator": "0x1271f0",
+      "cap_bytes": 1,
+      "rows_verified": 0,
+      "outcome": "error unwind",
+      "backing": false
+    }
+  ]
+}
