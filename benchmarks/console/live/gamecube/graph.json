@@ -1,0 +1,22 @@
+{
+  "platform": "gamecube",
+  "sha256": "ea9d0577523c1b476bcd3be98dcb4e1612c5d689e7617ecd27cd69cc042c2e30",
+  "nodes": 117843,
+  "previous_bound": 195,
+  "added_sites": 0,
+  "previous_open_now_bound": 0,
+  "sites": 226,
+  "bound": 195,
+  "remaining": 31,
+  "added_pairs": 0,
+  "gaps": {},
+  "differential": {
+    "controlled_sites": 226,
+    "recorded_pairs": 455,
+    "link_changes": 394,
+    "delay_slots": 0,
+    "delay_stores": 0,
+    "controlled_target": "0x800037f8",
+    "states_sha256": "439bc12915243a507b83df9df65eb1e0c2144f4de69b804fab91b37c62a0600e"
+  }
+}

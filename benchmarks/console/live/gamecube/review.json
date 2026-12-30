@@ -1,0 +1,166 @@
+{
+  "platform": "gamecube",
+  "sha256": "ea9d0577523c1b476bcd3be98dcb4e1612c5d689e7617ecd27cd69cc042c2e30",
+  "sites": [
+    {
+      "site": "0x80007d44",
+      "result": "loader",
+      "evidence": "gamecube/checks.json",
+      "target": "0x80001800"
+    },
+    {
+      "site": "0x800098a0",
+      "result": "loader",
+      "evidence": "gamecube/checks.json",
+      "target": "0x80001800"
+    },
+    {
+      "site": "0x8000a42c",
+      "result": "physical",
+      "evidence": "gamecube/checks.json",
+      "target": "0xa430"
+    },
+    {
+      "site": "0x8000b6f0",
+      "result": "conditional",
+      "evidence": "gamecube/checks.json"
+    },
+    {
+      "site": "0x800185f4",
+      "result": "conditional",
+      "evidence": "gamecube/checks.json"
+    },
+    {
+      "site": "0x8001b228",
+      "result": "conditional",
+      "evidence": "gamecube/checks.json"
+    },
+    {
+      "site": "0x8001b24c",
+      "result": "conditional",
+      "evidence": "gamecube/checks.json"
+    },
+    {
+      "site": "0x8001fcf4",
+      "result": "conditional",
+      "evidence": "gamecube/checks.json"
+    },
+    {
+      "site": "0x8001fee8",
+      "result": "conditional",
+      "evidence": "gamecube/checks.json"
+    },
+    {
+      "site": "0x80020ba0",
+      "result": "conditional",
+      "evidence": "gamecube/checks.json"
+    },
+    {
+      "site": "0x800225b4",
+      "result": "loader",
+      "evidence": "gamecube/checks.json",
+      "target": "0x80001800"
+    },
+    {
+      "site": "0x80024b90",
+      "result": "conditional",
+      "evidence": "gamecube/checks.json"
+    },
+    {
+      "site": "0x8002848c",
+      "result": "loader",
+      "evidence": "gamecube/checks.json",
+      "target": "0x80001800"
+    },
+    {
+      "site": "0x8002c858",
+      "result": "conditional",
+      "evidence": "gamecube/checks.json"
+    },
+    {
+      "site": "0x8002dea8",
+      "result": "conditional",
+      "evidence": "gamecube/checks.json"
+    },
+    {
+      "site": "0x8002f958",
+      "result": "conditional",
+      "evidence": "gamecube/checks.json"
+    },
+    {
+      "site": "0x80040dd8",
+      "result": "conditional",
+      "evidence": "gamecube/checks.json"
+    },
+    {
+      "site": "0x80040f58",
+      "result": "conditional",
+      "evidence": "gamecube/checks.json"
+    },
+    {
+      "site": "0x8004151c",
+      "result": "conditional",
+      "evidence": "gamecube/checks.json"
+    },
+    {
+      "site": "0x80041570",
+      "result": "conditional",
+      "evidence": "gamecube/checks.json"
+    },
+    {
+      "site": "0x80041640",
+      "result": "conditional",
+      "evidence": "gamecube/checks.json"
+    },
+    {
+      "site": "0x8004170c",
+      "result": "conditional",
+      "evidence": "gamecube/checks.json"
+    },
+    {
+      "site": "0x80041e80",
+      "result": "conditional",
+      "evidence": "gamecube/checks.json"
+    },
+    {
+      "site": "0x80047a1c",
+      "result": "conditional",
+      "evidence": "gamecube/checks.json"
+    },
+    {
+      "site": "0x80049984",
+      "result": "conditional",
+      "evidence": "gamecube/checks.json"
+    },
+    {
+      "site": "0x8004f460",
+      "result": "conditional",
+      "evidence": "gamecube/checks.json"
+    },
+    {
+      "site": "0x80050bc8",
+      "result": "conditional",
+      "evidence": "gamecube/checks.json"
+    },
+    {
+      "site": "0x80073a1c",
+      "result": "conditional",
+      "evidence": "gamecube/checks.json"
+    },
+    {
+      "site": "0x80073a60",
+      "result": "conditional",
+      "evidence": "gamecube/checks.json"
+    },
+    {
+      "site": "0x80073a78",
+      "result": "conditional",
+      "evidence": "gamecube/checks.json"
+    },
+    {
+      "site": "0x8007d190",
+      "result": "conditional",
+      "evidence": "gamecube/checks.json"
+    }
+  ]
+}
