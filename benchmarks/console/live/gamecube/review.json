@@ -162,5 +162,67 @@
       "result": "conditional",
       "evidence": "gamecube/checks.json"
     }
+  ],
+  "additional": [
+    {
+      "site": "0x80041ee8",
+      "target": "0x80041fcc",
+      "result": "in_image",
+      "evidence": "gamecube/cold.json"
+    },
+    {
+      "site": "0x80041ee8",
+      "target": "0x80042010",
+      "result": "in_image",
+      "evidence": "gamecube/cold.json"
+    },
+    {
+      "site": "0x80041ee8",
+      "target": "0x80042048",
+      "result": "in_image",
+      "evidence": "gamecube/cold.json"
+    },
+    {
+      "site": "0x80041ee8",
+      "target": "0x80042068",
+      "result": "in_image",
+      "evidence": "gamecube/cold.json"
+    },
+    {
+      "site": "0x80041ee8",
+      "target": "0x80042080",
+      "result": "in_image",
+      "evidence": "gamecube/cold.json"
+    },
+    {
+      "site": "0x80048348",
+      "target": "0x800484d4",
+      "result": "in_image",
+      "evidence": "gamecube/cold.json"
+    },
+    {
+      "site": "0x8005ae30",
+      "target": "0x8005b1ec",
+      "result": "in_image",
+      "evidence": "gamecube/cold.json"
+    },
+    {
+      "site": "0x8005ae30",
+      "target": "0x8005b340",
+      "result": "in_image",
+      "evidence": "gamecube/cold.json"
+    },
+    {
+      "site": "0x8005ae30",
+      "target": "0x8005b3a4",
+      "result": "in_image",
+      "evidence": "gamecube/cold.json"
+    },
+    {
+      "site": "0x8005ae30",
+      "target": "0x8005b3c0",
+      "result": "in_image",
+      "evidence": "gamecube/cold.json"
+    }
   ]
 }

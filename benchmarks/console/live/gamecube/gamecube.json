@@ -1,0 +1,57 @@
+{
+  "version": 1,
+  "platform": "gamecube",
+  "sha256": "ea9d0577523c1b476bcd3be98dcb4e1612c5d689e7617ecd27cd69cc042c2e30",
+  "edges": [
+    {
+      "site": 2147753704,
+      "target": 2147753932,
+      "kind": "jump"
+    },
+    {
+      "site": 2147753704,
+      "target": 2147754000,
+      "kind": "jump"
+    },
+    {
+      "site": 2147753704,
+      "target": 2147754056,
+      "kind": "jump"
+    },
+    {
+      "site": 2147753704,
+      "target": 2147754088,
+      "kind": "jump"
+    },
+    {
+      "site": 2147753704,
+      "target": 2147754112,
+      "kind": "jump"
+    },
+    {
+      "site": 2147779400,
+      "target": 2147779796,
+      "kind": "jump"
+    },
+    {
+      "site": 2147855920,
+      "target": 2147856876,
+      "kind": "jump"
+    },
+    {
+      "site": 2147855920,
+      "target": 2147857216,
+      "kind": "jump"
+    },
+    {
+      "site": 2147855920,
+      "target": 2147857316,
+      "kind": "jump"
+    },
+    {
+      "site": 2147855920,
+      "target": 2147857344,
+      "kind": "jump"
+    }
+  ]
+}

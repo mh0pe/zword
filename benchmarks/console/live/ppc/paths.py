@@ -68,16 +68,18 @@ def collect(images, platform):
 def compiled(binary,module,image,tmp,pcs):
     nodes = {a for a, in struct.iter_unpack("<I",(module/"nodes.bin").read_bytes())}
     extra = pcs-nodes
-    roots = tmp/"roots"
-    roots.write_text("".join(f"{pc:#x}\n" for pc in sorted(extra or {min(pcs)})))
-    path = tmp/"slices"
-    result = json.loads(sp.check_output([binary,image.stem,image,"--entries",roots,
-                                         "--module-dir",path]))
-    check(not result["gaps"], result["gaps"])
     cc = os.getenv("CC","cc")
-    aux, driver = tmp/"extra.so", tmp/"driver.so"
-    sp.run([cc,"-std=c11","-fPIC","-shared",*sorted(path.glob("*.c")),"-lm","-o",aux],
-           check=True)
+    aux, driver = module/"guest.so", tmp/"driver.so"
+    if extra:
+        roots = tmp/"roots"
+        roots.write_text("".join(f"{pc:#x}\n" for pc in sorted(extra)))
+        path = tmp/"slices"
+        result = json.loads(sp.check_output([binary,image.stem,image,"--entries",roots,
+                                             "--module-dir",path]))
+        check(not result["gaps"], result["gaps"])
+        aux = tmp/"extra.so"
+        sp.run([cc,"-std=c11","-fPIC","-shared",*sorted(path.glob("*.c")),"-lm","-o",aux],
+               check=True)
     sp.run([cc,"-std=c11","-fPIC","-shared","-I",module,HERE/"paths.c",module/"guest.so",
             "-ldl","-lm","-o",driver],check=True)
     lib = C.CDLL(str(driver))
