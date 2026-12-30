@@ -1,0 +1,672 @@
+{
+  "sha256": "c1787aa5410f0a66d03bd2eee3e20375d4eb5d755267ec05ebc97d5a18d8c57b",
+  "count": 34,
+  "sync": 100440,
+  "original": 121499,
+  "other_unbound_ctr": [
+    "0x80098af4"
+  ],
+  "linked": 139789,
+  "wide": 145843,
+  "roots": 16288,
+  "sites": {
+    "0x8001ac94": {
+      "model": "producer-cut",
+      "producer": "audio-setup",
+      "operand": {
+        "start": "0x8001ac74",
+        "register": 9,
+        "cr": 0,
+        "skip": "0x8001aca0",
+        "alternate_entries": {}
+      },
+      "guards": {
+        "0x8001ac80": [
+          "0x8001aca0",
+          "0x8001ac84"
+        ]
+      },
+      "bypass": null,
+      "sync": true,
+      "original": true,
+      "linked": true,
+      "wide": true
+    },
+    "0x8001ce84": {
+      "model": "no-sync-path",
+      "producer": "sda",
+      "operand": null,
+      "guards": {
+        "0x8001ce78": [
+          "0x8001ce7c"
+        ]
+      },
+      "bypass": null,
+      "sync": false,
+      "original": false,
+      "linked": true,
+      "wide": true
+    },
+    "0x8001d80c": {
+      "model": "no-sync-path",
+      "producer": "poll-argument",
+      "operand": null,
+      "guards": {
+        "0x8001d804": [
+          "0x8001d810",
+          "0x8001d808"
+        ]
+      },
+      "bypass": null,
+      "sync": false,
+      "original": true,
+      "linked": true,
+      "wide": true
+    },
+    "0x80022d98": {
+      "model": "no-sync-path",
+      "producer": null,
+      "operand": null,
+      "guards": {
+        "0x80022d84": [
+          "0x80022dec",
+          "0x80022d88"
+        ]
+      },
+      "bypass": null,
+      "sync": false,
+      "original": false,
+      "linked": true,
+      "wide": true
+    },
+    "0x80023004": {
+      "model": "no-sync-path",
+      "producer": null,
+      "operand": null,
+      "guards": {
+        "0x80022ff0": [
+          "0x80023074",
+          "0x80022ff4"
+        ]
+      },
+      "bypass": null,
+      "sync": false,
+      "original": false,
+      "linked": true,
+      "wide": true
+    },
+    "0x80023330": {
+      "model": "no-sync-path",
+      "producer": null,
+      "operand": null,
+      "guards": {
+        "0x80023328": [
+          "0x8002337c"
+        ],
+        "0x8002336c": [
+          "0x8002332c",
+          "0x80023370"
+        ]
+      },
+      "bypass": null,
+      "sync": false,
+      "original": false,
+      "linked": true,
+      "wide": true
+    },
+    "0x800263d4": {
+      "model": "no-sync-path",
+      "producer": null,
+      "operand": null,
+      "guards": {
+        "0x800263b0": [
+          "0x80026388",
+          "0x800263b4"
+        ]
+      },
+      "bypass": null,
+      "sync": false,
+      "original": false,
+      "linked": false,
+      "wide": false
+    },
+    "0x80026410": {
+      "model": "no-sync-path",
+      "producer": null,
+      "operand": null,
+      "guards": {
+        "0x800263e4": [
+          "0x80026388",
+          "0x800263e8"
+        ]
+      },
+      "bypass": null,
+      "sync": false,
+      "original": false,
+      "linked": false,
+      "wide": false
+    },
+    "0x800264ac": {
+      "model": "no-sync-path",
+      "producer": null,
+      "operand": null,
+      "guards": {
+        "0x80026498": [
+          "0x800264b8",
+          "0x8002649c"
+        ]
+      },
+      "bypass": null,
+      "sync": false,
+      "original": false,
+      "linked": false,
+      "wide": false
+    },
+    "0x80026874": {
+      "model": "no-sync-path",
+      "producer": null,
+      "operand": null,
+      "guards": {
+        "0x80026854": [
+          "0x80026c08",
+          "0x80026858"
+        ]
+      },
+      "bypass": null,
+      "sync": false,
+      "original": false,
+      "linked": false,
+      "wide": false
+    },
+    "0x80027cf8": {
+      "model": "no-sync-path",
+      "producer": null,
+      "operand": null,
+      "guards": {
+        "0x80027ce4": [
+          "0x80027cfc",
+          "0x80027ce8"
+        ]
+      },
+      "bypass": "0x80028160",
+      "sync": false,
+      "original": false,
+      "linked": true,
+      "wide": true
+    },
+    "0x80028388": {
+      "model": "no-sync-path",
+      "producer": null,
+      "operand": null,
+      "guards": {
+        "0x80028370": [
+          "0x80027cfc",
+          "0x80028374"
+        ]
+      },
+      "bypass": null,
+      "sync": false,
+      "original": false,
+      "linked": true,
+      "wide": true
+    },
+    "0x80028b20": {
+      "model": "no-sync-path",
+      "producer": null,
+      "operand": null,
+      "guards": {
+        "0x80028b08": [
+          "0x80028b24",
+          "0x80028b0c"
+        ]
+      },
+      "bypass": null,
+      "sync": false,
+      "original": false,
+      "linked": true,
+      "wide": true
+    },
+    "0x80029538": {
+      "model": "no-sync-path",
+      "producer": null,
+      "operand": null,
+      "guards": {
+        "0x8002950c": [
+          "0x800295b8",
+          "0x80029510"
+        ]
+      },
+      "bypass": null,
+      "sync": false,
+      "original": false,
+      "linked": false,
+      "wide": false
+    },
+    "0x80034a08": {
+      "model": "no-sync-path",
+      "producer": "listener-table",
+      "operand": null,
+      "guards": {
+        "0x80034a00": [
+          "0x80034a0c",
+          "0x80034a04"
+        ]
+      },
+      "bypass": null,
+      "sync": false,
+      "original": false,
+      "linked": true,
+      "wide": true
+    },
+    "0x80035234": {
+      "model": "producer-cut",
+      "producer": "ipc-request",
+      "operand": {
+        "start": "0x800351e4",
+        "register": 28,
+        "cr": 0,
+        "skip": "0x80035258",
+        "alternate_entries": {}
+      },
+      "guards": {
+        "0x80035204": [
+          "0x80035258",
+          "0x80035208"
+        ]
+      },
+      "bypass": null,
+      "sync": true,
+      "original": true,
+      "linked": true,
+      "wide": true
+    },
+    "0x80039790": {
+      "model": "no-sync-path",
+      "producer": null,
+      "operand": null,
+      "guards": {
+        "0x80039770": [
+          "0x800397ac",
+          "0x80039774"
+        ]
+      },
+      "bypass": null,
+      "sync": false,
+      "original": false,
+      "linked": true,
+      "wide": true
+    },
+    "0x80044018": {
+      "model": "producer-cut",
+      "producer": "listener-table",
+      "operand": {
+        "start": "0x80044004",
+        "register": 9,
+        "cr": 0,
+        "skip": "0x80043fcc",
+        "alternate_entries": {}
+      },
+      "guards": {
+        "0x8004400c": [
+          "0x80043fcc",
+          "0x80044010"
+        ]
+      },
+      "bypass": null,
+      "sync": true,
+      "original": true,
+      "linked": true,
+      "wide": true
+    },
+    "0x80045668": {
+      "model": "producer-cut",
+      "producer": "listener-table",
+      "operand": {
+        "start": "0x80045654",
+        "register": 9,
+        "cr": 0,
+        "skip": "0x800456c0",
+        "alternate_entries": {}
+      },
+      "guards": {
+        "0x8004565c": [
+          "0x800456c0",
+          "0x80045660"
+        ]
+      },
+      "bypass": null,
+      "sync": true,
+      "original": true,
+      "linked": true,
+      "wide": true
+    },
+    "0x80047b18": {
+      "model": "producer-cut",
+      "producer": "png-abi",
+      "operand": {
+        "start": "0x80047b04",
+        "register": 0,
+        "cr": 7,
+        "skip": "0x80047b1c",
+        "alternate_entries": {}
+      },
+      "guards": {
+        "0x80047b0c": [
+          "0x80047b1c",
+          "0x80047b10"
+        ]
+      },
+      "bypass": null,
+      "sync": true,
+      "original": true,
+      "linked": true,
+      "wide": true
+    },
+    "0x80047c98": {
+      "model": "producer-cut",
+      "producer": "png-abi",
+      "operand": {
+        "start": "0x80047c80",
+        "register": 0,
+        "cr": 7,
+        "skip": "0x80047c9c",
+        "alternate_entries": {}
+      },
+      "guards": {
+        "0x80047c88": [
+          "0x80047c9c",
+          "0x80047c8c"
+        ]
+      },
+      "bypass": null,
+      "sync": true,
+      "original": true,
+      "linked": true,
+      "wide": true
+    },
+    "0x8004825c": {
+      "model": "producer-cut",
+      "producer": "png-abi",
+      "operand": {
+        "start": "0x8004824c",
+        "register": 0,
+        "cr": 7,
+        "skip": "0x80048270",
+        "alternate_entries": {}
+      },
+      "guards": {
+        "0x80048254": [
+          "0x80048270",
+          "0x80048258"
+        ]
+      },
+      "bypass": null,
+      "sync": true,
+      "original": true,
+      "linked": true,
+      "wide": true
+    },
+    "0x800482b0": {
+      "model": "producer-cut",
+      "producer": "png-abi",
+      "operand": {
+        "start": "0x80048290",
+        "register": 4,
+        "cr": 7,
+        "skip": "0x800482c4",
+        "alternate_entries": {}
+      },
+      "guards": {
+        "0x8004829c": [
+          "0x800482c4",
+          "0x800482a0"
+        ]
+      },
+      "bypass": null,
+      "sync": true,
+      "original": true,
+      "linked": true,
+      "wide": true
+    },
+    "0x80048380": {
+      "model": "producer-cut",
+      "producer": "png-abi",
+      "operand": {
+        "start": "0x80048370",
+        "register": 0,
+        "cr": 7,
+        "skip": "0x800483b0",
+        "alternate_entries": {}
+      },
+      "guards": {
+        "0x80048378": [
+          "0x800483b0",
+          "0x8004837c"
+        ]
+      },
+      "bypass": null,
+      "sync": true,
+      "original": true,
+      "linked": true,
+      "wide": true
+    },
+    "0x8004844c": {
+      "model": "producer-cut",
+      "producer": "png-abi",
+      "operand": {
+        "start": "0x80048428",
+        "register": 0,
+        "cr": 7,
+        "skip": "0x80048494",
+        "alternate_entries": {
+          "0x80048434": [
+            "0x80048490"
+          ]
+        }
+      },
+      "guards": {
+        "0x80048438": [
+          "0x80048494",
+          "0x8004843c"
+        ]
+      },
+      "bypass": null,
+      "sync": true,
+      "original": true,
+      "linked": true,
+      "wide": true
+    },
+    "0x80048bc0": {
+      "model": "producer-cut",
+      "producer": "png-abi",
+      "operand": {
+        "start": "0x80048ba4",
+        "register": 0,
+        "cr": 7,
+        "skip": "0x80048bc4",
+        "alternate_entries": {}
+      },
+      "guards": {
+        "0x80048bac": [
+          "0x80048bc4",
+          "0x80048bb0"
+        ]
+      },
+      "bypass": null,
+      "sync": true,
+      "original": true,
+      "linked": true,
+      "wide": true
+    },
+    "0x8004e75c": {
+      "model": "producer-cut",
+      "producer": "png-abi",
+      "operand": {
+        "start": "0x8004e73c",
+        "register": 0,
+        "cr": 7,
+        "skip": "0x8004e760",
+        "alternate_entries": {}
+      },
+      "guards": {
+        "0x8004e744": [
+          "0x8004e760",
+          "0x8004e748"
+        ]
+      },
+      "bypass": null,
+      "sync": true,
+      "original": true,
+      "linked": true,
+      "wide": true
+    },
+    "0x800506c4": {
+      "model": "producer-cut",
+      "producer": "png-abi",
+      "operand": {
+        "start": "0x800506ac",
+        "register": 0,
+        "cr": 7,
+        "skip": "0x8005074c",
+        "alternate_entries": {}
+      },
+      "guards": {
+        "0x800506b4": [
+          "0x8005074c",
+          "0x800506b8"
+        ]
+      },
+      "bypass": null,
+      "sync": true,
+      "original": true,
+      "linked": true,
+      "wide": true
+    },
+    "0x800561a0": {
+      "model": "producer-cut",
+      "producer": "png-abi",
+      "operand": {
+        "start": "0x80056184",
+        "register": 0,
+        "cr": 7,
+        "skip": "0x800561a4",
+        "alternate_entries": {}
+      },
+      "guards": {
+        "0x8005618c": [
+          "0x800561a4",
+          "0x80056190"
+        ]
+      },
+      "bypass": null,
+      "sync": true,
+      "original": true,
+      "linked": true,
+      "wide": true
+    },
+    "0x80057908": {
+      "model": "producer-cut",
+      "producer": "png-abi",
+      "operand": {
+        "start": "0x800578ec",
+        "register": 9,
+        "cr": 7,
+        "skip": "0x80057890",
+        "alternate_entries": {}
+      },
+      "guards": {
+        "0x800578f4": [
+          "0x80057890",
+          "0x800578f8"
+        ]
+      },
+      "bypass": null,
+      "sync": true,
+      "original": true,
+      "linked": true,
+      "wide": true
+    },
+    "0x80069b00": {
+      "model": "no-sync-path",
+      "producer": "sda",
+      "operand": null,
+      "guards": {
+        "0x80069af8": [
+          "0x80069b04",
+          "0x80069afc"
+        ]
+      },
+      "bypass": null,
+      "sync": false,
+      "original": false,
+      "linked": true,
+      "wide": true
+    },
+    "0x8008fab4": {
+      "model": "producer-cut",
+      "producer": "exit-list",
+      "operand": {
+        "start": "0x8008f9ec",
+        "register": 29,
+        "cr": 0,
+        "skip": "0x8008fa44",
+        "alternate_entries": {}
+      },
+      "guards": {
+        "0x8008f9f4": [
+          "0x8008fa44",
+          "0x8008f9f8"
+        ]
+      },
+      "bypass": null,
+      "sync": true,
+      "original": true,
+      "linked": true,
+      "wide": true
+    },
+    "0x8008faf8": {
+      "model": "producer-cut",
+      "producer": "exit-list",
+      "operand": {
+        "start": "0x8008f9ec",
+        "register": 29,
+        "cr": 0,
+        "skip": "0x8008fa44",
+        "alternate_entries": {}
+      },
+      "guards": {
+        "0x8008f9f4": [
+          "0x8008fa44",
+          "0x8008f9f8"
+        ]
+      },
+      "bypass": null,
+      "sync": true,
+      "original": true,
+      "linked": true,
+      "wide": true
+    },
+    "0x8008fb10": {
+      "model": "producer-cut",
+      "producer": "exit-list",
+      "operand": {
+        "start": "0x8008f9ec",
+        "register": 29,
+        "cr": 0,
+        "skip": "0x8008fa44",
+        "alternate_entries": {}
+      },
+      "guards": {
+        "0x8008f9f4": [
+          "0x8008fa44",
+          "0x8008f9f8"
+        ]
+      },
+      "bypass": null,
+      "sync": true,
+      "original": true,
+      "linked": true,
+      "wide": true
+    }
+  }
+}

@@ -1,0 +1,226 @@
+{
+  "platform": "wii",
+  "sha256": "c1787aa5410f0a66d03bd2eee3e20375d4eb5d755267ec05ebc97d5a18d8c57b",
+  "module": "6972ef2d3be5695970e26ec00ac9bc7f3fb87742e0a4a7efbe4cd13e72a5d6ac",
+  "controls_sha256": "80f37db7cde213a113327f71a9754ddfeb763e2455d527cc2f292d0dd4681ce8",
+  "steps": 1338003087,
+  "frames": 796,
+  "unique_images": 443,
+  "positions": 170,
+  "cell_changes": 79,
+  "pixels_sha256": "788f3917ef07e2a6a18d540a6ed6b1b7f49b69d29a8e22af9b60de6de375cea8",
+  "cells_sha256": "8801d11a018e8a8c36f78abd46b41080f9bde8237662d9fc245e59f4928fcf1b",
+  "distinct_pcs": 15358,
+  "unicorn_transfers": 57564,
+  "trace_sha256": "9c9c3bccf53894f6836f3bd9033344bda9dd6facced1a83949c75efbbe37cabf",
+  "distinct_branches": 15,
+  "observed_pairs": 43,
+  "sites": {
+    "0x8001ac94": {
+      "executions": 0,
+      "guards": {
+        "0x8001ac80": 0
+      }
+    },
+    "0x8001ce84": {
+      "executions": 0,
+      "guards": {
+        "0x8001ce78": 0
+      }
+    },
+    "0x8001d80c": {
+      "executions": 0,
+      "guards": {
+        "0x8001d804": 0
+      }
+    },
+    "0x80022d98": {
+      "executions": 0,
+      "guards": {
+        "0x80022d84": 0
+      }
+    },
+    "0x80023004": {
+      "executions": 0,
+      "guards": {
+        "0x80022ff0": 0
+      }
+    },
+    "0x80023330": {
+      "executions": 0,
+      "guards": {
+        "0x80023328": 0,
+        "0x8002336c": 0
+      }
+    },
+    "0x800263d4": {
+      "executions": 0,
+      "guards": {
+        "0x800263b0": 0
+      }
+    },
+    "0x80026410": {
+      "executions": 0,
+      "guards": {
+        "0x800263e4": 0
+      }
+    },
+    "0x800264ac": {
+      "executions": 0,
+      "guards": {
+        "0x80026498": 0
+      }
+    },
+    "0x80026874": {
+      "executions": 0,
+      "guards": {
+        "0x80026854": 0
+      }
+    },
+    "0x80027cf8": {
+      "executions": 0,
+      "guards": {
+        "0x80027ce4": 0
+      }
+    },
+    "0x80028388": {
+      "executions": 0,
+      "guards": {
+        "0x80028370": 0
+      }
+    },
+    "0x80028b20": {
+      "executions": 0,
+      "guards": {
+        "0x80028b08": 0
+      }
+    },
+    "0x80029538": {
+      "executions": 0,
+      "guards": {
+        "0x8002950c": 0
+      }
+    },
+    "0x80034a08": {
+      "executions": 0,
+      "guards": {
+        "0x80034a00": 0
+      }
+    },
+    "0x80035234": {
+      "executions": 0,
+      "guards": {
+        "0x80035204": 0
+      }
+    },
+    "0x80039790": {
+      "executions": 0,
+      "guards": {
+        "0x80039770": 0
+      }
+    },
+    "0x80044018": {
+      "executions": 0,
+      "guards": {
+        "0x8004400c": 0
+      }
+    },
+    "0x80045668": {
+      "executions": 0,
+      "guards": {
+        "0x8004565c": 0
+      }
+    },
+    "0x80047b18": {
+      "executions": 0,
+      "guards": {
+        "0x80047b0c": 0
+      }
+    },
+    "0x80047c98": {
+      "executions": 0,
+      "guards": {
+        "0x80047c88": 0
+      }
+    },
+    "0x8004825c": {
+      "executions": 0,
+      "guards": {
+        "0x80048254": 364
+      }
+    },
+    "0x800482b0": {
+      "executions": 0,
+      "guards": {
+        "0x8004829c": 100
+      }
+    },
+    "0x80048380": {
+      "executions": 0,
+      "guards": {
+        "0x80048378": 364
+      }
+    },
+    "0x8004844c": {
+      "executions": 0,
+      "guards": {
+        "0x80048438": 100
+      }
+    },
+    "0x80048bc0": {
+      "executions": 0,
+      "guards": {
+        "0x80048bac": 15494
+      }
+    },
+    "0x8004e75c": {
+      "executions": 0,
+      "guards": {
+        "0x8004e744": 0
+      }
+    },
+    "0x800506c4": {
+      "executions": 0,
+      "guards": {
+        "0x800506b4": 0
+      }
+    },
+    "0x800561a0": {
+      "executions": 0,
+      "guards": {
+        "0x8005618c": 0
+      }
+    },
+    "0x80057908": {
+      "executions": 0,
+      "guards": {
+        "0x800578f4": 0
+      }
+    },
+    "0x80069b00": {
+      "executions": 0,
+      "guards": {
+        "0x80069af8": 0
+      }
+    },
+    "0x8008fab4": {
+      "executions": 0,
+      "guards": {
+        "0x8008f9f4": 0
+      }
+    },
+    "0x8008faf8": {
+      "executions": 0,
+      "guards": {
+        "0x8008f9f4": 0
+      }
+    },
+    "0x8008fb10": {
+      "executions": 0,
+      "guards": {
+        "0x8008f9f4": 0
+      }
+    }
+  },
+  "additional_edges": []
+}
