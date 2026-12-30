@@ -4,7 +4,6 @@
 //! Missing bytes, a different branch mode or any unsupported operation fail.
 //! Callers still have to establish that there is no local continuation.
 
-#[cfg(test)]
 pub(in crate::analysis) mod resume;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
