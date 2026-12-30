@@ -3089,6 +3089,9 @@ pub enum Arm32FloatOp {
     Multiply,
     /// VDIV: FPDiv(n, m).
     Divide,
+    /// VMINNM.F32 (FPv5). Arm FPMinNum(n, m, FPSCR) with its signed
+    /// zeros, NaN handling and cumulative floating-point exceptions.
+    MinimumNumber,
     /// VNMUL: FPNeg(FPMul(n, m)).
     NegatedMultiply,
     /// VMLA: FPAdd(d, FPMul(n, m)), the product rounded first.
@@ -3172,6 +3175,7 @@ impl Arm32FloatOp {
             | Self::Subtract
             | Self::Multiply
             | Self::Divide
+            | Self::MinimumNumber
             | Self::NegatedMultiply
             | Self::Compare
             | Self::CompareSignaling => 2,
@@ -3257,6 +3261,9 @@ pub(crate) fn arm32_float_valid(
             && fraction_bits.is_none()
             && operands.is_empty()
             && destination.is_none();
+    }
+    if op == Arm32FloatOp::MinimumNumber && bits != 32 {
+        return false;
     }
     if !matches!(bits, 32 | 64) || operands.len() != op.operand_count() {
         return false;
@@ -4771,6 +4778,37 @@ pub(crate) fn aarch64_instruction(word: u32, address: u64) -> Option<Instruction
     let record = lone_record(&word.to_le_bytes(), address)?;
     let schema = crate::decompile::profile::current().ir_schema;
     Some(aarch64_ir::lift_record(&record, true, true, schema))
+}
+
+/// Feed a verified, non-control Thumb instruction to the same lifter
+/// as the ordinary graph path. Only used for register expressions.
+pub(crate) fn thumb_scalar(bytes: &[u8], address: u64) -> Option<InstructionIr> {
+    if !matches!(bytes.len(), 2 | 4) {
+        return None;
+    }
+    let mut record = crate::analysis::InstructionRecord {
+        address,
+        size: bytes.len() as u32,
+        bytes: crate::analysis::RecordBytes::new(bytes),
+        text: String::new(),
+        flow: "next".into(),
+        successors: Default::default(),
+        thumb_it: None,
+        jump_table: None,
+        go_call: None,
+        pe_import: None,
+        xbe_kernel_import: None,
+    };
+    record
+        .successors
+        .push(address.checked_add(bytes.len() as u64)?);
+    Some(arm32_ir::lift_record_with(
+        &record,
+        crate::arm32::ArmMode::Thumb,
+        ARM32_INDIRECT_IR_SCHEMA_VERSION,
+        true,
+        false,
+    ))
 }
 
 /// One ARM32 instruction as the current schema lifts it.
