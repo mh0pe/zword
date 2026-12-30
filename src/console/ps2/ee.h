@@ -16,7 +16,13 @@ static inline void ee_args(CPU *s, const u64 *g, u32 ng,const float *f,u32 nf) {
 static inline u64 ee_ret(CPU *s){return s->r[2];}
 static inline float ee_fret(CPU *s){return ee_asf(s->ee_f[0]);}
 static inline float ee_fdiv(CPU *s,float x,float y){
-    if(y==0.0f){s->fault=1;return 0.0f;}
+    /* Match Play!'s binary32 EE approximation. Zero and subnormal divisors
+       saturate to finite max with the quotient sign, including signed zero.
+       Do not take a memory fault or raise a host floating-point exception. */
+    (void)s;
+    u32 divisor=ee_asu(y);
+    if(!(divisor&0x7f800000u))
+        return ee_asf(0x7f7fffffu|((ee_asu(x)^divisor)&0x80000000u));
     return x/y;
 }
 static inline float ee_fmul(float x,float y){volatile float z=x*y;return z;}
