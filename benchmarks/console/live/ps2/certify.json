@@ -1,0 +1,674 @@
+{
+  "added_targets": 0,
+  "application": {
+    "application_root": "stbi_load_from_memory",
+    "constructors": {
+      "stbi_info_from_callbacks": "stbi__start_callbacks",
+      "stbi_info_from_memory": "stbi__start_mem",
+      "stbi_load_from_callbacks": "stbi__start_callbacks",
+      "stbi_load_from_memory": "stbi__start_mem"
+    },
+    "field_writes": {
+      "stbi__refill_buffer": 1,
+      "stbi__start_callbacks": 2,
+      "stbi__start_mem": 2
+    },
+    "functions": 103,
+    "manifest": "54cf8f6cf69f8b67a3b5d3104296c08ce5db19945c1a6cefa151aec0adee77f7"
+  },
+  "boundaries": {
+    "0x102610": {
+      "incoming": [
+        [
+          "0x102f94",
+          "0x102610"
+        ]
+      ],
+      "size": 368
+    },
+    "0x102780": {
+      "incoming": [],
+      "size": 464
+    },
+    "0x102ce0": {
+      "incoming": [],
+      "size": 220
+    },
+    "0x102dc0": {
+      "incoming": [],
+      "size": 312
+    },
+    "0x12ea28": {
+      "incoming": [],
+      "size": 24
+    },
+    "0x12ea40": {
+      "incoming": [],
+      "size": 112
+    }
+  },
+  "candidate_pairs": 181,
+  "constant_branches": 1307,
+  "edges": 51184,
+  "elf": "25faee2f98483f7f86d0dd7043e7b506c998728989347c8a38ae8af49c0a1af4",
+  "entry_nodes": 37476,
+  "extended_nodes": 37715,
+  "graph": "03f5f2d8c5a041b42665dfb50957ac3a6ec009da87f89b1f77f2867da9d572e1",
+  "initializer": {
+    "0x10": "0x102678",
+    "0x20": "0x10267c"
+  },
+  "nodes": 46141,
+  "runtime_pairs": 167,
+  "sdk_stores": [
+    "0x12ea30",
+    "0x12ea70",
+    "0x12ea84"
+  ],
+  "sites": {
+    "0x1027f8": {
+      "api": "0x102780",
+      "entry_path": false,
+      "exclusion": "no_api_entry",
+      "operand": "io.read"
+    },
+    "0x102e24": {
+      "api": "0x102dc0",
+      "entry_path": false,
+      "exclusion": "no_api_entry",
+      "operand": "io.read"
+    },
+    "0x1036f8": {
+      "branch": "0x1036b0",
+      "entry_path": true,
+      "excluded_edge": "0x1036f8",
+      "exclusion": "memory_context",
+      "field": "io.read",
+      "loads": [
+        "0x1036ac"
+      ],
+      "operand": "io.eof",
+      "remaining_sites": 45,
+      "successor": "0x1036b8"
+    },
+    "0x104654": {
+      "branch": "0x10463c",
+      "entry_path": true,
+      "excluded_edge": "0x104644",
+      "exclusion": "memory_context",
+      "field": "read_from_callbacks",
+      "loads": [
+        "0x104638"
+      ],
+      "operand": "io.read",
+      "remaining_sites": 45,
+      "successor": "0x1045e0"
+    },
+    "0x1046b0": {
+      "branch": "0x104698",
+      "entry_path": true,
+      "excluded_edge": "0x1046a0",
+      "exclusion": "memory_context",
+      "field": "read_from_callbacks",
+      "loads": [
+        "0x1045a0"
+      ],
+      "operand": "io.read",
+      "remaining_sites": 45,
+      "successor": "0x1045b0"
+    },
+    "0x104b00": {
+      "branch": "0x104ae8",
+      "entry_path": false,
+      "excluded_edge": "0x104af0",
+      "exclusion": "memory_context",
+      "field": "read_from_callbacks",
+      "loads": [
+        "0x104a74"
+      ],
+      "operand": "io.read",
+      "remaining_sites": 45,
+      "successor": "0x104a84"
+    },
+    "0x104b60": {
+      "branch": "0x104b48",
+      "entry_path": false,
+      "excluded_edge": "0x104b50",
+      "exclusion": "memory_context",
+      "field": "read_from_callbacks",
+      "loads": [
+        "0x104a38"
+      ],
+      "operand": "io.read",
+      "remaining_sites": 45,
+      "successor": "0x104a48"
+    },
+    "0x104bc0": {
+      "branch": "0x104ba8",
+      "entry_path": false,
+      "excluded_edge": "0x104bb0",
+      "exclusion": "memory_context",
+      "field": "read_from_callbacks",
+      "loads": [
+        "0x1049fc"
+      ],
+      "operand": "io.read",
+      "remaining_sites": 45,
+      "successor": "0x104a0c"
+    },
+    "0x104c10": {
+      "branch": "0x1049cc",
+      "entry_path": false,
+      "excluded_edge": "0x1049d4",
+      "exclusion": "memory_context",
+      "field": "io.read",
+      "loads": [
+        "0x104974",
+        "0x1049c8"
+      ],
+      "operand": "io.skip",
+      "remaining_sites": 45,
+      "successor": "0x104c20"
+    },
+    "0x104c40": {
+      "branch": "0x104c28",
+      "entry_path": false,
+      "excluded_edge": "0x104c30",
+      "exclusion": "memory_context",
+      "field": "read_from_callbacks",
+      "loads": [
+        "0x104954"
+      ],
+      "operand": "io.read",
+      "remaining_sites": 45,
+      "successor": "0x104964"
+    },
+    "0x104ca0": {
+      "branch": "0x104c88",
+      "entry_path": false,
+      "excluded_edge": "0x104c90",
+      "exclusion": "memory_context",
+      "field": "read_from_callbacks",
+      "loads": [
+        "0x104928"
+      ],
+      "operand": "io.read",
+      "remaining_sites": 45,
+      "successor": "0x104938"
+    },
+    "0x104d04": {
+      "branch": "0x104cec",
+      "entry_path": false,
+      "excluded_edge": "0x104cf4",
+      "exclusion": "memory_context",
+      "field": "read_from_callbacks",
+      "loads": [
+        "0x104ce8"
+      ],
+      "operand": "io.read",
+      "remaining_sites": 45,
+      "successor": "0x104924"
+    },
+    "0x104fb0": {
+      "branch": "0x104f98",
+      "entry_path": true,
+      "excluded_edge": "0x104fa0",
+      "exclusion": "memory_context",
+      "field": "read_from_callbacks",
+      "loads": [
+        "0x104f48"
+      ],
+      "operand": "io.read",
+      "remaining_sites": 45,
+      "successor": "0x104f58"
+    },
+    "0x105010": {
+      "branch": "0x104ff8",
+      "entry_path": true,
+      "excluded_edge": "0x105000",
+      "exclusion": "memory_context",
+      "field": "read_from_callbacks",
+      "loads": [
+        "0x104f10"
+      ],
+      "operand": "io.read",
+      "remaining_sites": 45,
+      "successor": "0x104f20"
+    },
+    "0x105064": {
+      "branch": "0x104ee0",
+      "entry_path": true,
+      "excluded_edge": "0x105054",
+      "exclusion": "memory_context",
+      "field": "read_from_callbacks",
+      "loads": [
+        "0x104edc"
+      ],
+      "operand": "io.read",
+      "remaining_sites": 45,
+      "successor": "0x104ee8"
+    },
+    "0x1050b8": {
+      "branch": "0x104eb8",
+      "entry_path": true,
+      "excluded_edge": "0x1050ac",
+      "exclusion": "memory_context",
+      "field": "read_from_callbacks",
+      "loads": [
+        "0x104eb4"
+      ],
+      "operand": "io.read",
+      "remaining_sites": 45,
+      "successor": "0x104ec0"
+    },
+    "0x105108": {
+      "branch": "0x104e90",
+      "entry_path": true,
+      "excluded_edge": "0x1050fc",
+      "exclusion": "memory_context",
+      "field": "read_from_callbacks",
+      "loads": [
+        "0x104e8c"
+      ],
+      "operand": "io.read",
+      "remaining_sites": 45,
+      "successor": "0x104e98"
+    },
+    "0x105168": {
+      "branch": "0x105150",
+      "entry_path": true,
+      "excluded_edge": "0x105158",
+      "exclusion": "memory_context",
+      "field": "read_from_callbacks",
+      "loads": [
+        "0x104e70"
+      ],
+      "operand": "io.read",
+      "remaining_sites": 45,
+      "successor": "0x104e84"
+    },
+    "0x1051c0": {
+      "branch": "0x104e50",
+      "entry_path": true,
+      "excluded_edge": "0x1051b4",
+      "exclusion": "memory_context",
+      "field": "read_from_callbacks",
+      "loads": [
+        "0x104e4c"
+      ],
+      "operand": "io.read",
+      "remaining_sites": 45,
+      "successor": "0x104e58"
+    },
+    "0x105210": {
+      "branch": "0x104e28",
+      "entry_path": true,
+      "excluded_edge": "0x105204",
+      "exclusion": "memory_context",
+      "field": "read_from_callbacks",
+      "loads": [
+        "0x104e24"
+      ],
+      "operand": "io.read",
+      "remaining_sites": 45,
+      "successor": "0x104e30"
+    },
+    "0x105270": {
+      "branch": "0x105258",
+      "entry_path": true,
+      "excluded_edge": "0x105260",
+      "exclusion": "memory_context",
+      "field": "read_from_callbacks",
+      "loads": [
+        "0x104db8"
+      ],
+      "operand": "io.read",
+      "remaining_sites": 45,
+      "successor": "0x104dc8"
+    },
+    "0x1052d0": {
+      "branch": "0x1052b8",
+      "entry_path": true,
+      "excluded_edge": "0x1052c0",
+      "exclusion": "memory_context",
+      "field": "read_from_callbacks",
+      "loads": [
+        "0x104d8c"
+      ],
+      "operand": "io.read",
+      "remaining_sites": 45,
+      "successor": "0x104d9c"
+    },
+    "0x105330": {
+      "branch": "0x105318",
+      "entry_path": true,
+      "excluded_edge": "0x105320",
+      "exclusion": "memory_context",
+      "field": "read_from_callbacks",
+      "loads": [
+        "0x104d74"
+      ],
+      "operand": "io.read",
+      "remaining_sites": 45,
+      "successor": "0x104d88"
+    },
+    "0x105c90": {
+      "branch": "0x105c78",
+      "entry_path": true,
+      "excluded_edge": "0x105c80",
+      "exclusion": "memory_context",
+      "field": "read_from_callbacks",
+      "loads": [
+        "0x105994"
+      ],
+      "operand": "io.read",
+      "remaining_sites": 45,
+      "successor": "0x1059a4"
+    },
+    "0x105d44": {
+      "branch": "0x105d34",
+      "entry_path": true,
+      "excluded_edge": "0x105d3c",
+      "exclusion": "memory_context",
+      "field": "read_from_callbacks",
+      "loads": [
+        "0x105d28"
+      ],
+      "operand": "io.read",
+      "remaining_sites": 45,
+      "successor": "0x105d08"
+    },
+    "0x105da4": {
+      "branch": "0x105d8c",
+      "entry_path": true,
+      "excluded_edge": "0x105d94",
+      "exclusion": "memory_context",
+      "field": "read_from_callbacks",
+      "loads": [
+        "0x105940"
+      ],
+      "operand": "io.read",
+      "remaining_sites": 45,
+      "successor": "0x105950"
+    },
+    "0x105e5c": {
+      "branch": "0x105894",
+      "entry_path": true,
+      "excluded_edge": "0x10589c",
+      "exclusion": "memory_context",
+      "field": "io.read",
+      "loads": [
+        "0x105700",
+        "0x105890"
+      ],
+      "operand": "io.skip",
+      "remaining_sites": 45,
+      "successor": "0x1058b0"
+    },
+    "0x105e74": {
+      "branch": "0x1056cc",
+      "entry_path": true,
+      "excluded_edge": "0x1056d4",
+      "exclusion": "memory_context",
+      "field": "io.read",
+      "loads": [
+        "0x1056c8"
+      ],
+      "operand": "io.skip",
+      "remaining_sites": 45,
+      "successor": "0x1056ec"
+    },
+    "0x105ea4": {
+      "branch": "0x105e8c",
+      "entry_path": true,
+      "excluded_edge": "0x105e94",
+      "exclusion": "memory_context",
+      "field": "read_from_callbacks",
+      "loads": [
+        "0x105e88"
+      ],
+      "operand": "io.read",
+      "remaining_sites": 45,
+      "successor": "0x1055ac"
+    },
+    "0x105f04": {
+      "branch": "0x105eec",
+      "entry_path": true,
+      "excluded_edge": "0x105ef4",
+      "exclusion": "memory_context",
+      "field": "read_from_callbacks",
+      "loads": [
+        "0x105ee8"
+      ],
+      "operand": "io.read",
+      "remaining_sites": 45,
+      "successor": "0x105580"
+    },
+    "0x105f6c": {
+      "branch": "0x105f54",
+      "entry_path": true,
+      "excluded_edge": "0x105f5c",
+      "exclusion": "memory_context",
+      "field": "read_from_callbacks",
+      "loads": [
+        "0x105f50"
+      ],
+      "operand": "io.read",
+      "remaining_sites": 45,
+      "successor": "0x105548"
+    },
+    "0x105fc0": {
+      "branch": "0x10550c",
+      "entry_path": true,
+      "excluded_edge": "0x105fb0",
+      "exclusion": "memory_context",
+      "field": "read_from_callbacks",
+      "loads": [
+        "0x105508"
+      ],
+      "operand": "io.read",
+      "remaining_sites": 45,
+      "successor": "0x105514"
+    },
+    "0x106014": {
+      "branch": "0x1054e4",
+      "entry_path": true,
+      "excluded_edge": "0x106008",
+      "exclusion": "memory_context",
+      "field": "read_from_callbacks",
+      "loads": [
+        "0x1054e0"
+      ],
+      "operand": "io.read",
+      "remaining_sites": 45,
+      "successor": "0x1054ec"
+    },
+    "0x106064": {
+      "branch": "0x1054bc",
+      "entry_path": true,
+      "excluded_edge": "0x106058",
+      "exclusion": "memory_context",
+      "field": "read_from_callbacks",
+      "loads": [
+        "0x1054b8"
+      ],
+      "operand": "io.read",
+      "remaining_sites": 45,
+      "successor": "0x1054c4"
+    },
+    "0x1060c4": {
+      "branch": "0x1060ac",
+      "entry_path": true,
+      "excluded_edge": "0x1060b4",
+      "exclusion": "memory_context",
+      "field": "read_from_callbacks",
+      "loads": [
+        "0x1060a8"
+      ],
+      "operand": "io.read",
+      "remaining_sites": 45,
+      "successor": "0x1054a4"
+    },
+    "0x10612c": {
+      "branch": "0x106114",
+      "entry_path": true,
+      "excluded_edge": "0x10611c",
+      "exclusion": "memory_context",
+      "field": "read_from_callbacks",
+      "loads": [
+        "0x106110"
+      ],
+      "operand": "io.read",
+      "remaining_sites": 45,
+      "successor": "0x10546c"
+    },
+    "0x10618c": {
+      "branch": "0x106174",
+      "entry_path": true,
+      "excluded_edge": "0x10617c",
+      "exclusion": "memory_context",
+      "field": "read_from_callbacks",
+      "loads": [
+        "0x106170"
+      ],
+      "operand": "io.read",
+      "remaining_sites": 45,
+      "successor": "0x10543c"
+    },
+    "0x1061ec": {
+      "branch": "0x1061d4",
+      "entry_path": true,
+      "excluded_edge": "0x1061dc",
+      "exclusion": "memory_context",
+      "field": "read_from_callbacks",
+      "loads": [
+        "0x1061d0"
+      ],
+      "operand": "io.read",
+      "remaining_sites": 45,
+      "successor": "0x105420"
+    },
+    "0x106254": {
+      "branch": "0x10623c",
+      "entry_path": true,
+      "excluded_edge": "0x106244",
+      "exclusion": "memory_context",
+      "field": "read_from_callbacks",
+      "loads": [
+        "0x106238"
+      ],
+      "operand": "io.read",
+      "remaining_sites": 45,
+      "successor": "0x105400"
+    },
+    "0x1062bc": {
+      "branch": "0x1062a4",
+      "entry_path": true,
+      "excluded_edge": "0x1062ac",
+      "exclusion": "memory_context",
+      "field": "read_from_callbacks",
+      "loads": [
+        "0x1062a0"
+      ],
+      "operand": "io.read",
+      "remaining_sites": 45,
+      "successor": "0x1053e0"
+    },
+    "0x106374": {
+      "branch": "0x106364",
+      "entry_path": true,
+      "excluded_edge": "0x10636c",
+      "exclusion": "memory_context",
+      "field": "read_from_callbacks",
+      "loads": [
+        "0x106358"
+      ],
+      "operand": "io.read",
+      "remaining_sites": 45,
+      "successor": "0x10633c"
+    },
+    "0x10648c": {
+      "branch": "0x1063e8",
+      "entry_path": true,
+      "excluded_edge": "0x1063f0",
+      "exclusion": "memory_context",
+      "field": "io.read",
+      "loads": [
+        "0x1063e4"
+      ],
+      "operand": "io.read",
+      "remaining_sites": 45,
+      "successor": "0x1064a8"
+    },
+    "0x106b60": {
+      "branch": "0x106b28",
+      "entry_path": true,
+      "excluded_edge": "0x106b30",
+      "exclusion": "memory_context",
+      "field": "io.read",
+      "loads": [
+        "0x106b20"
+      ],
+      "operand": "io.skip",
+      "remaining_sites": 45,
+      "successor": "0x106b70"
+    },
+    "0x1077e0": {
+      "branch": "0x10777c",
+      "entry_path": true,
+      "excluded_edge": "0x1077e0",
+      "exclusion": "memory_context",
+      "field": "io.read",
+      "loads": [
+        "0x107778"
+      ],
+      "operand": "io.eof",
+      "remaining_sites": 45,
+      "successor": "0x107784"
+    },
+    "0x1095a0": {
+      "branch": "0x109548",
+      "entry_path": true,
+      "excluded_edge": "0x109550",
+      "exclusion": "memory_context",
+      "field": "io.read",
+      "loads": [
+        "0x109544",
+        "0x109738"
+      ],
+      "operand": "io.skip",
+      "remaining_sites": 45,
+      "successor": "0x1095b0"
+    },
+    "0x1287b8": {
+      "branch": "0x12879c",
+      "entry_path": true,
+      "excluded_edge": "0x1287a4",
+      "exclusion": "empty_sdk_slot",
+      "operand": "__stdlib_exit_func",
+      "remaining_sites": 45,
+      "slot": "0x4c9184",
+      "successor": "0x1287c8"
+    },
+    "0x12ead8": {
+      "branch": "0x12eac0",
+      "entry_path": false,
+      "excluded_edge": "0x12ead8",
+      "exclusion": "empty_sdk_slot",
+      "operand": "on_cdda_stop",
+      "remaining_sites": 45,
+      "slot": "0x4c97f4",
+      "successor": "0x12eac8"
+    },
+    "0x12eb10": {
+      "branch": "0x12eaf8",
+      "entry_path": false,
+      "excluded_edge": "0x12eb10",
+      "exclusion": "empty_sdk_slot",
+      "operand": "on_fillbuf",
+      "remaining_sites": 45,
+      "slot": "0x4c97fc",
+      "successor": "0x12eb00"
+    }
+  }
+}
