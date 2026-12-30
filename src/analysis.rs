@@ -1472,6 +1472,8 @@ mod pe_seh;
 mod slot_targets;
 mod sparc_delay;
 mod thumb_adr;
+mod thumb_callbacks;
+pub(crate) use thumb_callbacks::callback_evidence;
 mod thumb_control;
 
 #[cfg(test)]
