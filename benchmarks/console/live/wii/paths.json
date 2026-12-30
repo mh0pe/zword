@@ -1,0 +1,391 @@
+{
+  "platform": "wii",
+  "sha256": "c1787aa5410f0a66d03bd2eee3e20375d4eb5d755267ec05ebc97d5a18d8c57b",
+  "paths": 112,
+  "verified_steps": 4900,
+  "unique_pcs": 731,
+  "supplemental": 10,
+  "page_comparisons": 148,
+  "trace_sha256": "ba154f71fd3198d1713c66449a3f57e0a450e14a60b4b87a122d05714d296db0",
+  "sites": [
+    {
+      "site": "0x8000c92c",
+      "test": "physical",
+      "transfers": {
+        "0xc930": 1
+      },
+      "guards": {}
+    },
+    {
+      "site": "0x8000d810",
+      "test": "empty-destructor-list",
+      "transfers": {},
+      "guards": {}
+    },
+    {
+      "site": "0x8001ac94",
+      "test": "conditional",
+      "transfers": {},
+      "guards": {
+        "0x8001ac80": {
+          "0x8001aca0": 2
+        }
+      }
+    },
+    {
+      "site": "0x8001ce84",
+      "test": "conditional",
+      "transfers": {},
+      "guards": {
+        "0x8001ce78": {
+          "0x0": 1
+        }
+      }
+    },
+    {
+      "site": "0x8001d80c",
+      "test": "conditional",
+      "transfers": {},
+      "guards": {
+        "0x8001d804": {
+          "0x8001d810": 1
+        }
+      }
+    },
+    {
+      "site": "0x80022d98",
+      "test": "conditional",
+      "transfers": {},
+      "guards": {
+        "0x80022d84": {
+          "0x80022dec": 1
+        }
+      }
+    },
+    {
+      "site": "0x80023004",
+      "test": "conditional",
+      "transfers": {},
+      "guards": {
+        "0x80022ff0": {
+          "0x80023074": 1
+        }
+      }
+    },
+    {
+      "site": "0x80023330",
+      "test": "conditional",
+      "transfers": {},
+      "guards": {
+        "0x80023328": {
+          "0x8002337c": 2
+        },
+        "0x8002336c": {
+          "0x80023370": 1
+        }
+      }
+    },
+    {
+      "site": "0x800263d4",
+      "test": "conditional",
+      "transfers": {},
+      "guards": {
+        "0x800263b0": {
+          "0x80026388": 1
+        }
+      }
+    },
+    {
+      "site": "0x80026410",
+      "test": "conditional",
+      "transfers": {},
+      "guards": {
+        "0x800263e4": {
+          "0x80026388": 1
+        }
+      }
+    },
+    {
+      "site": "0x800264ac",
+      "test": "conditional",
+      "transfers": {},
+      "guards": {
+        "0x80026498": {
+          "0x800264b8": 1
+        }
+      }
+    },
+    {
+      "site": "0x80026874",
+      "test": "conditional",
+      "transfers": {},
+      "guards": {
+        "0x80026854": {
+          "0x80026c08": 1
+        }
+      }
+    },
+    {
+      "site": "0x80027cf8",
+      "test": "conditional",
+      "transfers": {},
+      "guards": {
+        "0x80027ce4": {
+          "0x80027cfc": 3
+        }
+      }
+    },
+    {
+      "site": "0x80028388",
+      "test": "conditional",
+      "transfers": {},
+      "guards": {
+        "0x80028370": {
+          "0x80027cfc": 3
+        }
+      }
+    },
+    {
+      "site": "0x80028b20",
+      "test": "conditional",
+      "transfers": {},
+      "guards": {
+        "0x80028b08": {
+          "0x80028b24": 3
+        }
+      }
+    },
+    {
+      "site": "0x80029538",
+      "test": "conditional",
+      "transfers": {},
+      "guards": {
+        "0x8002950c": {
+          "0x800295b8": 3
+        }
+      }
+    },
+    {
+      "site": "0x8002c8cc",
+      "test": "external",
+      "transfers": {
+        "0x80001800": 1
+      },
+      "guards": {}
+    },
+    {
+      "site": "0x80032334",
+      "test": "external",
+      "transfers": {
+        "0x80001800": 1
+      },
+      "guards": {}
+    },
+    {
+      "site": "0x80034a08",
+      "test": "conditional",
+      "transfers": {},
+      "guards": {
+        "0x80034a00": {
+          "0x80034a0c": 4
+        }
+      }
+    },
+    {
+      "site": "0x80035234",
+      "test": "conditional",
+      "transfers": {},
+      "guards": {
+        "0x80035204": {
+          "0x80035258": 1
+        }
+      }
+    },
+    {
+      "site": "0x80039790",
+      "test": "conditional",
+      "transfers": {},
+      "guards": {
+        "0x80039770": {
+          "0x800397ac": 3
+        }
+      }
+    },
+    {
+      "site": "0x80044018",
+      "test": "conditional",
+      "transfers": {},
+      "guards": {
+        "0x8004400c": {
+          "0x80043fcc": 3
+        }
+      }
+    },
+    {
+      "site": "0x80045668",
+      "test": "conditional",
+      "transfers": {},
+      "guards": {
+        "0x8004565c": {
+          "0x800456c0": 2
+        }
+      }
+    },
+    {
+      "site": "0x80047b18",
+      "test": "conditional",
+      "transfers": {},
+      "guards": {
+        "0x80047b0c": {
+          "0x80047b1c": 1
+        }
+      }
+    },
+    {
+      "site": "0x80047c98",
+      "test": "conditional",
+      "transfers": {},
+      "guards": {
+        "0x80047c88": {
+          "0x80047c9c": 1
+        }
+      }
+    },
+    {
+      "site": "0x8004825c",
+      "test": "conditional",
+      "transfers": {},
+      "guards": {
+        "0x80048254": {
+          "0x80048270": 1
+        }
+      }
+    },
+    {
+      "site": "0x800482b0",
+      "test": "conditional",
+      "transfers": {},
+      "guards": {
+        "0x8004829c": {
+          "0x800482c4": 1
+        }
+      }
+    },
+    {
+      "site": "0x80048380",
+      "test": "conditional",
+      "transfers": {},
+      "guards": {
+        "0x80048378": {
+          "0x800483b0": 1
+        }
+      }
+    },
+    {
+      "site": "0x8004844c",
+      "test": "conditional",
+      "transfers": {},
+      "guards": {
+        "0x80048438": {
+          "0x80048494": 2
+        }
+      }
+    },
+    {
+      "site": "0x80048bc0",
+      "test": "conditional",
+      "transfers": {},
+      "guards": {
+        "0x80048bac": {
+          "0x80048bc4": 1
+        }
+      }
+    },
+    {
+      "site": "0x8004e75c",
+      "test": "conditional",
+      "transfers": {},
+      "guards": {
+        "0x8004e744": {
+          "0x8004e760": 1
+        }
+      }
+    },
+    {
+      "site": "0x800506c4",
+      "test": "conditional",
+      "transfers": {},
+      "guards": {
+        "0x800506b4": {
+          "0x8005074c": 1
+        }
+      }
+    },
+    {
+      "site": "0x800561a0",
+      "test": "conditional",
+      "transfers": {},
+      "guards": {
+        "0x8005618c": {
+          "0x800561a4": 1
+        }
+      }
+    },
+    {
+      "site": "0x80057908",
+      "test": "conditional",
+      "transfers": {},
+      "guards": {
+        "0x800578f4": {
+          "0x80057890": 1
+        }
+      }
+    },
+    {
+      "site": "0x80069b00",
+      "test": "conditional",
+      "transfers": {},
+      "guards": {
+        "0x80069af8": {
+          "0x80069b04": 1
+        }
+      }
+    },
+    {
+      "site": "0x8008fab4",
+      "test": "conditional",
+      "transfers": {},
+      "guards": {
+        "0x8008f9f4": {
+          "0x8008fa44": 3
+        }
+      }
+    },
+    {
+      "site": "0x8008faf8",
+      "test": "conditional",
+      "transfers": {},
+      "guards": {
+        "0x8008f9f4": {
+          "0x8008fa44": 3
+        }
+      }
+    },
+    {
+      "site": "0x8008fb10",
+      "test": "conditional",
+      "transfers": {},
+      "guards": {
+        "0x8008f9f4": {
+          "0x8008fa44": 3
+        }
+      }
+    },
+    {
+      "site": "0x80098af4",
+      "test": "constructor-end",
+      "transfers": {},
+      "guards": {}
+    }
+  ]
+}
